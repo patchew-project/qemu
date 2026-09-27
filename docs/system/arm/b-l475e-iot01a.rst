@@ -20,6 +20,7 @@ Currently B-L475E-IOT01A machines support the following devices:
 - STM32L4x5 RCC (Reset and clock control)
 - STM32L4x5 GPIOs (General-purpose I/Os)
 - STM32L4x5 USARTs, UARTs and LPUART (Serial ports)
+- QuadSPI controller in indirect mode with MX25R6435F flash
 - optional 8x8 led display (based on DM163 driver)
 
 Missing devices
