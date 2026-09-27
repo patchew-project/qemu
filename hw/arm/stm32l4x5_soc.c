@@ -111,7 +111,7 @@ static const struct {
     uint32_t moder_reset;
     uint32_t ospeedr_reset;
     uint32_t pupdr_reset;
-} stm32l4x5_gpio_cfg[NUM_GPIOS] = {
+} stm32l4x5_gpio_cfg[STM32L4X6_NUM_GPIO_PORTS] = {
     { 0x48000000, 0xABFFFFFF, 0x0C000000, 0x64000000 },
     { 0x48000400, 0xFFFFFEBF, 0x00000000, 0x00000100 },
     { 0x48000800, 0xFFFFFFFF, 0x00000000, 0x00000000 },
@@ -120,6 +120,7 @@ static const struct {
     { 0x48001400, 0xFFFFFFFF, 0x00000000, 0x00000000 },
     { 0x48001800, 0xFFFFFFFF, 0x00000000, 0x00000000 },
     { 0x48001C00, 0x0000000F, 0x00000000, 0x00000000 },
+    { 0x48002000, 0x00FFFFFF, 0x00000000, 0x00000000 },
 };
 
 static const hwaddr usart_addr[] = {
@@ -137,6 +138,7 @@ static const hwaddr uart_addr[] = {
 static void stm32l4x5_soc_initfn(Object *obj)
 {
     Stm32l4x5SocState *s = STM32L4X5_SOC(obj);
+    const Stm32l4x5SocClass *sc = STM32L4X5_SOC_GET_CLASS(obj);
 
     object_initialize_child(obj, "exti", &s->exti, TYPE_STM32L4X5_EXTI);
     for (unsigned i = 0; i < NUM_EXTI_OR_GATES; i++) {
@@ -148,7 +150,7 @@ static void stm32l4x5_soc_initfn(Object *obj)
     object_initialize_child(obj, "quadspi", &s->quadspi,
                             TYPE_STM32L4X5_QUADSPI);
 
-    for (unsigned i = 0; i < NUM_GPIOS; i++) {
+    for (unsigned i = 0; i < sc->num_gpio_ports; i++) {
         g_autofree char *name = g_strdup_printf("gpio%c", 'a' + i);
         object_initialize_child(obj, name, &s->gpio[i], TYPE_STM32L4X5_GPIO);
     }
@@ -223,8 +225,18 @@ static void stm32l4x5_soc_realize(DeviceState *dev_soc, Error **errp)
         return;
     }
 
+    /* Realize RCC before GPIOs so the optional GPIOI clock is available. */
+    qdev_prop_set_bit(DEVICE(&s->rcc), "has-gpioi",
+                      sc->num_gpio_ports == STM32L4X6_NUM_GPIO_PORTS);
+    busdev = SYS_BUS_DEVICE(&s->rcc);
+    if (!sysbus_realize(busdev, errp)) {
+        return;
+    }
+    sysbus_mmio_map(busdev, 0, RCC_BASE_ADDRESS);
+    sysbus_connect_irq(busdev, 0, qdev_get_gpio_in(armv7m, RCC_IRQ));
+
     /* GPIOs */
-    for (unsigned i = 0; i < NUM_GPIOS; i++) {
+    for (unsigned i = 0; i < sc->num_gpio_ports; i++) {
         g_autofree char *name = g_strdup_printf("%c", 'A' + i);
         dev = DEVICE(&s->gpio[i]);
         qdev_prop_set_string(dev, "name", name);
@@ -247,6 +259,8 @@ static void stm32l4x5_soc_realize(DeviceState *dev_soc, Error **errp)
 
     /* System configuration controller */
     busdev = SYS_BUS_DEVICE(&s->syscfg);
+    qdev_prop_set_uint32(DEVICE(&s->syscfg), "num-gpio-ports",
+                         sc->num_gpio_ports);
     qdev_connect_clock_in(DEVICE(&s->syscfg), "clk",
         qdev_get_clock_out(DEVICE(&(s->rcc)), "syscfg-out"));
     if (!sysbus_realize(busdev, errp)) {
@@ -254,7 +268,7 @@ static void stm32l4x5_soc_realize(DeviceState *dev_soc, Error **errp)
     }
     sysbus_mmio_map(busdev, 0, SYSCFG_ADDR);
 
-    for (unsigned i = 0; i < NUM_GPIOS; i++) {
+    for (unsigned i = 0; i < sc->num_gpio_ports; i++) {
         for (unsigned j = 0; j < GPIO_NUM_PINS; j++) {
             pin_index = GPIO_NUM_PINS * i + j;
             qdev_connect_gpio_out(DEVICE(&s->gpio[i]), j,
@@ -315,14 +329,6 @@ static void stm32l4x5_soc_realize(DeviceState *dev_soc, Error **errp)
         qdev_connect_gpio_out(DEVICE(&s->syscfg), i,
                               qdev_get_gpio_in(DEVICE(&s->exti), i));
     }
-
-    /* RCC device */
-    busdev = SYS_BUS_DEVICE(&s->rcc);
-    if (!sysbus_realize(busdev, errp)) {
-        return;
-    }
-    sysbus_mmio_map(busdev, 0, RCC_BASE_ADDRESS);
-    sysbus_connect_irq(busdev, 0, qdev_get_gpio_in(armv7m, RCC_IRQ));
 
     /* QuadSPI controller */
     dev = DEVICE(&s->quadspi);
@@ -447,7 +453,6 @@ static void stm32l4x5_soc_realize(DeviceState *dev_soc, Error **errp)
     /* RESERVED:    0x40024400, 0x7FDBC00 */
 
     /* AHB2 BUS */
-    /* RESERVED:    0x48002000, 0x7FDBC00 */
     create_unimplemented_device("OTG_FS",    0x50000000, 0x40000);
     create_unimplemented_device("ADC",       0x50040000, 0x400);
     /* RESERVED:    0x50040400, 0x20400 */
@@ -471,6 +476,7 @@ static void stm32l4x5_soc_class_init(ObjectClass *klass, const void *data)
 
     ssc->sram1_size = 96 * KiB;
     ssc->sram2_size = 32 * KiB;
+    ssc->num_gpio_ports = STM32L4X5_NUM_GPIO_PORTS;
 }
 
 static void stm32l4x5xc_soc_class_init(ObjectClass *oc, const void *data)
@@ -502,6 +508,7 @@ static void stm32l496xg_soc_class_init(ObjectClass *oc, const void *data)
     ssc->sram1_size = 256 * KiB;
     ssc->sram2_size = 64 * KiB;
     ssc->sram2_alias_addr = 0x20040000;
+    ssc->num_gpio_ports = STM32L4X6_NUM_GPIO_PORTS;
 }
 
 static const TypeInfo stm32l4x5_soc_types[] = {

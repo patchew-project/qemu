@@ -147,7 +147,7 @@ REG32(AHB2ENR, 0x4C)
     /* DCMIEN: reserved for STM32L475xx */
     FIELD(AHB2ENR, ADCEN, 13, 1)
     FIELD(AHB2ENR, OTGFSEN, 12, 1)
-    /* GPIOIEN: reserved for STM32L475xx */
+    FIELD(AHB2ENR, GPIOIEN, 8, 1)
     FIELD(AHB2ENR, GPIOHEN, 7, 1)
     FIELD(AHB2ENR, GPIOGEN, 6, 1)
     FIELD(AHB2ENR, GPIOFEN, 5, 1)
@@ -827,6 +827,13 @@ static const ClockMuxInitInfo CLOCK_MUX_INIT_INFO[] = {
         .name = "gpioh",
         .src_mapping = {
             RCC_CLOCK_MUX_SRC_SYSCLK,
+        },
+        FILL_DEFAULT_INIT_DISABLED,
+    },
+    [RCC_CLOCK_MUX_GPIOI] = {
+        .name = "gpioi",
+        .src_mapping = {
+            RCC_CLOCK_MUX_SRC_HCLK,
         },
         FILL_DEFAULT_INIT_DISABLED,
     },

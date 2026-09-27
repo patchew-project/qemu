@@ -28,6 +28,7 @@
 #include "migration/vmstate.h"
 #include "hw/core/clock.h"
 #include "hw/core/qdev-clock.h"
+#include "hw/core/qdev-properties.h"
 #include "qapi/error.h"
 #include "hw/misc/stm32l4x5_syscfg.h"
 #include "hw/gpio/stm32l4x5_gpio.h"
@@ -94,7 +95,7 @@ static void stm32l4x5_syscfg_set_irq(void *opaque, int irq, int level)
     const int exticr_reg = line / NUM_LINES_PER_EXTICR_REG;
     const int startbit = (line % NUM_LINES_PER_EXTICR_REG) * 4;
 
-    g_assert(gpio < NUM_GPIOS);
+    g_assert(gpio < s->num_gpio_ports);
     trace_stm32l4x5_syscfg_set_irq(gpio, line, level);
 
     if (extract32(s->exticr[exticr_reg], startbit, 4) == gpio) {
@@ -225,8 +226,6 @@ static void stm32l4x5_syscfg_init(Object *obj)
                           TYPE_STM32L4X5_SYSCFG, 0x400);
     sysbus_init_mmio(SYS_BUS_DEVICE(obj), &s->mmio);
 
-    qdev_init_gpio_in(DEVICE(obj), stm32l4x5_syscfg_set_irq,
-                      GPIO_NUM_PINS * NUM_GPIOS);
     qdev_init_gpio_out(DEVICE(obj), s->gpio_out, GPIO_NUM_PINS);
     s->clk = qdev_init_clock_in(DEVICE(s), "clk", NULL, s, 0);
 }
@@ -238,7 +237,20 @@ static void stm32l4x5_syscfg_realize(DeviceState *dev, Error **errp)
         error_setg(errp, "SYSCFG: clk input must be connected");
         return;
     }
+    if (s->num_gpio_ports < STM32L4X5_NUM_GPIO_PORTS ||
+        s->num_gpio_ports > STM32L4X6_NUM_GPIO_PORTS) {
+        error_setg(errp, "SYSCFG: invalid GPIO port count %" PRIu32,
+                   s->num_gpio_ports);
+        return;
+    }
+    qdev_init_gpio_in(dev, stm32l4x5_syscfg_set_irq,
+                      GPIO_NUM_PINS * s->num_gpio_ports);
 }
+
+static const Property stm32l4x5_syscfg_properties[] = {
+    DEFINE_PROP_UINT32("num-gpio-ports", Stm32l4x5SyscfgState, num_gpio_ports,
+                       STM32L4X5_NUM_GPIO_PORTS),
+};
 
 static const VMStateDescription vmstate_stm32l4x5_syscfg = {
     .name = TYPE_STM32L4X5_SYSCFG,
@@ -266,6 +278,7 @@ static void stm32l4x5_syscfg_class_init(ObjectClass *klass, const void *data)
 
     dc->vmsd = &vmstate_stm32l4x5_syscfg;
     dc->realize = stm32l4x5_syscfg_realize;
+    device_class_set_props(dc, stm32l4x5_syscfg_properties);
     rc->phases.hold = stm32l4x5_syscfg_hold_reset;
 }
 

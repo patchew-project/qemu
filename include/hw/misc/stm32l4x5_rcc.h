@@ -130,6 +130,9 @@ typedef enum RccClockMux {
     /* - OTHER */
     RCC_CLOCK_MUX_CORTEX_FCLK,
 
+    /* Optional AHB2 clock, appended to preserve existing mux IDs. */
+    RCC_CLOCK_MUX_GPIOI,
+
     RCC_NUM_CLOCK_MUX
 } RccClockMux;
 
@@ -231,6 +234,7 @@ struct Stm32l4x5RccState {
     RccClockMuxState clock_muxes[RCC_NUM_CLOCK_MUX];
 
     qemu_irq irq;
+    bool has_gpioi;
     uint64_t hse_frequency;
     uint64_t sai1_extclk_frequency;
     uint64_t sai2_extclk_frequency;

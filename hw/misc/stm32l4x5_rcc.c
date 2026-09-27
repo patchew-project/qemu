@@ -643,7 +643,6 @@ static void rcc_update_ahb2enr(Stm32l4x5RccState *s)
     /* DCMIEN: reserved for STM32L475xx */
     AHB2ENR_SET_ENABLE(ADC);
     AHB2ENR_SET_ENABLE(OTGFS);
-    /* GPIOIEN: reserved for STM32L475xx */
     AHB2ENR_SET_ENABLE(GPIOA);
     AHB2ENR_SET_ENABLE(GPIOB);
     AHB2ENR_SET_ENABLE(GPIOC);
@@ -652,6 +651,9 @@ static void rcc_update_ahb2enr(Stm32l4x5RccState *s)
     AHB2ENR_SET_ENABLE(GPIOF);
     AHB2ENR_SET_ENABLE(GPIOG);
     AHB2ENR_SET_ENABLE(GPIOH);
+    if (s->has_gpioi) {
+        AHB2ENR_SET_ENABLE(GPIOI);
+    }
 
     #undef AHB2ENR_SET_ENABLE
 }
@@ -1254,6 +1256,21 @@ static const ClockPortInitArray stm32l4x5_rcc_clocks = {
 };
 
 
+static void rcc_init_clock_mux(Stm32l4x5RccState *s, RccClockMux id)
+{
+    const char *name = CLOCK_MUX_INIT_INFO[id].name;
+    RccClockMuxState *mux = &s->clock_muxes[id];
+
+    object_initialize_child(OBJECT(s), name, mux, TYPE_RCC_CLOCK_MUX);
+    set_clock_mux_init_info(mux, id);
+
+    if (!CLOCK_MUX_INIT_INFO[id].hidden) {
+        /* Expose the mux output as an RCC output. */
+        g_autofree char *alias = g_strdup_printf("%s-out", name);
+        qdev_alias_clock(DEVICE(mux), "out", DEVICE(s), alias);
+    }
+}
+
 static void stm32l4x5_rcc_init(Object *obj)
 {
     Stm32l4x5RccState *s = STM32L4X5_RCC(obj);
@@ -1274,18 +1291,8 @@ static void stm32l4x5_rcc_init(Object *obj)
     }
 
     for (i = 0; i < RCC_NUM_CLOCK_MUX; i++) {
-        char *alias;
-
-        object_initialize_child(obj, CLOCK_MUX_INIT_INFO[i].name,
-                                &s->clock_muxes[i],
-                                TYPE_RCC_CLOCK_MUX);
-        set_clock_mux_init_info(&s->clock_muxes[i], i);
-
-        if (!CLOCK_MUX_INIT_INFO[i].hidden) {
-            /* Expose muxes output as RCC outputs */
-            alias = g_strdup_printf("%s-out", CLOCK_MUX_INIT_INFO[i].name);
-            qdev_alias_clock(DEVICE(&s->clock_muxes[i]), "out", DEVICE(obj), alias);
-            g_free(alias);
+        if (i != RCC_CLOCK_MUX_GPIOI) {
+            rcc_init_clock_mux(s, i);
         }
     }
 
@@ -1413,6 +1420,12 @@ static void stm32l4x5_rcc_realize(DeviceState *dev, Error **errp)
     for (i = 0; i < RCC_NUM_CLOCK_MUX; i++) {
         RccClockMuxState *clock_mux = &s->clock_muxes[i];
 
+        if (i == RCC_CLOCK_MUX_GPIOI) {
+            if (!s->has_gpioi) {
+                continue;
+            }
+            rcc_init_clock_mux(s, i);
+        }
         connect_mux_sources(s, clock_mux, CLOCK_MUX_INIT_INFO[i].src_mapping);
 
         if (!qdev_realize(DEVICE(clock_mux), NULL, errp)) {
@@ -1431,6 +1444,7 @@ static void stm32l4x5_rcc_realize(DeviceState *dev, Error **errp)
 }
 
 static const Property stm32l4x5_rcc_properties[] = {
+    DEFINE_PROP_BOOL("has-gpioi", Stm32l4x5RccState, has_gpioi, false),
     DEFINE_PROP_UINT64("hse_frequency", Stm32l4x5RccState,
         hse_frequency, HSE_DEFAULT_FRQ),
     DEFINE_PROP_UINT64("sai1_extclk_frequency", Stm32l4x5RccState,

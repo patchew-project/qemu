@@ -38,6 +38,7 @@ struct Stm32l4x5SyscfgState {
 
     MemoryRegion mmio;
 
+    uint32_t num_gpio_ports;
     uint32_t memrmp;
     uint32_t cfgr1;
     uint32_t exticr[SYSCFG_NUM_EXTICR];
