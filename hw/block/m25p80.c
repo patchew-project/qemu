@@ -243,6 +243,8 @@ static const FlashPartInfo known_devices[] = {
     { INFO6("mx25l25635f", 0xc22019,     0xc22019,  64 << 10, 512,
             ER_4K | ER_32K), .sfdp_read = m25p80_sfdp_mx25l25635f },
     { INFO("mx25l25655e", 0xc22619,      0,  64 << 10, 512, 0) },
+    { INFO("mx25r6435f",  0xc22817,      0,  64 << 10, 128, ER_4K | ER_32K),
+      .sfdp_read = m25p80_sfdp_mx25r6435 },
     { INFO("mx66l51235f", 0xc2201a,      0,  64 << 10, 1024, ER_4K | ER_32K) },
     { INFO("mx66u51235f", 0xc2253a,      0,  64 << 10, 1024, ER_4K | ER_32K) },
     { INFO("mx66u1g45g",  0xc2253b,      0,  64 << 10, 2048, ER_4K | ER_32K) },
@@ -408,6 +410,7 @@ typedef enum {
     DPP = 0xa2,
     QPP = 0x32,
     QPP_4 = 0x34,
+    QPP_1_4_4 = 0x38,
     RDID_90 = 0x90,
     RDID_AB = 0xab,
     AAI_WP = 0xad,
@@ -761,6 +764,7 @@ static void complete_collecting_data(Flash *s)
     case DPP:
     case QPP:
     case QPP_4:
+    case QPP_1_4_4:
     case PP:
     case PP4:
     case PP4_4:
@@ -1258,6 +1262,7 @@ static void decode_new_cmd(Flash *s, uint32_t value)
         break;
     case QPP:
     case QPP_4:
+    case QPP_1_4_4:
     case PP4_4:
         if (get_man(s) != MAN_NUMONYX || numonyx_mode(s) != MODE_DIO) {
             s->needed_bytes = get_addr_length(s);
