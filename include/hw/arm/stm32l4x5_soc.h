@@ -56,7 +56,7 @@ struct Stm32l4x5SocState {
     OrIRQState exti_or_gates[NUM_EXTI_OR_GATES];
     Stm32l4x5SyscfgState syscfg;
     Stm32l4x5RccState rcc;
-    Stm32l4x5GpioState gpio[NUM_GPIOS];
+    Stm32l4x5GpioState gpio[STM32L4X6_NUM_GPIO_PORTS];
     Stm32l4x5UsartBaseState usart[STM_NUM_USARTS];
     Stm32l4x5QuadSpiState quadspi;
     Stm32l4x5UsartBaseState uart[STM_NUM_UARTS];
@@ -76,6 +76,7 @@ struct Stm32l4x5SocClass {
     size_t sram1_size;
     size_t sram2_size;
     hwaddr sram2_alias_addr;
+    uint32_t num_gpio_ports;
 };
 
 #endif
