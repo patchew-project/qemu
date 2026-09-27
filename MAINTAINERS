@@ -1127,6 +1127,7 @@ L: qemu-arm@nongnu.org
 S: Maintained
 F: hw/arm/stm32l496g-disco.c
 F: docs/system/arm/stm32l496g-disco.rst
+F: tests/qtest/stm32l496g-disco-test.c
 
 STM32VLDISCOVERY
 M: Alexandre Iooss <erdnaxe@crans.org>
