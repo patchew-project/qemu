@@ -1,5 +1,5 @@
 /*
- * STM32L4x5 SoC family
+ * STM32L4x5 and STM32L4x6 SoC model
  *
  * Copyright (c) 2023 Arnaud Minier <arnaud.minier@telecom-paris.fr>
  * Copyright (c) 2023 Inès Varhol <ines.varhol@telecom-paris.fr>
@@ -39,6 +39,7 @@
 #define TYPE_STM32L4X5XC_SOC "stm32l4x5xc-soc"
 #define TYPE_STM32L4X5XE_SOC "stm32l4x5xe-soc"
 #define TYPE_STM32L4X5XG_SOC "stm32l4x5xg-soc"
+#define TYPE_STM32L496XG_SOC "stm32l496xg-soc"
 OBJECT_DECLARE_TYPE(Stm32l4x5SocState, Stm32l4x5SocClass, STM32L4X5_SOC)
 
 #define NUM_EXTI_OR_GATES 4
@@ -63,6 +64,7 @@ struct Stm32l4x5SocState {
 
     MemoryRegion sram1;
     MemoryRegion sram2;
+    MemoryRegion sram2_alias;
     MemoryRegion flash;
     MemoryRegion flash_alias;
 };
@@ -71,6 +73,9 @@ struct Stm32l4x5SocClass {
     SysBusDeviceClass parent_class;
 
     size_t flash_size;
+    size_t sram1_size;
+    size_t sram2_size;
+    hwaddr sram2_alias_addr;
 };
 
 #endif
