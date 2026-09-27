@@ -25,6 +25,7 @@
 #include "qemu/osdep.h"
 #include "qapi/error.h"
 #include "hw/core/boards.h"
+#include "hw/core/irq.h"
 #include "hw/core/qdev-properties.h"
 #include "qemu/error-report.h"
 #include "hw/arm/boot.h"
@@ -32,6 +33,8 @@
 #include "hw/arm/stm32l4x5_soc.h"
 #include "hw/gpio/stm32l4x5_gpio.h"
 #include "hw/display/dm163.h"
+#include "hw/ssi/ssi.h"
+#include "system/blockdev.h"
 
 /* B-L475E-IOT01A implementation is inspired from netduinoplus2 and arduino */
 
@@ -70,6 +73,23 @@ typedef struct Bl475eMachineState {
     DM163State dm163;
 } Bl475eMachineState;
 
+static void bl475e_init_quadspi_flash(DeviceState *qspi)
+{
+    BusState *bus = qdev_get_child_bus(qspi, "ssi");
+    DeviceState *flash = qdev_new("mx25r6435f");
+    DriveInfo *dinfo = drive_get(IF_MTD, 0, 0);
+    qemu_irq flash_cs;
+
+    if (dinfo) {
+        qdev_prop_set_drive_err(flash, "drive", blk_by_legacy_dinfo(dinfo),
+                                &error_fatal);
+    }
+    qdev_realize_and_unref(flash, bus, &error_fatal);
+    flash_cs = qdev_get_gpio_in_named(flash, SSI_GPIO_CS, 0);
+    qdev_connect_gpio_out_named(qspi, "cs", 0, flash_cs);
+    qemu_set_irq(flash_cs, 1);
+}
+
 static void bl475e_init(MachineState *machine)
 {
     Bl475eMachineState *s = B_L475E_IOT01A(machine);
@@ -80,6 +100,7 @@ static void bl475e_init(MachineState *machine)
     object_initialize_child(OBJECT(machine), "soc", &s->soc,
                             TYPE_STM32L4X5XG_SOC);
     sysbus_realize(SYS_BUS_DEVICE(&s->soc), &error_fatal);
+    bl475e_init_quadspi_flash(DEVICE(&s->soc.quadspi));
 
     sc = STM32L4X5_SOC_GET_CLASS(&s->soc);
     armv7m_load_kernel(s->soc.armv7m.cpu, machine->kernel_filename, 0,
