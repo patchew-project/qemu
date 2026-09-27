@@ -77,6 +77,7 @@ struct Stm32l4x5SocClass {
     size_t sram2_size;
     hwaddr sram2_alias_addr;
     uint32_t num_gpio_ports;
+    uint32_t num_exti_lines;
 };
 
 #endif

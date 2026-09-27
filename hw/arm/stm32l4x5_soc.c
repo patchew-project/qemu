@@ -40,14 +40,13 @@
 #define EXTI_ADDR 0x40010400
 #define SYSCFG_ADDR 0x40010000
 
-#define NUM_EXTI_IRQ 40
 /* Match exti line connections with their CPU IRQ number */
 /* See Vector Table (Reference Manual p.396) */
 /*
  * Some IRQs are connected to the same CPU IRQ (denoted by -1)
  * and require an intermediary OR gate to function correctly.
  */
-static const int exti_irq[NUM_EXTI_IRQ] = {
+static const int exti_irq[STM32L4X6_EXTI_NUM_LINES] = {
     6,                      /* GPIO[0]                 */
     7,                      /* GPIO[1]                 */
     8,                      /* GPIO[2]                 */
@@ -74,7 +73,8 @@ static const int exti_irq[NUM_EXTI_IRQ] = {
     66,                     /* LPTIM2, Direct          */
     76,                     /* SWPMI1 wakeup, Direct   */
     -1, -1, -1, -1,         /* PVM[1..4] OR gate 1     */
-    78                      /* LCD wakeup, Direct      */
+    78,                     /* LCD wakeup, Direct      */
+    83,                     /* I2C4 wakeup, Direct     */
 };
 #define RCC_BASE_ADDRESS 0x40021000
 #define RCC_IRQ 5
@@ -281,6 +281,7 @@ static void stm32l4x5_soc_realize(DeviceState *dev_soc, Error **errp)
 
     /* EXTI device */
     busdev = SYS_BUS_DEVICE(&s->exti);
+    qdev_prop_set_uint32(DEVICE(&s->exti), "num-lines", sc->num_exti_lines);
     if (!sysbus_realize(busdev, errp)) {
         return;
     }
@@ -317,7 +318,7 @@ static void stm32l4x5_soc_realize(DeviceState *dev_soc, Error **errp)
     }
 
     /* IRQs that don't require fan-in */
-    for (unsigned i = 0; i < NUM_EXTI_IRQ; i++) {
+    for (unsigned i = 0; i < sc->num_exti_lines; i++) {
         if (exti_irq[i] != -1) {
             sysbus_connect_irq(busdev, i,
                                qdev_get_gpio_in(armv7m, exti_irq[i]));
@@ -477,6 +478,7 @@ static void stm32l4x5_soc_class_init(ObjectClass *klass, const void *data)
     ssc->sram1_size = 96 * KiB;
     ssc->sram2_size = 32 * KiB;
     ssc->num_gpio_ports = STM32L4X5_NUM_GPIO_PORTS;
+    ssc->num_exti_lines = STM32L4X5_EXTI_NUM_LINES;
 }
 
 static void stm32l4x5xc_soc_class_init(ObjectClass *oc, const void *data)
@@ -509,6 +511,7 @@ static void stm32l496xg_soc_class_init(ObjectClass *oc, const void *data)
     ssc->sram2_size = 64 * KiB;
     ssc->sram2_alias_addr = 0x20040000;
     ssc->num_gpio_ports = STM32L4X6_NUM_GPIO_PORTS;
+    ssc->num_exti_lines = STM32L4X6_EXTI_NUM_LINES;
 }
 
 static const TypeInfo stm32l4x5_soc_types[] = {

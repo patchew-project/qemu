@@ -24,8 +24,10 @@
 
 #include "qemu/osdep.h"
 #include "qemu/log.h"
+#include "qapi/error.h"
 #include "trace.h"
 #include "hw/core/irq.h"
+#include "hw/core/qdev-properties.h"
 #include "migration/vmstate.h"
 #include "hw/misc/stm32l4x5_exti.h"
 
@@ -43,17 +45,11 @@
 #define EXTI_PR2    0x34
 
 #define EXTI_MAX_IRQ_PER_BANK 32
-#define EXTI_IRQS_BANK0  32
-#define EXTI_IRQS_BANK1  8
-
-static const unsigned irqs_per_bank[EXTI_NUM_REGISTER] = {
-    EXTI_IRQS_BANK0,
-    EXTI_IRQS_BANK1,
-};
 
 static const uint32_t exti_romask[EXTI_NUM_REGISTER] = {
     0xff820000, /* 0b11111111_10000010_00000000_00000000 */
-    0x00000087, /* 0b00000000_00000000_00000000_10000111 */
+    /* Bit 8 is EXTI40, the I2C4 wakeup line on L496. */
+    0x00000187, /* 0b00000000_00000000_00000001_10000111 */
 };
 
 static unsigned regbank_index_by_irq(unsigned irq)
@@ -66,14 +62,19 @@ static unsigned regbank_index_by_addr(hwaddr addr)
     return addr >= EXTI_IMR2 ? 1 : 0;
 }
 
-static unsigned valid_mask(unsigned bank)
+static unsigned lines_in_bank(const Stm32l4x5ExtiState *s, unsigned bank)
 {
-    return MAKE_64BIT_MASK(0, irqs_per_bank[bank]);
+    return bank ? s->num_lines - EXTI_MAX_IRQ_PER_BANK : EXTI_MAX_IRQ_PER_BANK;
 }
 
-static unsigned configurable_mask(unsigned bank)
+static unsigned valid_mask(const Stm32l4x5ExtiState *s, unsigned bank)
 {
-    return valid_mask(bank) & ~exti_romask[bank];
+    return MAKE_64BIT_MASK(0, lines_in_bank(s, bank));
+}
+
+static unsigned configurable_mask(const Stm32l4x5ExtiState *s, unsigned bank)
+{
+    return valid_mask(s, bank) & ~exti_romask[bank];
 }
 
 static void stm32l4x5_exti_reset_hold(Object *obj, ResetType type)
@@ -81,7 +82,7 @@ static void stm32l4x5_exti_reset_hold(Object *obj, ResetType type)
     Stm32l4x5ExtiState *s = STM32L4X5_EXTI(obj);
 
     for (unsigned bank = 0; bank < EXTI_NUM_REGISTER; bank++) {
-        s->imr[bank] = exti_romask[bank];
+        s->imr[bank] = exti_romask[bank] & valid_mask(s, bank);
         s->emr[bank] = 0x00000000;
         s->rtsr[bank] = 0x00000000;
         s->ftsr[bank] = 0x00000000;
@@ -184,28 +185,28 @@ static void stm32l4x5_exti_write(void *opaque, hwaddr addr,
     switch (addr) {
     case EXTI_IMR1:
     case EXTI_IMR2:
-        s->imr[bank] = val64 & valid_mask(bank);
+        s->imr[bank] = val64 & valid_mask(s, bank);
         return;
     case EXTI_EMR1:
     case EXTI_EMR2:
-        s->emr[bank] = val64 & valid_mask(bank);
+        s->emr[bank] = val64 & valid_mask(s, bank);
         return;
     case EXTI_RTSR1:
     case EXTI_RTSR2:
-        s->rtsr[bank] = val64 & configurable_mask(bank);
+        s->rtsr[bank] = val64 & configurable_mask(s, bank);
         return;
     case EXTI_FTSR1:
     case EXTI_FTSR2:
-        s->ftsr[bank] = val64 & configurable_mask(bank);
+        s->ftsr[bank] = val64 & configurable_mask(s, bank);
         return;
     case EXTI_SWIER1:
     case EXTI_SWIER2: {
-        const uint32_t set = val64 & configurable_mask(bank);
+        const uint32_t set = val64 & configurable_mask(s, bank);
         const uint32_t pend = set & ~s->swier[bank] & s->imr[bank] &
                               ~s->pr[bank];
         s->swier[bank] = set;
         s->pr[bank] |= pend;
-        for (unsigned i = 0; i < irqs_per_bank[bank]; i++) {
+        for (unsigned i = 0; i < lines_in_bank(s, bank); i++) {
             if (extract32(pend, i, 1)) {
                 qemu_irq_pulse(s->irq[i + 32 * bank]);
             }
@@ -214,7 +215,8 @@ static void stm32l4x5_exti_write(void *opaque, hwaddr addr,
     }
     case EXTI_PR1:
     case EXTI_PR2: {
-        const uint32_t cleared = s->pr[bank] & val64 & configurable_mask(bank);
+        const uint32_t cleared = s->pr[bank] & val64 &
+                                 configurable_mask(s, bank);
         /* This bit is cleared by writing a 1 to it */
         s->pr[bank] &= ~cleared;
         /* Software triggered interrupts are cleared as well */
@@ -244,16 +246,30 @@ static void stm32l4x5_exti_init(Object *obj)
 {
     Stm32l4x5ExtiState *s = STM32L4X5_EXTI(obj);
 
-    for (size_t i = 0; i < EXTI_NUM_LINES; i++) {
-        sysbus_init_irq(SYS_BUS_DEVICE(obj), &s->irq[i]);
-    }
-
     memory_region_init_io(&s->mmio, obj, &stm32l4x5_exti_ops, s,
                           TYPE_STM32L4X5_EXTI, 0x400);
     sysbus_init_mmio(SYS_BUS_DEVICE(obj), &s->mmio);
-
-    qdev_init_gpio_in(DEVICE(obj), stm32l4x5_exti_set_irq, EXTI_NUM_LINES);
 }
+
+static void stm32l4x5_exti_realize(DeviceState *dev, Error **errp)
+{
+    Stm32l4x5ExtiState *s = STM32L4X5_EXTI(dev);
+
+    if (s->num_lines < STM32L4X5_EXTI_NUM_LINES ||
+        s->num_lines > STM32L4X6_EXTI_NUM_LINES) {
+        error_setg(errp, "EXTI: invalid line count %" PRIu32, s->num_lines);
+        return;
+    }
+    for (size_t i = 0; i < s->num_lines; i++) {
+        sysbus_init_irq(SYS_BUS_DEVICE(dev), &s->irq[i]);
+    }
+    qdev_init_gpio_in(dev, stm32l4x5_exti_set_irq, s->num_lines);
+}
+
+static const Property stm32l4x5_exti_properties[] = {
+    DEFINE_PROP_UINT32("num-lines", Stm32l4x5ExtiState, num_lines,
+                       STM32L4X5_EXTI_NUM_LINES),
+};
 
 static const VMStateDescription vmstate_stm32l4x5_exti = {
     .name = TYPE_STM32L4X5_EXTI,
@@ -277,6 +293,8 @@ static void stm32l4x5_exti_class_init(ObjectClass *klass, const void *data)
     ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->vmsd = &vmstate_stm32l4x5_exti;
+    dc->realize = stm32l4x5_exti_realize;
+    device_class_set_props(dc, stm32l4x5_exti_properties);
     rc->phases.hold = stm32l4x5_exti_reset_hold;
 }
 
