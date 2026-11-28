@@ -84,27 +84,6 @@
 #define UART_MSR_DCTS       0x01    /* Delta CTS */
 #define UART_MSR_ANY_DELTA  0x0F    /* Any of the delta bits! */
 
-#define UART_LSR_TEMT       0x40    /* Transmitter empty */
-#define UART_LSR_THRE       0x20    /* Transmit-hold-register empty */
-#define UART_LSR_BI         0x10    /* Break interrupt indicator */
-#define UART_LSR_FE         0x08    /* Frame error indicator */
-#define UART_LSR_PE         0x04    /* Parity error indicator */
-#define UART_LSR_OE         0x02    /* Overrun error indicator */
-#define UART_LSR_DR         0x01    /* Receiver data ready */
-#define UART_LSR_INT_ANY    0x1E    /* Any of the lsr-interrupt-triggering status bits */
-
-/* Interrupt trigger levels. The byte-counts are for 16550A - in newer UARTs the byte-count for each ITL is higher. */
-
-#define UART_FCR_ITL_1      0x00 /* 1 byte ITL */
-#define UART_FCR_ITL_2      0x40 /* 4 bytes ITL */
-#define UART_FCR_ITL_3      0x80 /* 8 bytes ITL */
-#define UART_FCR_ITL_4      0xC0 /* 14 bytes ITL */
-
-#define UART_FCR_DMS        0x08    /* DMA Mode Select */
-#define UART_FCR_XFR        0x04    /* XMIT Fifo Reset */
-#define UART_FCR_RFR        0x02    /* RCVR Fifo Reset */
-#define UART_FCR_FE         0x01    /* FIFO Enable */
-
 #define MAX_XMIT_RETRY      4
 
 static void serial_receive1(void *opaque, const uint8_t *buf, int size);
