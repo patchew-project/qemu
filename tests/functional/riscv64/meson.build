@@ -18,6 +18,7 @@ tests_riscv64_system_thorough = [
   'k230',
   'server_ref',
   'sifive_u',
+  'spacemit_k3',
   'tt_atlantis',
   'tuxrun',
   'milkv_duo',

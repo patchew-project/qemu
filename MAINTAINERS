@@ -1865,6 +1865,7 @@ F: include/hw/misc/spacemit_*.h
 F: include/hw/riscv/spacemit_*.h
 F: include/hw/ssi/spacemit_*.h
 F: target/riscv/tcg/spacemit_csr.c
+F: tests/functional/riscv64/test_spacemit_*.py
 
 Tenstorrent Machines
 M: Joel Stanley <joel@jms.id.au>
