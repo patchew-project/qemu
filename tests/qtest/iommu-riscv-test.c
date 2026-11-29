@@ -15,6 +15,7 @@
 #include "hw/misc/iommu-testdev.h"
 #include "hw/riscv/riscv-iommu-bits.h"
 #include "libqos/qos-riscv-iommu.h"
+#include "libqos/qos-iommu-testdev.h"
 #include "libqos/riscv-iommu.h"
 
 #define DMA_LEN           4
@@ -328,6 +329,119 @@ static void test_riscv_iommu_nested(void)
     run_riscv_iommu_translation(&cfg);
 }
 
+static void riscv_iommu_iotinval_gvma(RiscvIommuTestState *state,
+                                      uint64_t gscid, uint64_t gpa)
+{
+    struct riscv_iommu_command iot_inval = { 0 };
+    struct riscv_iommu_command iofence = { 0 };
+
+    uint64_t cq_base = QRIOMMU_SPACE_OFFS + QRIOMMU_CQ_BASE_ADDR;
+    uint32_t cq_mask = QRIOMMU_QUEUE_ENTRIES - 1;
+    uint32_t cqt;
+    uint32_t cqh;
+    uint32_t new_cqt;
+    uint32_t iofence_index;
+
+    gint64 deadline;
+
+    cqt = qtest_readl(state->qts,
+                      state->iommu_base + RISCV_IOMMU_REG_CQT) & cq_mask;
+    cqh = qtest_readl(state->qts,
+                      state->iommu_base + RISCV_IOMMU_REG_CQH) & cq_mask;
+    g_assert_cmpuint(cqh, ==, cqt);
+
+    new_cqt = (cqt + 2) & cq_mask;
+
+    iot_inval.dword0 =
+        RISCV_IOMMU_CMD_IOTINVAL_OPCODE |
+        (RISCV_IOMMU_CMD_IOTINVAL_FUNC_GVMA << 7) |
+        RISCV_IOMMU_CMD_IOTINVAL_AV |
+        RISCV_IOMMU_CMD_IOTINVAL_GV |
+        (gscid << 44);
+    iot_inval.dword1 = (gpa >> 12) << 10;
+
+    qtest_bufwrite(state->qts,
+                   cq_base + (uint64_t)cqt * QRIOMMU_CQ_ENTRY_SIZE,
+                   &iot_inval,
+                   QRIOMMU_CQ_ENTRY_SIZE);
+
+    iofence.dword0 =
+        RISCV_IOMMU_CMD_IOFENCE_OPCODE |
+        RISCV_IOMMU_CMD_IOFENCE_FUNC_C << 7;
+
+    iofence_index = (cqt + 1) & cq_mask;
+
+    qtest_bufwrite(state->qts,
+                   cq_base + iofence_index * QRIOMMU_CQ_ENTRY_SIZE,
+                   &iofence,
+                   QRIOMMU_CQ_ENTRY_SIZE);
+
+    qtest_writel(state->qts, state->iommu_base + RISCV_IOMMU_REG_CQT, new_cqt);
+
+    deadline = g_get_monotonic_time() + 2 * G_TIME_SPAN_SECOND;
+
+    for (; cqh != new_cqt;) {
+        qtest_clock_step(state->qts, 100);
+        g_assert_cmpuint(g_get_monotonic_time(), <, deadline);
+
+        cqh = qtest_readl(state->qts,
+                          state->iommu_base + RISCV_IOMMU_REG_CQH) & cq_mask;
+    }
+}
+
+static void test_riscv_iommu_gvma_nested(void)
+{
+    RiscvIommuTestState state = { 0 };
+
+    uint32_t result;
+    uint64_t iova = QRIOMMU_IOVA;
+    uint64_t gpa = QRIOMMU_L2_PTE_VAL;
+    uint64_t offset = iova & 0xfff;
+    uint64_t old_spa = QRIOMMU_SPACE_OFFS + QRIOMMU_L2_PTE_VAL + offset;
+    uint64_t new_spa = QRIOMMU_SPACE_OFFS +
+                       QRIOMMU_L2_PTE_VAL + 0x5000 + offset;
+
+    uint64_t pte_index = (gpa >> 12) & 0x1ff;
+    uint64_t pte_addr = QRIOMMU_SPACE_OFFS + QRIOMMU_G_L1_PTE_VAL +
+        pte_index * sizeof(uint64_t);
+    uint64_t new_pte_val = ((new_spa >> 12) << 10) | QRIOMMU_LEAF_PTE_RW_MASK;
+
+    if (!riscv_iommu_test_setup(&state)) {
+        return;
+    }
+
+    riscv_iommu_check(state.qts, state.iommu_base, QRIOMMU_TM_NESTED);
+
+    result = qriommu_build_translation(
+                       state.qts, QRIOMMU_TM_NESTED,
+                       state.testdev->devfn);
+    g_assert_cmpuint(result, ==, 0);
+
+    qriommu_program_regs(state.qts, state.iommu_base);
+
+    qtest_memset(state.qts, old_spa, 0, DMA_LEN);
+    qtest_memset(state.qts, new_spa, 0, DMA_LEN);
+
+    result = qos_iommu_testdev_trigger_dma(
+            state.testdev, state.testdev_bar,
+            iova, old_spa, DMA_LEN, 0
+    );
+    g_assert_cmpuint(result, ==, 0);
+
+    qtest_writeq(state.qts, pte_addr, new_pte_val);
+    g_assert_cmphex(qtest_readq(state.qts, pte_addr), ==, new_pte_val);
+
+    riscv_iommu_iotinval_gvma(&state, 0, gpa);
+
+    result = qos_iommu_testdev_trigger_dma(
+            state.testdev, state.testdev_bar,
+            iova, new_spa, DMA_LEN, 0
+    );
+    g_assert_cmpuint(result, ==, 0);
+
+    riscv_iommu_test_teardown(&state);
+}
+
 static void riscv_iommu_dbg_map_leaf(QTestState *qts, uint64_t l1_pa,
                                     uint64_t l2_pa, uint64_t va, uint64_t pa,
                                     uint64_t page_size)
@@ -462,6 +576,10 @@ int main(int argc, char **argv)
                    test_riscv_iommu_g_stage_only);
     qtest_add_func("/iommu-testdev/translation/ns-nested",
                    test_riscv_iommu_nested);
+
+    qtest_add_func("/iommu-testdev/invalidation/gvma-nested",
+                   test_riscv_iommu_gvma_nested);
+
     for (unsigned i = 0; i < G_N_ELEMENTS(debug_tests); i++) {
         g_autofree char *path = g_strdup_printf("/iommu-testdev/debug/%s",
                                                debug_tests[i].name);
