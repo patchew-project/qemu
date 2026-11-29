@@ -34,14 +34,17 @@ static inline AESStateVec aes_accel_ld(const AESState *p, bool be)
         };
         asm("lvx %0, 0, %1\n\t"
             "vperm %0, %0, %0, %2"
-            : "=v"(r) : "r"(p), "v"(rev), "m"(*p));
+            : "=&v"(r) : "r"(p), "v"(rev), "m"(*p));
     } else {
 #ifdef __POWER9_VECTOR__
         asm("lxvb16x %x0, 0, %1" : "=v"(r) : "r"(p), "m"(*p));
 #else
-        asm("lxvd2x %x0, 0, %1\n\t"
-            "xxpermdi %x0, %x0, %x0, 2"
-            : "=v"(r) : "r"(p), "m"(*p));
+        AESStateVec rev = {
+            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+        };
+        asm("lvx %0, 0, %1\n\t"
+            "vperm %0, %0, %0, %2"
+            : "=&v"(r) : "r"(p), "v"(rev), "m"(*p));
 #endif
     }
     return r;
@@ -62,9 +65,12 @@ static void aes_accel_st(AESState *p, AESStateVec r, bool be)
 #ifdef __POWER9_VECTOR__
         asm("stxvb16x %x1, 0, %2" : "=m"(*p) : "v"(r), "r"(p));
 #else
-        asm("xxpermdi %x1, %x1, %x1, 2\n\t"
-            "stxvd2x %x1, 0, %2"
-            : "=m"(*p), "+v"(r) : "r"(p));
+        AESStateVec rev = {
+            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+        };
+        asm("vperm %1, %1, %1, %2\n\t"
+            "stvx %1, 0, %3"
+            : "=m"(*p), "+v"(r) : "v"(rev), "r"(p));
 #endif
     }
 }
