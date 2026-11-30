@@ -1112,17 +1112,23 @@ static void log_element(struct guest_state_element *element,
                   be64_to_cpu(*(uint64_t *)element->value));
 }
 
-static bool guest_state_request_check(struct guest_state_request *gsr)
+static target_ulong guest_state_request_check(struct guest_state_request *gsr)
 {
     int64_t num_elements, len = gsr->len;
     struct guest_state_buffer *gsb = gsr->gsb;
     struct guest_state_element *element;
     struct guest_state_element_type *type;
     uint16_t id, size;
+    target_ulong rc;
 
     /* gsb->num_elements = 0 == 32 bits long */
     if (len < (int64_t)sizeof(gsb->num_elements)) {
-        return false;
+        if (gsr->hcall == H_GUEST_RUN_VCPU) {
+            rc = H_INPUT_BUFFER_TOO_SMALL;
+        } else {
+            rc = H_P5;
+        }
+        return rc;
     }
 
     num_elements = be32_to_cpu(gsb->num_elements);
@@ -1133,7 +1139,12 @@ static bool guest_state_request_check(struct guest_state_request *gsr)
     while (num_elements) {
 
         if (len < (int64_t)offsetof(struct guest_state_element, value)) {
-            return false;
+            if (gsr->hcall == H_GUEST_RUN_VCPU) {
+                rc = H_INPUT_BUFFER_TOO_SMALL;
+            } else {
+                rc = H_P5;
+            }
+            return rc;
         }
         id = be16_to_cpu(element->id);
         size = be16_to_cpu(element->size);
@@ -1144,14 +1155,19 @@ static bool guest_state_request_check(struct guest_state_request *gsr)
         /* buffer size too small */
         if (len < (int64_t)(offsetof(struct guest_state_element, value) +
                             size)) {
-            return false;
+            if (gsr->hcall == H_GUEST_RUN_VCPU) {
+                rc = H_INPUT_BUFFER_TOO_SMALL;
+            } else {
+                rc = H_P5;
+            }
+            return rc;
         }
 
         type = guest_state_element_type_find(id);
         if (!type) {
             qemu_log_mask(LOG_GUEST_ERROR, "Element ID %04x unknown\n", id);
             log_element(element, gsr);
-            return false;
+            return H_INVALID_ELEMENT_ID;
         }
 
         if (id == GSB_HV_VCPU_IGNORED_ID) {
@@ -1162,14 +1178,14 @@ static bool guest_state_request_check(struct guest_state_request *gsr)
             qemu_log_mask(LOG_GUEST_ERROR, "Size mismatch. Element ID:%04x."
                           "Size Exp:%i Got:%i\n", id, type->size, size);
             log_element(element, gsr);
-            return false;
+            return H_INVALID_ELEMENT_SIZE;
         }
 
         if ((type->flags & GUEST_STATE_ELEMENT_TYPE_FLAG_READ_ONLY) &&
             (gsr->flags & GUEST_STATE_REQUEST_SET)) {
             qemu_log_mask(LOG_GUEST_ERROR, "Trying to set a read-only Element "
                           "ID:%04x.\n", id);
-            return false;
+            return H_INVALID_ELEMENT_ID;
         }
 
         if (type->flags & GUEST_STATE_ELEMENT_TYPE_FLAG_HOST_WIDE) {
@@ -1177,14 +1193,14 @@ static bool guest_state_request_check(struct guest_state_request *gsr)
             if (!(gsr->flags & GUEST_STATE_REQUEST_HOST_WIDE)) {
                 qemu_log_mask(LOG_GUEST_ERROR, "trying to get/set a host wide "
                               "Element ID:%04x.\n", id);
-                return false;
+                return H_INVALID_ELEMENT_ID;
             }
         } else  if (type->flags & GUEST_STATE_ELEMENT_TYPE_FLAG_GUEST_WIDE) {
             /* guest wide element type */
             if (!(gsr->flags & GUEST_STATE_REQUEST_GUEST_WIDE)) {
                 qemu_log_mask(LOG_GUEST_ERROR, "trying to get/set a guest wide "
                               "Element ID:%04x.\n", id);
-                return false;
+                return H_INVALID_ELEMENT_ID;
             }
         } else {
             /* thread wide element type */
@@ -1192,14 +1208,14 @@ static bool guest_state_request_check(struct guest_state_request *gsr)
                               GUEST_STATE_REQUEST_HOST_WIDE)) {
                 qemu_log_mask(LOG_GUEST_ERROR, "trying to get/set a thread wide"
                             " Element ID:%04x.\n", id);
-                return false;
+                return H_INVALID_ELEMENT_ID;
             }
         }
 next_element:
         element = guest_state_element_next(element, &len, &num_elements);
 
     }
-    return true;
+    return H_SUCCESS;
 }
 
 static bool is_gsr_invalid(struct guest_state_request *gsr,
@@ -1470,11 +1486,13 @@ static target_ulong getset_state(SpaprMachineState *spapr,
     struct guest_state_element *element;
     struct guest_state_element_type *type;
     int64_t lenleft, num_elements;
+    target_ulong rc;
 
     lenleft = gsr->len;
 
-    if (!guest_state_request_check(gsr)) {
-        return H_P3;
+    rc = guest_state_request_check(gsr);
+    if (rc != H_SUCCESS) {
+        return rc;
     }
 
     num_elements = be32_to_cpu(gsr->gsb->num_elements);
@@ -1526,12 +1544,20 @@ static target_ulong map_and_getset_state(PowerPCCPU *cpu,
     gsr->gsb = address_space_map(CPU(cpu)->as, gsr->buf, (uint64_t *)&len,
                                  is_write, MEMTXATTRS_UNSPECIFIED);
     if (!gsr->gsb) {
-        rc = H_P3;
+        if (gsr->hcall == H_GUEST_RUN_VCPU) {
+            rc = H_INPUT_BUFFER_NOT_DEFINED;
+        } else {
+            rc = H_P4;
+        }
         goto out1;
     }
 
     if (len != gsr->len) {
-        rc = H_P3;
+        if (gsr->hcall == H_GUEST_RUN_VCPU) {
+            rc = H_INPUT_BUFFER_TOO_SMALL;
+        } else {
+            rc = H_P5;
+        }
         goto out1;
     }
 
@@ -1556,7 +1582,9 @@ static target_ulong h_guest_getset_state(PowerPCCPU *cpu,
     SpaprMachineStateNestedGuest *guest = NULL;
 
     gsr.buf = buf;
-    assert(buflen <= GSB_MAX_BUF_SIZE);
+    if (buflen > GSB_MAX_BUF_SIZE) {
+        return H_P5;
+    }
     gsr.len = buflen;
     gsr.flags = 0;
 
@@ -1567,11 +1595,13 @@ static target_ulong h_guest_getset_state(PowerPCCPU *cpu,
     }
 
     if (set) {
+        gsr.hcall = H_GUEST_SET_STATE;
         if (flags & ~H_GUEST_SET_STATE_FLAGS_MASK) {
             return H_PARAMETER;
         }
         gsr.flags |= GUEST_STATE_REQUEST_SET;
     } else {
+        gsr.hcall = H_GUEST_GET_STATE;
         /*
          * No reserved fields to be set in flags nor both
          * GUEST/HOST wide bits
@@ -1742,6 +1772,7 @@ static void exit_process_output_buffer(SpaprMachineState *spapr,
     gsr.gsb = gsb;
     gsr.len = VCPU_OUT_BUF_MIN_SZ;
     gsr.flags = 0; /* get + never guest wide */
+    gsr.hcall = H_GUEST_RUN_VCPU;
     getset_state(spapr, guest, vcpuid, &gsr);
 
     address_space_unmap(CPU(cpu)->as, gsb, len, true, len);
@@ -1882,6 +1913,7 @@ static target_ulong h_guest_run_vcpu(PowerPCCPU *cpu,
     gsr.buf = vcpu->runbufin.addr;
     gsr.len = vcpu->runbufin.size;
     gsr.flags = GUEST_STATE_REQUEST_SET; /* Thread wide + writing */
+    gsr.hcall = H_GUEST_RUN_VCPU;
     rc = map_and_getset_state(cpu, spapr,  guest, vcpuid, &gsr);
     if (rc == H_SUCCESS) {
         nested_papr_run_vcpu(cpu, lpid, vcpu);
