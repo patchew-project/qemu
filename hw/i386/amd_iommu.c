@@ -2596,10 +2596,6 @@ static void amdvi_pci_realize(PCIDevice *pdev, Error **errp)
 
     /* reset AMDVI specific capabilities, all r/o */
     pci_set_long(pdev->config + s->capab_offset, AMDVI_CAPAB_FEATURES);
-    pci_set_long(pdev->config + s->capab_offset + AMDVI_CAPAB_BAR_LOW,
-                 AMDVI_BASE_ADDR & MAKE_64BIT_MASK(14, 18));
-    pci_set_long(pdev->config + s->capab_offset + AMDVI_CAPAB_BAR_HIGH,
-                AMDVI_BASE_ADDR >> 32);
     pci_set_long(pdev->config + s->capab_offset + AMDVI_CAPAB_RANGE,
                  0xff000000);
     pci_set_long(pdev->config + s->capab_offset + AMDVI_CAPAB_MISC, 0);
@@ -2725,6 +2721,11 @@ out:
     return bus;
 }
 
+static const VMStateDescription vmstate_amdvi_sysbus = {
+    .name = "amd-iommu",
+    .unmigratable = 1
+};
+
 static void amdvi_sysbus_realize(DeviceState *dev, Error **errp)
 {
     DeviceClass *dc = (DeviceClass *) object_get_class(OBJECT(dev));
@@ -2734,8 +2735,22 @@ static void amdvi_sysbus_realize(DeviceState *dev, Error **errp)
     X86MachineState *x86ms = X86_MACHINE(ms);
     X86IOMMUState *x86_iommu = X86_IOMMU_DEVICE(s);
     PCIBus *iommu_bus;
+    uint64_t base_addr;
+    uint8_t *pci_config;
 
-    if (s->pci_id) {
+    if (x86_iommu->index >= AMDVI_MAX_IOMMUS) {
+        /*
+         * Limit the maximum number of IOMMUs to 8 because of limited MMIO
+         * address. With more than 8 IOMMUs the MMIO address exceeds 0xfeda0000
+         * and overlaps with smram-open-high. Keep the MMIO address space in
+         * range 0xfed80000-0xfed9ffff.
+         */
+        error_setg(errp, "at most %d amd-iommu devices are supported",
+                   AMDVI_MAX_IOMMUS);
+        return;
+    }
+
+    if (s->pci_id && dc->vmsd != &vmstate_amdvi_sysbus) {
         PCIDevice *pdev = NULL;
         int ret = pci_qdev_find_device(s->pci_id, &pdev);
 
@@ -2752,14 +2767,27 @@ static void amdvi_sysbus_realize(DeviceState *dev, Error **errp)
         iommu_bus = pci_get_bus(pdev);
         s->pci = AMD_IOMMU_PCI(pdev);
         dc->vmsd = &vmstate_amdvi_sysbus_migratable;
-    } else {
+    } else if (!s->pci_id && dc->vmsd != &vmstate_amdvi_sysbus_migratable) {
         iommu_bus = pcms->pcibus;
         s->pci = AMD_IOMMU_PCI(object_new(TYPE_AMD_IOMMU_PCI));
+        dc->vmsd = &vmstate_amdvi_sysbus;
         /* This device should take care of IOMMU PCI properties */
         if (!qdev_realize(DEVICE(s->pci), &iommu_bus->qbus, errp)) {
             return;
         }
+    } else {
+        error_setg(errp, "Cannot mix amd-iommu devices with and without 'pci-id'");
+        return;
     }
+
+    base_addr = AMDVI_GET_BASE_ADDR(x86_iommu->index);
+
+    pci_config = s->pci->dev.config + s->pci->capab_offset;
+
+    /* Set up PCI Capability base address */
+    pci_set_long(pci_config + AMDVI_CAPAB_BAR_LOW,
+                 base_addr & MAKE_64BIT_MASK(14, 18));
+    pci_set_long(pci_config + AMDVI_CAPAB_BAR_HIGH, base_addr >> 32);
 
     s->root_bus = get_root_bus(iommu_bus);
 
@@ -2772,7 +2800,7 @@ static void amdvi_sysbus_realize(DeviceState *dev, Error **errp)
     /* set up MMIO */
     memory_region_init_io(&s->mr_mmio, OBJECT(s), &mmio_mem_ops, s,
                           "amdvi-mmio", AMDVI_MMIO_SIZE);
-    memory_region_add_subregion(get_system_memory(), AMDVI_BASE_ADDR,
+    memory_region_add_subregion(get_system_memory(), base_addr,
                                 &s->mr_mmio);
 
     /* Create the share memory regions by all devices */
@@ -2796,6 +2824,14 @@ static void amdvi_sysbus_realize(DeviceState *dev, Error **errp)
      * The linux kernel disables the intremap when it cannot find IOAPIC under
      * AMD IOMMU IVRS, hence create a ioapic_as with root bus even though AMD
      * IOMMU is not serving devices attached to root bus.
+     *
+     * The IOAPIC is not a PCI device, so it has no natural IOMMU. Bind it to
+     * the first AMD IOMMU, in command-line order, that has interrupt
+     * remapping enabled. That IOMMU translates and remaps IOAPIC interrupts
+     * using the IOAPIC's southbridge device ID (00:14.0), even if it serves a
+     * root bus other than pcie.0. The IVRS stays consistent, because only the
+     * IVHD of this IOMMU (x86ms->ioapic_iommu) carries the IOAPIC special
+     * device entry, and the guest driver follows that entry.
      */
     if (!x86ms->ioapic_iommu && x86_iommu_ir_supported(X86_IOMMU_DEVICE(s))) {
         x86ms->ioapic_as = amdvi_host_dma_iommu(pcms->pcibus, s,
@@ -2826,18 +2862,12 @@ static const Property amdvi_properties[] = {
     DEFINE_PROP_BOOL("dma-remap", AMDVIState, dma_remap, false),
 };
 
-static const VMStateDescription vmstate_amdvi_sysbus = {
-    .name = "amd-iommu",
-    .unmigratable = 1
-};
-
 static void amdvi_sysbus_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
     X86IOMMUClass *dc_class = X86_IOMMU_DEVICE_CLASS(klass);
 
     device_class_set_legacy_reset(dc, amdvi_sysbus_reset);
-    dc->vmsd = &vmstate_amdvi_sysbus;
     dc->hotpluggable = false;
     dc_class->realize = amdvi_sysbus_realize;
     dc_class->int_remap = amdvi_int_remap;

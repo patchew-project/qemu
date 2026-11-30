@@ -1845,7 +1845,10 @@ select_devices:
     pci_for_each_device_under_bus(bus, insert_ivhd, table_data);
 
     QLIST_FOREACH(child_bus, &bus->child, sibling) {
-        add_ivhd_entries_from_bus(child_bus, table_data);
+        /* In case of multiple IOMMUs, Child bus can have a separate iommu */
+        if (!child_bus->iommu_ops) {
+            add_ivhd_entries_from_bus(child_bus, table_data);
+        }
     }
 }
 
@@ -1885,15 +1888,10 @@ build_amd_iommu(GArray *table_data, BIOSLinker *linker, const char *oem_id,
                 const char *oem_table_id)
 {
     PCMachineState *pcms = PC_MACHINE(qdev_get_machine());
-    PCIOMMUEntry *first = QTAILQ_FIRST(&pcms->iommus);
-    X86IOMMUState *x86_iommu = X86_IOMMU_DEVICE(first->dev);
-    AMDVIState *s = AMD_IOMMU_DEVICE(x86_iommu);
-    GArray *ivhd_blob = g_array_new(false, true, 1);
-    X86MachineState *x86ms = X86_MACHINE(qdev_get_machine());
+    X86MachineState *x86ms = X86_MACHINE(pcms);
+    PCIOMMUEntry *entry;
     AcpiTable table = { .sig = "IVRS", .rev = 1, .oem_id = oem_id,
                         .oem_table_id = oem_table_id };
-    uint16_t iommu_devid = pci_get_bdf(&s->pci->dev);
-    uint64_t extended_feature = amdvi_extended_feature_register(s);
 
     acpi_table_begin(&table, table_data);
     /* IVinfo - IO virtualization information common to all
@@ -1915,99 +1913,109 @@ build_amd_iommu(GArray *table_data, BIOSLinker *linker, const char *oem_id,
      * blob further below.  Fall back to an entry covering all devices, which
      * is sufficient when no aliases are present.
      */
-    assert(s->root_bus);
-    add_ivhd_entries_from_bus(s->root_bus, ivhd_blob);
 
-    if (!ivhd_blob->len) {
+    QTAILQ_FOREACH(entry, &pcms->iommus, next) {
+        X86IOMMUState *x86_iommu = X86_IOMMU_DEVICE(entry->dev);
+        AMDVIState *s = AMD_IOMMU_DEVICE(entry->dev);
+        GArray *ivhd_blob = g_array_new(false, true, 1);
+        uint16_t iommu_devid = pci_get_bdf(&s->pci->dev);
+        uint64_t extended_feature = amdvi_extended_feature_register(s);
+
+        assert(s->root_bus);
+        add_ivhd_entries_from_bus(s->root_bus, ivhd_blob);
+
+        if (!ivhd_blob->len) {
+            /*
+             *   Type 1 device entry reporting all devices
+             *   These are 4-byte device entries currently reporting the range
+             *   of Refer to Spec - Table 95:IVHD Device Entry Type Codes
+             *   (4-byte)
+             */
+            build_append_int_noprefix(ivhd_blob, 0x0000001, 4);
+        }
+
         /*
-         *   Type 1 device entry reporting all devices
-         *   These are 4-byte device entries currently reporting the range of
-         *   Refer to Spec - Table 95:IVHD Device Entry Type Codes(4-byte)
+         * When interrupt remapping is supported, we add a special IVHD device
+         * for type IO-APIC
+         * Refer to spec - Table 95: IVHD device entry type codes
+         *
+         * Linux IOMMU driver checks for the special IVHD device (type IO-APIC).
+         * See Linux kernel commit 'c2ff5cf5294bcbd7fa50f7d860e90a66db7e5059'
          */
-        build_append_int_noprefix(ivhd_blob, 0x0000001, 4);
+        if (x86ms->ioapic_iommu == x86_iommu) {
+            build_append_int_noprefix(ivhd_blob,
+                                     (0x1ull << 56) |           /* type IOAPIC */
+                                     (IOAPIC_SB_DEVID << 40) |  /* IOAPIC devid */
+                                     0x48,                      /* special device */
+                                     8);
+        }
+
+        /* IVHD definition - type 10h */
+        build_append_int_noprefix(table_data, 0x10, 1);
+        /* virtualization flags */
+        build_append_int_noprefix(table_data,
+                                 (1UL << 0) | /* HtTunEn      */
+                                 (1UL << 4) | /* iotblSup     */
+                                 (1UL << 6),  /* PrefSup      */
+                                 1);
+
+        /* IVHD length */
+        build_append_int_noprefix(table_data, ivhd_blob->len + 24, 2);
+        /* DeviceID */
+        build_append_int_noprefix(table_data, iommu_devid, 2);
+        /* Capability offset */
+        build_append_int_noprefix(table_data, s->pci->capab_offset, 2);
+        /* IOMMU base address */
+        build_append_int_noprefix(table_data, s->mr_mmio.addr, 8);
+        /* PCI Segment Group */
+        build_append_int_noprefix(table_data, 0, 2);
+        /* IOMMU info */
+        build_append_int_noprefix(table_data, 0, 2);
+        /* IOMMU Feature Reporting */
+        build_append_int_noprefix(table_data,
+                                  get_amd_ivhd_feature_report(extended_feature),
+                                  4);
+
+        /* IVHD entries as found above */
+        g_array_append_vals(table_data, ivhd_blob->data, ivhd_blob->len);
+
+        /* IVHD definition - type 11h */
+        build_append_int_noprefix(table_data, 0x11, 1);
+        /* virtualization flags */
+        build_append_int_noprefix(table_data,
+                                 (1UL << 0) | /* HtTunEn      */
+                                 (1UL << 4),  /* iotblSup     */
+                                 1);
+
+        /* IVHD length */
+        build_append_int_noprefix(table_data, ivhd_blob->len + 40, 2);
+
+        /* DeviceID */
+        build_append_int_noprefix(table_data, iommu_devid, 2);
+        /* Capability offset */
+        build_append_int_noprefix(table_data, s->pci->capab_offset, 2);
+        /* IOMMU base address */
+        build_append_int_noprefix(table_data, s->mr_mmio.addr, 8);
+        /* PCI Segment Group */
+        build_append_int_noprefix(table_data, 0, 2);
+        /* IOMMU info */
+        build_append_int_noprefix(table_data, 0, 2);
+        /* IOMMU Attributes */
+        if (!s->iommu.dma_translation) {
+            build_append_int_noprefix(table_data, (1UL << 0) /* HATDis */, 4);
+        } else {
+            build_append_int_noprefix(table_data, 0, 4);
+        }
+        /* EFR Register Image */
+        build_append_int_noprefix(table_data, extended_feature, 8);
+        /* EFR Register Image 2 */
+        build_append_int_noprefix(table_data, 0, 8);
+
+        /* IVHD entries as found above */
+        g_array_append_vals(table_data, ivhd_blob->data, ivhd_blob->len);
+
+        g_array_free(ivhd_blob, TRUE);
     }
-
-    /*
-     * When interrupt remapping is supported, we add a special IVHD device
-     * for type IO-APIC
-     * Refer to spec - Table 95: IVHD device entry type codes
-     *
-     * Linux IOMMU driver checks for the special IVHD device (type IO-APIC).
-     * See Linux kernel commit 'c2ff5cf5294bcbd7fa50f7d860e90a66db7e5059'
-     */
-    if (x86ms->ioapic_iommu == x86_iommu) {
-        build_append_int_noprefix(ivhd_blob,
-                                 (0x1ull << 56) |           /* type IOAPIC */
-                                 (IOAPIC_SB_DEVID << 40) |  /* IOAPIC devid */
-                                 0x48,                      /* special device */
-                                 8);
-    }
-
-    /* IVHD definition - type 10h */
-    build_append_int_noprefix(table_data, 0x10, 1);
-    /* virtualization flags */
-    build_append_int_noprefix(table_data,
-                             (1UL << 0) | /* HtTunEn      */
-                             (1UL << 4) | /* iotblSup     */
-                             (1UL << 6),  /* PrefSup      */
-                             1);
-
-    /* IVHD length */
-    build_append_int_noprefix(table_data, ivhd_blob->len + 24, 2);
-    /* DeviceID */
-    build_append_int_noprefix(table_data, iommu_devid, 2);
-    /* Capability offset */
-    build_append_int_noprefix(table_data, s->pci->capab_offset, 2);
-    /* IOMMU base address */
-    build_append_int_noprefix(table_data, s->mr_mmio.addr, 8);
-    /* PCI Segment Group */
-    build_append_int_noprefix(table_data, 0, 2);
-    /* IOMMU info */
-    build_append_int_noprefix(table_data, 0, 2);
-    /* IOMMU Feature Reporting */
-    build_append_int_noprefix(table_data,
-                              get_amd_ivhd_feature_report(extended_feature),
-                              4);
-
-    /* IVHD entries as found above */
-    g_array_append_vals(table_data, ivhd_blob->data, ivhd_blob->len);
-
-   /* IVHD definition - type 11h */
-    build_append_int_noprefix(table_data, 0x11, 1);
-    /* virtualization flags */
-    build_append_int_noprefix(table_data,
-                             (1UL << 0) | /* HtTunEn      */
-                             (1UL << 4),  /* iotblSup     */
-                             1);
-
-    /* IVHD length */
-    build_append_int_noprefix(table_data, ivhd_blob->len + 40, 2);
-
-    /* DeviceID */
-    build_append_int_noprefix(table_data, iommu_devid, 2);
-    /* Capability offset */
-    build_append_int_noprefix(table_data, s->pci->capab_offset, 2);
-    /* IOMMU base address */
-    build_append_int_noprefix(table_data, s->mr_mmio.addr, 8);
-    /* PCI Segment Group */
-    build_append_int_noprefix(table_data, 0, 2);
-    /* IOMMU info */
-    build_append_int_noprefix(table_data, 0, 2);
-    /* IOMMU Attributes */
-    if (!s->iommu.dma_translation) {
-        build_append_int_noprefix(table_data, (1UL << 0) /* HATDis */, 4);
-    } else {
-        build_append_int_noprefix(table_data, 0, 4);
-    }
-    /* EFR Register Image */
-    build_append_int_noprefix(table_data, extended_feature, 8);
-    /* EFR Register Image 2 */
-    build_append_int_noprefix(table_data, 0, 8);
-
-    /* IVHD entries as found above */
-    g_array_append_vals(table_data, ivhd_blob->data, ivhd_blob->len);
-
-    g_array_free(ivhd_blob, TRUE);
     acpi_table_end(linker, &table);
 }
 

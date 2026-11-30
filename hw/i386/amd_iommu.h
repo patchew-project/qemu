@@ -64,6 +64,7 @@
 #define AMDVI_MMIO_PPR_TAIL           0x2038
 
 #define AMDVI_MMIO_SIZE               0x4000
+#define AMDVI_MAX_IOMMUS              8
 
 #define AMDVI_MMIO_DEVTAB_SIZE_MASK     GENMASK64(8, 0)
 #define AMDVI_MMIO_DEVTAB_BASE_MASK     GENMASK64(51, 12)
@@ -239,6 +240,8 @@
 
 /* AMDVI default address */
 #define AMDVI_BASE_ADDR 0xfed80000ULL
+#define AMDVI_GET_BASE_ADDR(index) \
+        (AMDVI_BASE_ADDR + ((index) * AMDVI_MMIO_SIZE))
 
 /* page management constants */
 #define AMDVI_PAGE_SHIFT 12
