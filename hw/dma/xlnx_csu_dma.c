@@ -201,11 +201,11 @@ static uint32_t xlnx_csu_dma_read(XlnxCSUDMA *s, uint8_t *buf, uint32_t len)
         for (i = 0; i < len && (result == MEMTX_OK); i += s->width) {
             uint32_t mlen = MIN(len - i, s->width);
 
-            result = address_space_rw(&s->dma_as, addr, s->attr,
-                                      buf + i, mlen, false);
+            result = address_space_read(&s->dma_as, addr, s->attr,
+                                        buf + i, mlen);
         }
     } else {
-        result = address_space_rw(&s->dma_as, addr, s->attr, buf, len, false);
+        result = address_space_read(&s->dma_as, addr, s->attr, buf, len);
     }
 
     if (result == MEMTX_OK) {
@@ -232,12 +232,12 @@ static uint32_t xlnx_csu_dma_write(XlnxCSUDMA *s, uint8_t *buf, uint32_t len)
         for (i = 0; i < len && (result == MEMTX_OK); i += s->width) {
             uint32_t mlen = MIN(len - i, s->width);
 
-            result = address_space_rw(&s->dma_as, addr, s->attr,
-                                      buf, mlen, true);
+            result = address_space_write(&s->dma_as, addr, s->attr,
+                                         buf, mlen);
             buf += mlen;
         }
     } else {
-        result = address_space_rw(&s->dma_as, addr, s->attr, buf, len, true);
+        result = address_space_write(&s->dma_as, addr, s->attr, buf, len);
     }
 
     if (result != MEMTX_OK) {
