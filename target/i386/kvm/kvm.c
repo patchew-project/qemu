@@ -6879,7 +6879,6 @@ void kvm_update_msi_routes_all(void *private, bool global,
 int kvm_arch_add_msi_route_post(struct kvm_irq_routing_entry *route,
                                 int vector, PCIDevice *dev)
 {
-    static bool notify_list_inited = false;
     MSIRouteEntry *entry;
     X86IOMMUState *iommu = NULL;
 
@@ -6898,16 +6897,14 @@ int kvm_arch_add_msi_route_post(struct kvm_irq_routing_entry *route,
 
     trace_kvm_x86_add_msi_route(route->gsi);
 
-    if (!notify_list_inited) {
+    iommu = x86_iommu_device_get(dev);
+    if (iommu && !iommu->notify_list_inited) {
         /* For the first time we do add route, add ourselves into
          * IOMMU's IEC notify list if needed. */
-        iommu = x86_iommu_device_get(dev);
-        if (iommu) {
-            x86_iommu_iec_register_notifier(iommu,
-                                            kvm_update_msi_routes_all,
-                                            NULL);
-            notify_list_inited = true;
-        }
+        x86_iommu_iec_register_notifier(iommu,
+                                        kvm_update_msi_routes_all,
+                                        NULL);
+        iommu->notify_list_inited = true;
     }
     return 0;
 }

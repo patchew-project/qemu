@@ -65,6 +65,7 @@ struct X86IOMMUState {
     bool dt_supported;          /* Whether vIOMMU supports DT */
     bool dma_translation;       /* Whether vIOMMU supports DMA translation */
     QLIST_HEAD(, IEC_Notifier) iec_notifiers; /* IEC notify list */
+    bool notify_list_inited;    /* Whether IEC notifier is initiated*/
 };
 
 bool x86_iommu_ir_supported(X86IOMMUState *s);
