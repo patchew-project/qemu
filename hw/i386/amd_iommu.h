@@ -326,6 +326,14 @@ struct AMDVIPCIState {
     uint32_t capab_offset;       /* capability offset pointer    */
 };
 
+typedef struct AMDIVRSInfo {
+    AMDVIPCIState *pci;         /* IOMMU PCI device               */
+    PCIBus *root_bus;           /* root bus to register IOMMU ops */
+    uint64_t base_addr;         /* MMIO region                    */
+    uint64_t extended_feature;  /* Extended feature bits          */
+    bool dma_translation;       /* Host address translation enabled */
+} AMDIVRSInfo;
+
 struct AMDVIState {
     X86IOMMUState iommu;        /* IOMMU bus device             */
     AMDVIPCIState *pci;         /* IOMMU PCI device             */
@@ -395,8 +403,8 @@ struct AMDVIState {
 
     /* root bus to register IOMMU ops */
     PCIBus *root_bus;
+    uint64_t extended_feature;
+    void (*get_ivrs_info)(AMDVIState *s, AMDIVRSInfo *ivrs_info);
 };
-
-uint64_t amdvi_extended_feature_register(AMDVIState *s);
 
 #endif

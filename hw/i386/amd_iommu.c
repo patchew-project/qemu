@@ -133,7 +133,7 @@ FIELD(AMDVI_IRTE_GA_LO, DESTINATION, 8, 24)
 FIELD(AMDVI_IRTE_GA_HI, VECTOR, 0, 8)
 FIELD(AMDVI_IRTE_GA_HI, DESTINATION_HI, 56, 8)
 
-uint64_t amdvi_extended_feature_register(AMDVIState *s)
+static uint64_t amdvi_extended_feature_register(AMDVIState *s)
 {
     uint64_t feature = AMDVI_DEFAULT_EXT_FEATURES;
     if (s->xtsup) {
@@ -2538,6 +2538,15 @@ static int amdvi_iommu_notify_flag_changed(IOMMUMemoryRegion *iommu,
     return 0;
 }
 
+static void amdvi_get_ivrs_info(AMDVIState *s, AMDIVRSInfo *ivrs_info)
+{
+    ivrs_info->pci = s->pci;
+    ivrs_info->root_bus = s->root_bus;
+    ivrs_info->base_addr = AMDVI_GET_BASE_ADDR(s->iommu.index);
+    ivrs_info->extended_feature = s->extended_feature;
+    ivrs_info->dma_translation = s->iommu.dma_translation;
+}
+
 static void amdvi_init(AMDVIState *s)
 {
     amdvi_iotlb_reset(s);
@@ -2555,12 +2564,13 @@ static void amdvi_init(AMDVIState *s)
     s->cmdbuf_enabled = false;
     s->xten = false;
     s->intcapxten = false;
+    s->extended_feature = amdvi_extended_feature_register(s);
+    s->get_ivrs_info = amdvi_get_ivrs_info;
 
     /* reset MMIO */
     memset(s->mmior, 0, AMDVI_MMIO_SIZE);
     amdvi_set_quad(s, AMDVI_MMIO_EXT_FEATURES,
-                   amdvi_extended_feature_register(s),
-                   0xffffffffffffffef, 0);
+                   s->extended_feature, 0xffffffffffffffef, 0);
     amdvi_set_quad(s, AMDVI_MMIO_STATUS, 0, 0x98, 0x67);
 }
 

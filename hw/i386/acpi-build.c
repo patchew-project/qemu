@@ -1918,11 +1918,19 @@ build_amd_iommu(GArray *table_data, BIOSLinker *linker, const char *oem_id,
         X86IOMMUState *x86_iommu = X86_IOMMU_DEVICE(entry->dev);
         AMDVIState *s = AMD_IOMMU_DEVICE(entry->dev);
         GArray *ivhd_blob = g_array_new(false, true, 1);
-        uint16_t iommu_devid = pci_get_bdf(&s->pci->dev);
-        uint64_t extended_feature = amdvi_extended_feature_register(s);
+        uint16_t iommu_devid;
+        uint64_t extended_feature;
+        AMDIVRSInfo ivrs_info;
 
-        assert(s->root_bus);
-        add_ivhd_entries_from_bus(s->root_bus, ivhd_blob);
+        s->get_ivrs_info(s, &ivrs_info);
+
+        assert(ivrs_info.pci);
+        assert(ivrs_info.root_bus);
+
+        add_ivhd_entries_from_bus(ivrs_info.root_bus, ivhd_blob);
+
+        iommu_devid = pci_get_bdf(&ivrs_info.pci->dev);
+        extended_feature = ivrs_info.extended_feature;
 
         if (!ivhd_blob->len) {
             /*
@@ -1964,9 +1972,9 @@ build_amd_iommu(GArray *table_data, BIOSLinker *linker, const char *oem_id,
         /* DeviceID */
         build_append_int_noprefix(table_data, iommu_devid, 2);
         /* Capability offset */
-        build_append_int_noprefix(table_data, s->pci->capab_offset, 2);
+        build_append_int_noprefix(table_data, ivrs_info.pci->capab_offset, 2);
         /* IOMMU base address */
-        build_append_int_noprefix(table_data, s->mr_mmio.addr, 8);
+        build_append_int_noprefix(table_data, ivrs_info.base_addr, 8);
         /* PCI Segment Group */
         build_append_int_noprefix(table_data, 0, 2);
         /* IOMMU info */
@@ -1993,15 +2001,15 @@ build_amd_iommu(GArray *table_data, BIOSLinker *linker, const char *oem_id,
         /* DeviceID */
         build_append_int_noprefix(table_data, iommu_devid, 2);
         /* Capability offset */
-        build_append_int_noprefix(table_data, s->pci->capab_offset, 2);
+        build_append_int_noprefix(table_data, ivrs_info.pci->capab_offset, 2);
         /* IOMMU base address */
-        build_append_int_noprefix(table_data, s->mr_mmio.addr, 8);
+        build_append_int_noprefix(table_data, ivrs_info.base_addr, 8);
         /* PCI Segment Group */
         build_append_int_noprefix(table_data, 0, 2);
         /* IOMMU info */
         build_append_int_noprefix(table_data, 0, 2);
         /* IOMMU Attributes */
-        if (!s->iommu.dma_translation) {
+        if (!ivrs_info.dma_translation) {
             build_append_int_noprefix(table_data, (1UL << 0) /* HATDis */, 4);
         } else {
             build_append_int_noprefix(table_data, 0, 4);
