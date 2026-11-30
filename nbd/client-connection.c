@@ -292,6 +292,58 @@ static bool nbd_channel_is_closed(QIOChannel *ioc)
 }
 
 /*
+ * Only called on a non-blocking channel while the thread isn't running.
+ * Only true when the peer closed the channel. Does not detect if dead.
+ */
+static bool nbd_idle_tls_channel_is_closed(QIOChannelTLS *tioc)
+{
+    char data;
+    struct iovec iov = { .iov_base = &data, .iov_len = 1 };
+    QIOChannel *ioc = QIO_CHANNEL(tioc);
+    ssize_t len;
+
+    for (;;) {
+        if (qio_channel_readv(ioc, &iov, 1, NULL) != QIO_CHANNEL_ERR_BLOCK) {
+            /* Reached EOF, got an error or got unexpected data */
+            return true;
+        }
+
+        len = qio_channel_readv_full(tioc->master,
+                                     &iov,
+                                     1,
+                                     NULL,
+                                     NULL,
+                                     QIO_CHANNEL_READ_FLAG_MSG_PEEK,
+                                     NULL);
+        if (len == QIO_CHANNEL_ERR_BLOCK) {
+            return false;
+        }
+        /* Channel is not empty. Continue with the next record */
+    }
+}
+
+/*
+ * Called with a non-blocking channel, conn->mutex held and the thread not
+ * running.
+ * Only true when the peer closed the channel. Does not detect if dead.
+ */
+static bool nbd_parked_channel_is_closed(NBDClientConnection *conn)
+{
+    if (conn->ioc) {
+        /*
+         * To check if a TLS channel is closed, we need it to be idle.
+         * If do_negotiation is false, the server already sent the greetings
+         * but the client did not handle it.
+         * An assert is safe because at the moment, a TLS channel cannot be
+         * initialized without do_negotiation.
+         */
+        assert(conn->do_negotiation);
+        return nbd_idle_tls_channel_is_closed(QIO_CHANNEL_TLS(conn->ioc));
+    }
+    return nbd_channel_is_closed(QIO_CHANNEL(conn->sioc));
+}
+
+/*
  * Get a new connection in context of @conn:
  *   if the thread is running, wait for completion
  *   if the thread already succeeded in the background, and user didn't get the
@@ -330,7 +382,7 @@ nbd_co_establish_connection(NBDClientConnection *conn, NBDExportInfo *info,
                 /* discard if the socket got closed by its peer */
                 ioc = QIO_CHANNEL(conn->sioc);
                 if (!qio_channel_set_blocking(ioc, false, NULL) ||
-                    nbd_channel_is_closed(ioc)) {
+                    nbd_parked_channel_is_closed(conn)) {
 
                     qio_channel_close(ioc, NULL);
                     object_unref(OBJECT(conn->sioc));
