@@ -330,13 +330,10 @@ static const TypeInfo power_info = {
 static void ebus_isa_irq_handler(void *opaque, int n, int level)
 {
     EbusState *s = EBUS(opaque);
-    qemu_irq irq = s->isa_irqs_out[n];
 
     /* Pass ISA bus IRQs onto their gpio equivalent */
     trace_ebus_isa_irq_handler(n, level);
-    if (irq) {
-        qemu_set_irq(irq, level);
-    }
+    qemu_set_irq(s->isa_irqs_out[n], level);
 }
 
 /* EBUS (Eight bit bus) bridge */
