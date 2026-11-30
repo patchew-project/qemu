@@ -11,6 +11,7 @@
 #include "hw/cpu/core.h"
 #include "hw/ppc/spapr_cpu_core.h"
 #include "hw/core/qdev-properties.h"
+#include "hw/core/resettable.h"
 #include "migration/vmstate.h"
 #include "target/ppc/cpu.h"
 #include "hw/ppc/spapr.h"
@@ -212,10 +213,10 @@ static void spapr_unrealize_vcpu(PowerPCCPU *cpu, SpaprCpuCore *sc)
 /*
  * Called when CPUs are hot-plugged.
  */
-static void spapr_cpu_core_reset(DeviceState *dev)
+static void spapr_cpu_core_reset_hold(Object *obj, ResetType type)
 {
-    CPUCore *cc = CPU_CORE(dev);
-    SpaprCpuCore *sc = SPAPR_CPU_CORE(dev);
+    CPUCore *cc = CPU_CORE(obj);
+    SpaprCpuCore *sc = SPAPR_CPU_CORE(obj);
     int i;
 
     for (i = 0; i < cc->nr_threads; i++) {
@@ -228,7 +229,7 @@ static void spapr_cpu_core_reset(DeviceState *dev)
  */
 static void spapr_cpu_core_reset_handler(void *opaque)
 {
-    spapr_cpu_core_reset(opaque);
+    spapr_cpu_core_reset_hold(OBJECT(opaque), RESET_TYPE_COLD);
 }
 
 static void spapr_delete_vcpu(PowerPCCPU *cpu)
@@ -378,9 +379,11 @@ static void spapr_cpu_core_class_init(ObjectClass *oc, const void *data)
     DeviceClass *dc = DEVICE_CLASS(oc);
     SpaprCpuCoreClass *scc = SPAPR_CPU_CORE_CLASS(oc);
 
+    ResettableClass *rc = RESETTABLE_CLASS(oc);
+
     dc->realize = spapr_cpu_core_realize;
     dc->unrealize = spapr_cpu_core_unrealize;
-    device_class_set_legacy_reset(dc, spapr_cpu_core_reset);
+    rc->phases.hold = spapr_cpu_core_reset_hold;
     device_class_set_props(dc, spapr_cpu_core_properties);
     scc->cpu_type = data;
 }
