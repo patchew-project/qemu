@@ -56,6 +56,7 @@
 #include "hw/cxl/cxl_host.h"
 #include "hw/usb/usb.h"
 #include "hw/i386/intel_iommu.h"
+#include "amd_iommu.h"
 #include "hw/net/ne2000-isa.h"
 #include "hw/virtio/virtio-iommu.h"
 #include "hw/virtio/virtio-md-pci.h"
@@ -1318,11 +1319,14 @@ static void pc_sp_mem_plug(const HotplugHandler *hotplug_dev,
 static void pc_iommu_pre_plug(PCMachineState *pcms, DeviceState *dev,
                               Error **errp)
 {
+    PCIOMMUEntry *first = QTAILQ_FIRST(&pcms->iommus);
     PCIOMMUEntry *entry;
 
-    if (!QTAILQ_EMPTY(&pcms->iommus)) {
-        error_setg(errp, "QEMU does not support multiple vIOMMUs "
-                   "for x86 yet.");
+    if (first &&
+        !(object_dynamic_cast(OBJECT(dev), TYPE_AMD_IOMMU_DEVICE) &&
+          object_dynamic_cast(OBJECT(first->dev), TYPE_AMD_IOMMU_DEVICE))) {
+        error_setg(errp, "QEMU supports multiple vIOMMUs for x86 only with "
+                   "AMD IOMMU, and they cannot be mixed with other types");
         return;
     }
 
