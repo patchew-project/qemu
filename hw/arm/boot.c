@@ -551,9 +551,18 @@ int arm_load_dtb(hwaddr addr, const struct arm_boot_info *binfo,
      * Linux's default distance map isn't sufficient.
      */
     if (ms->numa_state != NULL && ms->numa_state->num_nodes > 0) {
+        /*
+         * We add the memory nodes in reverse order so that they appear in
+         * the finished device tree lowest address first: libfdt inserts
+         * each new subnode ahead of the ones already there.
+         */
         mem_base = binfo->loader_start;
         for (i = 0; i < ms->numa_state->num_nodes; i++) {
+            mem_base += ms->numa_state->nodes[i].node_mem;
+        }
+        for (i = ms->numa_state->num_nodes; i-- > 0;) {
             mem_len = ms->numa_state->nodes[i].node_mem;
+            mem_base -= mem_len;
             if (!mem_len) {
                 continue;
             }
@@ -565,8 +574,6 @@ int arm_load_dtb(hwaddr addr, const struct arm_boot_info *binfo,
                         mem_base);
                 goto fail;
             }
-
-            mem_base += mem_len;
         }
     } else {
         rc = fdt_add_memory_node(fdt, acells, binfo->loader_start,
