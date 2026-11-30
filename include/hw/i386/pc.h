@@ -16,6 +16,11 @@
 
 #define MAX_IDE_BUS 2
 
+typedef struct PCIOMMUEntry {
+    DeviceState *dev;
+    QTAILQ_ENTRY(PCIOMMUEntry) next;
+} PCIOMMUEntry;
+
 /**
  * PCMachineState:
  * @acpi_dev: link to ACPI PM device that performs ACPI hotplug handling
@@ -35,7 +40,9 @@ typedef struct PCMachineState {
     I2CBus *smbus;
     PFlashCFI01 *flash[2];
     ISADevice *pcspk;
-    DeviceState *iommu;
+    /* vIOMMUs in creation order; all of them have the same type */
+    QTAILQ_HEAD(, PCIOMMUEntry) iommus;
+    unsigned int nr_iommus;
     BusState *idebus[MAX_IDE_BUS];
 
     Object *alias_pcspk;

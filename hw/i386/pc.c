@@ -1315,6 +1315,27 @@ static void pc_sp_mem_plug(const HotplugHandler *hotplug_dev,
     e820_add_entry(addr, size, E820_SOFT_RESERVED);
 }
 
+static void pc_iommu_pre_plug(PCMachineState *pcms, DeviceState *dev,
+                              Error **errp)
+{
+    PCIOMMUEntry *entry;
+
+    if (!QTAILQ_EMPTY(&pcms->iommus)) {
+        error_setg(errp, "QEMU does not support multiple vIOMMUs "
+                   "for x86 yet.");
+        return;
+    }
+
+    if (object_dynamic_cast(OBJECT(dev), TYPE_X86_IOMMU_DEVICE)) {
+        X86_IOMMU_DEVICE(dev)->index = pcms->nr_iommus;
+    }
+
+    entry = g_new0(PCIOMMUEntry, 1);
+    entry->dev = dev;
+    QTAILQ_INSERT_TAIL(&pcms->iommus, entry, next);
+    pcms->nr_iommus++;
+}
+
 static void pc_machine_device_pre_plug_cb(const HotplugHandler *hotplug_dev,
                                           DeviceState *dev, Error **errp)
 {
@@ -1340,14 +1361,7 @@ static void pc_machine_device_pre_plug_cb(const HotplugHandler *hotplug_dev,
 
     if (object_dynamic_cast(OBJECT(dev), TYPE_X86_IOMMU_DEVICE) ||
         object_dynamic_cast(OBJECT(dev), TYPE_VIRTIO_IOMMU_PCI)) {
-        PCMachineState *pcms = PC_MACHINE(hotplug_dev);
-
-        if (pcms->iommu) {
-            error_setg(errp, "QEMU does not support multiple vIOMMUs "
-                       "for x86 yet.");
-            return;
-        }
-        pcms->iommu = dev;
+        pc_iommu_pre_plug(PC_MACHINE(hotplug_dev), dev, errp);
     } else if (object_dynamic_cast(OBJECT(dev), TYPE_HV_BALLOON)) {
         pc_hv_balloon_pre_plug(hotplug_dev, dev, errp);
     }
@@ -1618,6 +1632,7 @@ static void pc_machine_initfn(Object *obj)
     pcms->vmport = ON_OFF_AUTO_OFF;
 #endif /* CONFIG_VMPORT */
     pcms->max_ram_below_4g = 0; /* use default */
+    QTAILQ_INIT(&pcms->iommus);
     pcms->smbios_entry_point_type = pcmc->default_smbios_ep_type;
     pcms->south_bridge = pcmc->default_south_bridge;
 
