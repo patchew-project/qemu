@@ -156,8 +156,8 @@ static void process_bar_write(QIOChannel *ioc, MPQemuMsg *msg, Error **errp)
 
     val = cpu_to_le64(bar_access->val);
 
-    res = address_space_rw(as, bar_access->addr, MEMTXATTRS_UNSPECIFIED,
-                           (void *)&val, bar_access->size, true);
+    res = address_space_write(as, bar_access->addr, MEMTXATTRS_UNSPECIFIED,
+                              &val, bar_access->size);
 
     if (res != MEMTX_OK) {
         error_setg(errp, "Bad address %"PRIx64" for mem write, pid "FMT_pid".",
@@ -192,8 +192,8 @@ static void process_bar_read(QIOChannel *ioc, MPQemuMsg *msg, Error **errp)
         goto fail;
     }
 
-    res = address_space_rw(as, bar_access->addr, MEMTXATTRS_UNSPECIFIED,
-                           (void *)&val, bar_access->size, false);
+    res = address_space_read(as, bar_access->addr, MEMTXATTRS_UNSPECIFIED,
+                             &val, bar_access->size);
 
     if (res != MEMTX_OK) {
         error_setg(errp, "Bad address %"PRIx64" for mem read, pid "FMT_pid".",
