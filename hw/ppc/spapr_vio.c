@@ -26,6 +26,7 @@
 #include "qemu/log.h"
 #include "hw/core/loader.h"
 #include "elf.h"
+#include "hw/core/resettable.h"
 #include "hw/core/sysbus.h"
 #include "system/kvm.h"
 #include "system/device_tree.h"
@@ -402,9 +403,9 @@ static SpaprVioDevice *reg_conflict(SpaprVioDevice *dev)
     return 0;
 }
 
-static void spapr_vio_busdev_reset(DeviceState *qdev)
+static void spapr_vio_busdev_reset_hold(Object *obj, ResetType type)
 {
-    SpaprVioDevice *dev = VIO_SPAPR_DEVICE(qdev);
+    SpaprVioDevice *dev = VIO_SPAPR_DEVICE(obj);
     SpaprVioDeviceClass *pc = VIO_SPAPR_DEVICE_GET_CLASS(dev);
 
     /* Shut down the request queue and TCEs if necessary */
@@ -625,8 +626,9 @@ const VMStateDescription vmstate_spapr_vio = {
 static void vio_spapr_device_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *k = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
     k->realize = spapr_vio_busdev_realize;
-    device_class_set_legacy_reset(k, spapr_vio_busdev_reset);
+    rc->phases.hold = spapr_vio_busdev_reset_hold;
     k->bus_type = TYPE_SPAPR_VIO_BUS;
 }
 
