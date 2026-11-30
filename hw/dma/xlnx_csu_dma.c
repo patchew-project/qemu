@@ -629,9 +629,9 @@ static bool xlnx_csu_dma_stream_can_push(StreamSink *obj,
     }
 }
 
-static void xlnx_csu_dma_reset(DeviceState *dev)
+static void xlnx_csu_dma_reset(Object *obj, ResetType type)
 {
-    XlnxCSUDMA *s = XLNX_CSU_DMA(dev);
+    XlnxCSUDMA *s = XLNX_CSU_DMA(obj);
     unsigned int i;
 
     for (i = 0; i < ARRAY_SIZE(s->regs_info); ++i) {
@@ -715,10 +715,11 @@ static const Property xlnx_csu_dma_properties[] = {
 static void xlnx_csu_dma_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
     StreamSinkClass *ssc = STREAM_SINK_CLASS(klass);
     XlnxCSUDMAClass *xcdc = XLNX_CSU_DMA_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, xlnx_csu_dma_reset);
+    rc->phases.hold = xlnx_csu_dma_reset;
     dc->realize = xlnx_csu_dma_realize;
     dc->vmsd = &vmstate_xlnx_csu_dma;
     device_class_set_props(dc, xlnx_csu_dma_properties);
