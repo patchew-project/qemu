@@ -12,6 +12,7 @@
 
 #include "qemu/osdep.h"
 #include "qemu/error-report.h"
+#include "qemu/log.h"
 #include "qemu/sockets.h"
 #include "hw/core/qdev-properties.h"
 #include "hw/virtio/virtio-gpu.h"
@@ -114,6 +115,9 @@ static VhostUserGpuMsg m __attribute__ ((unused));
 
 #define VHOST_USER_GPU_MSG_FLAG_REPLY 0x4
 
+/* bound the console surface allocated for a scanout */
+#define VHOST_USER_GPU_MAX_DIM 16384
+
 #define VHOST_USER_GPU_PROTOCOL_F_EDID 0
 #define VHOST_USER_GPU_PROTOCOL_F_DMABUF2 1
 
@@ -192,6 +196,14 @@ vhost_user_gpu_unblock(VhostUserGPU *g)
     vhost_user_gpu_send_msg(g, &msg);
 }
 
+static bool
+vhost_user_gpu_scanout_size_valid(uint32_t width, uint32_t height)
+{
+    return width >= 16 && height >= 16 &&
+           width <= VHOST_USER_GPU_MAX_DIM &&
+           height <= VHOST_USER_GPU_MAX_DIM;
+}
+
 static void
 vhost_user_gpu_handle_display(VhostUserGPU *g, VhostUserGpuMsg *msg)
 {
@@ -264,6 +276,10 @@ vhost_user_gpu_handle_display(VhostUserGPU *g, VhostUserGpuMsg *msg)
 
         if (m->width == 0) {
             qemu_console_set_surface(con, NULL);
+        } else if (!vhost_user_gpu_scanout_size_valid(m->width, m->height)) {
+            qemu_log_mask(LOG_GUEST_ERROR,
+                          "vhost-user-gpu: invalid scanout %u size: %ux%u\n",
+                          m->scanout_id, m->width, m->height);
         } else {
             s->ds = qemu_create_displaysurface(m->width, m->height);
             /* replace surface on next update */
@@ -285,6 +301,23 @@ vhost_user_gpu_handle_display(VhostUserGPU *g, VhostUserGpuMsg *msg)
             if (fd >= 0) {
                 close(fd);
             }
+            break;
+        }
+
+        if (fd != -1 &&
+            (!vhost_user_gpu_scanout_size_valid(m->width, m->height) ||
+             m->fd_width > VHOST_USER_GPU_MAX_DIM ||
+             m->fd_height > VHOST_USER_GPU_MAX_DIM ||
+             m->fd_stride < m->fd_width ||
+             m->fd_stride > INT_MAX ||
+             (uint64_t)m->x + m->width > m->fd_width ||
+             (uint64_t)m->y + m->height > m->fd_height)) {
+            qemu_log_mask(LOG_GUEST_ERROR,
+                          "vhost-user-gpu: invalid dmabuf scanout %u:"
+                          " %ux%u+%u+%u, stride %u for %ux%u buffer\n",
+                          m->scanout_id, m->width, m->height, m->x, m->y,
+                          m->fd_stride, m->fd_width, m->fd_height);
+            close(fd);
             break;
         }
 
