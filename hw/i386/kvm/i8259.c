@@ -132,9 +132,9 @@ static bool kvm_i8259_pic_get_statistics(InterruptStatsProvider *obj,
     return true;
 }
 
-static void kvm_i8259_reset(DeviceState *dev)
+static void kvm_i8259_reset_hold(Object *obj, ResetType type)
 {
-    I8259CommonState *cs = I8259_COMMON(dev);
+    I8259CommonState *cs = I8259_COMMON(obj);
 
     cs->elcr = 0;
     i8259_common_reset(cs);
@@ -187,8 +187,9 @@ static void kvm_i8259_class_init(ObjectClass *klass, const void *data)
     KVMI8259Class *kpc = KVM_I8259_CLASS(klass);
     I8259CommonClass *k = I8259_COMMON_CLASS(klass);
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, kvm_i8259_reset);
+    rc->phases.hold = kvm_i8259_reset_hold;
     device_class_set_parent_realize(dc, kvm_i8259_realize,
                                     &kpc->parent_realize);
     k->pre_save   = kvm_i8259_get;
