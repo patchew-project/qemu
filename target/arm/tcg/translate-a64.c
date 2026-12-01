@@ -29,6 +29,10 @@
 #include "qemu/log.h"
 #include "semihosting/semihost.h"
 #include "cpregs.h"
+#include "accel/tcg/cpu-mmu-index.h"
+#include "accel/tcg/probe.h"
+#include "exec/tlb-flags.h"
+
 
 static TCGv_i64 cpu_X[32];
 static TCGv_i64 cpu_gcspr[4];
@@ -10988,6 +10992,7 @@ static bool trans_FAIL(DisasContext *s, arg_OK *a)
  * @insn: The instruction at the branch destination
  * @bt: SCTLR_ELx.BT
  * @btype: PSTATE.BTYPE, and is non-zero
+ * @btie: Whether the instruction is in an enhanced guarded page
  *
  * On a guarded page, there are a limited number of insns
  * that may be present at the branch target:
@@ -10999,7 +11004,7 @@ static bool trans_FAIL(DisasContext *s, arg_OK *a)
  *
  * Return true if the branch is compatible, false to raise BTITRAP.
  */
-static bool btype_destination_ok(uint32_t insn, bool bt, int btype)
+static bool btype_destination_ok(uint32_t insn, bool bt, int btype, bool btie)
 {
     if ((insn & 0xfffff01fu) == 0xd503201fu) {
         /* HINT space */
@@ -11163,6 +11168,23 @@ static void aarch64_tr_insn_start(DisasContextBase *dcbase, CPUState *cpu)
     dc->insn_start_updated = false;
 }
 
+/* Disambiguating between EGP and GP, for FEAT_BTIE */
+static bool is_enhanced_guarded_page(CPUARMState *env, vaddr addr, uintptr_t ra)
+{
+#ifdef CONFIG_USER_ONLY
+    return false;
+#else
+    CPUTLBEntryFull *full;
+    void *host;
+    int mmu_idx = cpu_mmu_index(env_cpu(env), true);
+    int flags = probe_access_full(env, addr, 0, MMU_INST_FETCH, mmu_idx,
+                                  false, &host, &full, ra);
+
+    assert(!(flags & TLB_INVALID_MASK));
+    return full->extra.arm.enhanced_guarded;
+#endif
+}
+
 static void aarch64_tr_translate_insn(DisasContextBase *dcbase, CPUState *cpu)
 {
     DisasContext *s = container_of(dcbase, DisasContext, base);
@@ -11218,6 +11240,12 @@ static void aarch64_tr_translate_insn(DisasContextBase *dcbase, CPUState *cpu)
 
     if (dc_isar_feature(aa64_bti, s)) {
         int btype = EX_TBFLAG_A64(s->tbflags, BTYPE);
+        bool btie = false;
+
+        if (dc_isar_feature(aa64_btie, s)) {
+            btie = is_enhanced_guarded_page(env, pc, 0);
+        }
+
         tcg_debug_assert(!s->btype_set);
         if (s->base.num_insns == 1) {
             /*
@@ -11229,7 +11257,7 @@ static void aarch64_tr_translate_insn(DisasContextBase *dcbase, CPUState *cpu)
              * We can check all but the guarded page check here;
              * defer the latter to a helper.
              */
-            if (btype && !btype_destination_ok(insn, s->bt, btype)) {
+            if (btype && !btype_destination_ok(insn, s->bt, btype, btie)) {
                 gen_helper_guarded_page_check(tcg_env);
             }
         } else {
