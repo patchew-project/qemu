@@ -261,9 +261,9 @@ static void m5206_mbar_set_irq(void *opaque, int irq, int level)
 
 /* System Integration Module.  */
 
-static void m5206_mbar_reset(DeviceState *dev)
+static void m5206_mbar_reset_hold(Object *obj, ResetType type)
 {
-    m5206_mbar_state *s = MCF5206_MBAR(dev);
+    m5206_mbar_state *s = MCF5206_MBAR(obj);
 
     s->scr = 0xc0;
     s->icr[1] = 0x04;
@@ -608,12 +608,13 @@ static const Property mcf5206_mbar_properties[] = {
 static void mcf5206_mbar_class_init(ObjectClass *oc, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(oc);
+    ResettableClass *rc = RESETTABLE_CLASS(oc);
 
     device_class_set_props(dc, mcf5206_mbar_properties);
     set_bit(DEVICE_CATEGORY_MISC, dc->categories);
     dc->desc = "MCF5206 system integration module";
     dc->realize = mcf5206_mbar_realize;
-    device_class_set_legacy_reset(dc, m5206_mbar_reset);
+    rc->phases.hold = m5206_mbar_reset_hold;
 }
 
 static const TypeInfo mcf5206_mbar_info = {
