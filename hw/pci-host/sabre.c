@@ -329,9 +329,9 @@ static void pci_sabre_set_irq(void *opaque, int irq_num, int level)
     }
 }
 
-static void sabre_reset(DeviceState *d)
+static void sabre_reset_hold(Object *obj, ResetType type)
 {
-    SabreState *s = SABRE(d);
+    SabreState *s = SABRE(obj);
     PCIDevice *pci_dev;
     unsigned int i;
     uint16_t cmd;
@@ -501,9 +501,10 @@ static void sabre_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
     SysBusDeviceClass *sbc = SYS_BUS_DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = sabre_realize;
-    device_class_set_legacy_reset(dc, sabre_reset);
+    rc->phases.hold = sabre_reset_hold;
     device_class_set_props(dc, sabre_properties);
     dc->fw_name = "pci";
     sbc->explicit_ofw_unit_address = sabre_ofw_unit_address;
