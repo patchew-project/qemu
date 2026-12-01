@@ -4253,7 +4253,7 @@ static bool zvbdota_trans(DisasContext *s, arg_rmrr *a, int32_t vd_eew,
 static bool trans_##NAME(DisasContext *s, arg_rmrr *a)       \
 {                                                            \
     static gen_helper_zvbdota * const fns[2] = {             \
-        gen_helper_##NAME##_b, NULL,                         \
+        gen_helper_##NAME##_b, gen_helper_##NAME##_h,        \
     };                                                       \
     if (CHECK(s, a)) {                                       \
         return zvbdota_trans(s, a, s->sew + 2, fns[s->sew]); \
@@ -4281,13 +4281,14 @@ static bool vext_zvbdota_base_check(DisasContext *s, arg_rmrr * a,
            vext_check_input_eew(s, a->rs1, s->sew, rs2, s->sew, a->vm);
 }
 
-/* Zvqwbdota8i: 8-bit integer batched dot-product extension */
+/* Zvqwbdota8i/Zvqwbdota16i - 8/16-bit integer batched dot-product extension */
 static bool vext_vqwbdota_check(DisasContext *s, arg_rmrr *a)
 {
     int32_t sew = s->sew;
     int32_t vd_eew = sew + 2;
     return vext_zvbdota_base_check(s, a, vd_eew) &&
-           (s->cfg_ptr->ext_zvqwbdota8i && sew == MO_8);
+           ((s->cfg_ptr->ext_zvqwbdota8i && sew == MO_8) ||
+            (s->cfg_ptr->ext_zvqwbdota16i && s->sew == MO_16));
 }
 
 GEN_ZVBDOTA_INT_TRANS(vqwbdotau_vv, vext_vqwbdota_check)
