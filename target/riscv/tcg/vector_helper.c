@@ -6053,6 +6053,19 @@ GEN_VEXT_ZVDOTA_INT(vqwdotas_vv_b, do_dotas_b)
 GEN_VEXT_ZVDOTA_INT(vqwdotau_vv_h, do_dotau_h)
 GEN_VEXT_ZVDOTA_INT(vqwdotas_vv_h, do_dotas_h)
 
+/*
+ * Zvqwbdota8i - 8-bit integer batched dot product
+ */
+#define GEN_VEXT_ZVBDOTA_INT(NAME, OP)                               \
+void HELPER(NAME)(void *vd, void *v0, void *vs1, void *vs2,          \
+                  uint32_t ci, CPURISCVState *env, uint32_t desc)    \
+{                                                                    \
+    OP(vd, v0, vs1, vs2, ci, true, env, desc);                       \
+}
+
+GEN_VEXT_ZVBDOTA_INT(vqwbdotau_vv_b, do_dotau_b)
+GEN_VEXT_ZVBDOTA_INT(vqwbdotas_vv_b, do_dotas_b)
+
 static inline float32 op_rvbna_bf16(const bfloat16 *a, const bfloat16 *b,
                                     uint32_t n_prod, bool altfmt,
                                     float_status *status)
