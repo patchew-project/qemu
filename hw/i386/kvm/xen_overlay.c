@@ -146,7 +146,7 @@ static const VMStateDescription xen_overlay_vmstate = {
     }
 };
 
-static void xen_overlay_reset(DeviceState *dev)
+static void xen_overlay_reset_hold(Object *obj, ResetType type)
 {
     kvm_xen_soft_reset();
 }
@@ -154,8 +154,9 @@ static void xen_overlay_reset(DeviceState *dev)
 static void xen_overlay_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, xen_overlay_reset);
+    rc->phases.hold = xen_overlay_reset_hold;
     dc->realize = xen_overlay_realize;
     dc->vmsd = &xen_overlay_vmstate;
 }
