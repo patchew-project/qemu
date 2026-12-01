@@ -340,9 +340,9 @@ static const VMStateDescription vmstate_vmmouse = {
     }
 };
 
-static void vmmouse_reset(DeviceState *d)
+static void vmmouse_reset_hold(Object *obj, ResetType type)
 {
-    VMMouseState *s = VMMOUSE(d);
+    VMMouseState *s = VMMOUSE(obj);
 
     s->queue_size = VMMOUSE_QUEUE_SIZE;
     s->nb_queue = 0;
@@ -377,9 +377,10 @@ static const Property vmmouse_properties[] = {
 static void vmmouse_class_initfn(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = vmmouse_realizefn;
-    device_class_set_legacy_reset(dc, vmmouse_reset);
+    rc->phases.hold = vmmouse_reset_hold;
     dc->vmsd = &vmstate_vmmouse;
     device_class_set_props(dc, vmmouse_properties);
     set_bit(DEVICE_CATEGORY_INPUT, dc->categories);
