@@ -89,9 +89,9 @@ static void zynq_xadc_update_ints(ZynqXADCState *s)
     qemu_set_irq(s->irq, !!(s->regs[INT_STS] & ~s->regs[INT_MASK]));
 }
 
-static void zynq_xadc_reset(DeviceState *d)
+static void zynq_xadc_reset_hold(Object *obj, ResetType type)
 {
-    ZynqXADCState *s = ZYNQ_XADC(d);
+    ZynqXADCState *s = ZYNQ_XADC(obj);
 
     s->regs[CFG] = 0x14 << CFG_IGAP_SHIFT |
                    CFG_TCKRATE_DIV(4) << CFG_TCKRATE_SHIFT | CFG_REDGE;
@@ -284,9 +284,10 @@ static const VMStateDescription vmstate_zynq_xadc = {
 static void zynq_xadc_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->vmsd = &vmstate_zynq_xadc;
-    device_class_set_legacy_reset(dc, zynq_xadc_reset);
+    rc->phases.hold = zynq_xadc_reset_hold;
 }
 
 static const TypeInfo zynq_xadc_info = {
