@@ -6194,3 +6194,58 @@ void HELPER(NAME)(void *vd, void *v0, void *vs1, void *vs2,          \
 GEN_VEXT_ZVBDOTA_FP(vfwbdota_vv, do_dota_bf16)
 GEN_VEXT_ZVBDOTA_FP(vfqwbdota_vv, do_dota_e4m3)
 GEN_VEXT_ZVBDOTA_FP(vfqwbdota_alt_vv, do_dota_e5m2)
+
+/*
+ * Zvfbdota32f - FP32 batched dot product
+ */
+void HELPER(vfbdota_vv)(void *vd, void *v0, void *vs1, void *vs2, uint32_t ci,
+                        CPURISCVState *env, uint32_t desc)
+{
+    uint32_t vm = vext_vm(desc);
+    uint32_t vl = env->vl;
+    uint32_t vta = vext_vta(desc);
+    uint32_t vlenb = riscv_cpu_cfg(env)->vlenb;
+    uint32_t vlmax = vlenb >> MO_32;
+    uint32_t total_elems = vext_zvbdota_total_elems(desc, sizeof(float32));
+    uint32_t n, k;
+    float32 acc, prod, a, b;
+    bool vs1_gathered = false;
+    g_autofree float32 *a_vec = NULL;
+    g_autofree float32 *b_vec = NULL;
+
+    VSTART_CHECK_EARLY_EXIT(env, vl);
+
+    a_vec = g_new0(float32, vlmax);
+    b_vec = g_new0(float32, vlmax);
+
+    FloatExceptionFlags pre_fflag = get_float_exception_flags(&env->fp_status);
+    for (n = 0; n < 8; n++) {
+        if (!vm && !vext_elem_mask(v0, ci + n)) {
+            continue;
+        }
+
+        if (!vs1_gathered) {
+            for (k = 0; k < vl; k++) {
+                b_vec[k] = *((float32 *)vs1 + H4(k));
+            }
+            vs1_gathered = true;
+        }
+        for (k = 0; k < vl; k++) {
+            a_vec[k] = *((float32 *)vs2 + n * vlmax + H4(k));
+        }
+
+        acc = *((float32 *)vd + H4(ci + n));
+        for (k = 0; k < vlmax; k++) {
+            a = a_vec[k];
+            b = b_vec[k];
+            prod = float32_mul(a, b, &env->fp_status);
+            acc = float32_add(acc, prod, &env->fp_status);
+        }
+        *((float32 *)vd + H4(ci + n)) = acc;
+    }
+    riscv_cpu_check_fflags(env, pre_fflag);
+
+    env->vstart = 0;
+
+    vext_set_elems_1s(vd, vta, (ci + 8) * 4, total_elems * 4);
+}
