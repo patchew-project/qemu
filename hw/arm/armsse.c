@@ -1880,9 +1880,9 @@ static const VMStateDescription armsse_vmstate = {
     }
 };
 
-static void armsse_reset(DeviceState *dev)
+static void armsse_reset_hold(Object *obj, ResetType type)
 {
-    ARMSSE *s = ARM_SSE(dev);
+    ARMSSE *s = ARM_SSE(obj);
 
     s->nsccfg = 0;
 }
@@ -1892,12 +1892,13 @@ static void armsse_class_init(ObjectClass *klass, const void *data)
     DeviceClass *dc = DEVICE_CLASS(klass);
     IDAUInterfaceClass *iic = IDAU_INTERFACE_CLASS(klass);
     ARMSSEClass *asc = ARM_SSE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
     const ARMSSEInfo *info = data;
 
     dc->realize = armsse_realize;
     dc->vmsd = &armsse_vmstate;
     device_class_set_props_n(dc, info->props, info->props_count);
-    device_class_set_legacy_reset(dc, armsse_reset);
+    rc->phases.hold = armsse_reset_hold;
     iic->check = armsse_idau_check;
     asc->info = info;
 }
