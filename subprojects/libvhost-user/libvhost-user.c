@@ -1903,18 +1903,39 @@ vu_set_backend_req_fd(VuDev *dev, VhostUserMsg *vmsg)
 static bool
 vu_get_config(VuDev *dev, VhostUserMsg *vmsg)
 {
-    int ret = -1;
+    uint32_t offset = vmsg->payload.config.offset;
+    uint32_t size = vmsg->payload.config.size;
+    uint8_t *region = vmsg->payload.config.region;
+    int ret;
 
-    if (dev->iface->get_config) {
-        ret = dev->iface->get_config(dev, vmsg->payload.config.region,
-                                     vmsg->payload.config.size);
+    if (!dev->iface->get_config) {
+        goto err;
     }
 
+    if (offset > VHOST_USER_MAX_CONFIG_SIZE ||
+        size > VHOST_USER_MAX_CONFIG_SIZE - offset) {
+        goto err;
+    }
+
+    /*
+     * The get_config() callback takes no offset and fills in the config
+     * space from its start. So get everything up to the end of the
+     * requested range, and move the range to the start of the reply.
+     */
+    ret = dev->iface->get_config(dev, region, offset + size);
     if (ret) {
-        /* resize to zero to indicate an error to frontend */
-        vmsg->size = 0;
+        goto err;
     }
 
+    if (offset > 0) {
+        memmove(region, region + offset, size);
+    }
+
+    return true;
+
+err:
+    /* resize to zero to indicate an error to frontend */
+    vmsg->size = 0;
     return true;
 }
 
