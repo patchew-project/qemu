@@ -256,9 +256,9 @@ static void kvm_pit_get_channel_info(PITCommonState *s, PITChannelState *sc,
     pit_get_channel_info_common(s, sc, info);
 }
 
-static void kvm_pit_reset(DeviceState *dev)
+static void kvm_pit_reset_hold(Object *obj, ResetType type)
 {
-    PITCommonState *s = PIT_COMMON(dev);
+    PITCommonState *s = PIT_COMMON(obj);
 
     pit_reset_common(s);
 
@@ -328,12 +328,13 @@ static void kvm_pit_class_init(ObjectClass *klass, const void *data)
     KVMPITClass *kpc = KVM_PIT_CLASS(klass);
     PITCommonClass *k = PIT_COMMON_CLASS(klass);
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     device_class_set_parent_realize(dc, kvm_pit_realizefn,
                                     &kpc->parent_realize);
     k->set_channel_gate = kvm_pit_set_gate;
     k->get_channel_info = kvm_pit_get_channel_info;
-    device_class_set_legacy_reset(dc, kvm_pit_reset);
+    rc->phases.hold = kvm_pit_reset_hold;
     device_class_set_props(dc, kvm_pit_properties);
 }
 
