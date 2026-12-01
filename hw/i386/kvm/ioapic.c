@@ -100,11 +100,11 @@ static void kvm_ioapic_put(IOAPICCommonState *s)
     }
 }
 
-static void kvm_ioapic_reset(DeviceState *dev)
+static void kvm_ioapic_reset_hold(Object *obj, ResetType type)
 {
-    IOAPICCommonState *s = IOAPIC_COMMON(dev);
+    IOAPICCommonState *s = IOAPIC_COMMON(obj);
 
-    ioapic_reset_common(dev);
+    ioapic_reset_common(DEVICE(obj));
     kvm_ioapic_put(s);
 }
 
@@ -141,11 +141,12 @@ static void kvm_ioapic_class_init(ObjectClass *klass, const void *data)
 {
     IOAPICCommonClass *k = IOAPIC_COMMON_CLASS(klass);
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     k->realize   = kvm_ioapic_realize;
     k->pre_save  = kvm_ioapic_get;
     k->post_load = kvm_ioapic_put;
-    device_class_set_legacy_reset(dc, kvm_ioapic_reset);
+    rc->phases.hold = kvm_ioapic_reset_hold;
     device_class_set_props(dc, kvm_ioapic_properties);
 }
 
