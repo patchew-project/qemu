@@ -237,9 +237,9 @@ static const MemoryRegionOps dma_mem_ops = {
     },
 };
 
-static void sparc32_dma_device_reset(DeviceState *d)
+static void sparc32_dma_device_reset_hold(Object *obj, ResetType type)
 {
-    DMADeviceState *s = SPARC32_DMA_DEVICE(d);
+    DMADeviceState *s = SPARC32_DMA_DEVICE(obj);
 
     memset(s->dmaregs, 0, DMA_SIZE);
     s->dmaregs[0] = DMA_VER;
@@ -277,8 +277,9 @@ static void sparc32_dma_device_init(Object *obj)
 static void sparc32_dma_device_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, sparc32_dma_device_reset);
+    rc->phases.hold = sparc32_dma_device_reset_hold;
     dc->vmsd = &vmstate_sparc32_dma_device;
 }
 
