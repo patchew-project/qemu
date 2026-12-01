@@ -487,9 +487,9 @@ static void i8257_dma_schedule(IsaDma *obj)
     }
 }
 
-static void i8257_reset(DeviceState *dev)
+static void i8257_reset_hold(Object *obj, ResetType type)
 {
-    I8257State *d = I8257(dev);
+    I8257State *d = I8257(obj);
     i8257_write_cont(d, (0x05 << d->dshift), 0, 1);
 }
 
@@ -618,9 +618,10 @@ static void i8257_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
     IsaDmaClass *idc = ISADMA_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = i8257_realize;
-    device_class_set_legacy_reset(dc, i8257_reset);
+    rc->phases.hold = i8257_reset_hold;
     dc->vmsd = &vmstate_i8257;
     device_class_set_props(dc, i8257_properties);
 
