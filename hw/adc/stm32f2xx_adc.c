@@ -41,9 +41,9 @@
 
 #define DB_PRINT(fmt, args...) DB_PRINT_L(1, fmt, ## args)
 
-static void stm32f2xx_adc_reset(DeviceState *dev)
+static void stm32f2xx_adc_reset_hold(Object *obj, ResetType type)
 {
-    STM32F2XXADCState *s = STM32F2XX_ADC(dev);
+    STM32F2XXADCState *s = STM32F2XX_ADC(obj);
 
     s->adc_sr = 0x00000000;
     s->adc_cr1 = 0x00000000;
@@ -295,8 +295,9 @@ static void stm32f2xx_adc_init(Object *obj)
 static void stm32f2xx_adc_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, stm32f2xx_adc_reset);
+    rc->phases.hold = stm32f2xx_adc_reset_hold;
     dc->vmsd = &vmstate_stm32f2xx_adc;
 }
 
