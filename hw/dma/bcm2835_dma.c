@@ -378,9 +378,9 @@ static void bcm2835_dma_init(Object *obj)
     }
 }
 
-static void bcm2835_dma_reset(DeviceState *dev)
+static void bcm2835_dma_reset_hold(Object *obj, ResetType type)
 {
-    BCM2835DMAState *s = BCM2835_DMA(dev);
+    BCM2835DMAState *s = BCM2835_DMA(obj);
     int n;
 
     s->enable = 0xffff;
@@ -399,15 +399,16 @@ static void bcm2835_dma_realize(DeviceState *dev, Error **errp)
     s->dma_mr = MEMORY_REGION(obj);
     address_space_init(&s->dma_as, s->dma_mr, TYPE_BCM2835_DMA "-memory");
 
-    bcm2835_dma_reset(dev);
+    device_cold_reset(dev);
 }
 
 static void bcm2835_dma_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = bcm2835_dma_realize;
-    device_class_set_legacy_reset(dc, bcm2835_dma_reset);
+    rc->phases.hold = bcm2835_dma_reset_hold;
     dc->vmsd = &vmstate_bcm2835_dma;
 }
 
