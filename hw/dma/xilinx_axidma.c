@@ -403,10 +403,10 @@ static size_t stream_process_s2mem(struct Stream *s, unsigned char *buf,
     return pos;
 }
 
-static void xilinx_axidma_reset(DeviceState *dev)
+static void xilinx_axidma_reset_hold(Object *obj, ResetType type)
 {
     int i;
-    XilinxAXIDMA *s = XILINX_AXI_DMA(dev);
+    XilinxAXIDMA *s = XILINX_AXI_DMA(obj);
 
     for (i = 0; i < 2; i++) {
         stream_reset(&s->streams[i]);
@@ -624,9 +624,10 @@ static const Property axidma_properties[] = {
 static void axidma_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = xilinx_axidma_realize;
-    device_class_set_legacy_reset(dc, xilinx_axidma_reset);
+    rc->phases.hold = xilinx_axidma_reset_hold;
     device_class_set_props(dc, axidma_properties);
 }
 
