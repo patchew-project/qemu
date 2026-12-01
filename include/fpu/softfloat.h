@@ -1401,4 +1401,10 @@ MINMAX_2(float128)
 #undef MINMAX_1
 #undef MINMAX_2
 
+/*
+ * When set to true, disable hardfloat optimizations and force all FP operations
+ * to use the software emulation routines.
+ */
+extern bool force_soft_float;
+
 #endif /* SOFTFLOAT_H */

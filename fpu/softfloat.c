@@ -228,9 +228,11 @@ GEN_INPUT_FLUSH3(float64_input_flush3, float64)
 # define QEMU_SOFTFLOAT_ATTR QEMU_FLATTEN __attribute__((noinline))
 #endif
 
+bool force_soft_float;
+
 static inline bool can_use_fpu(const float_status *s)
 {
-    if (QEMU_NO_HARDFLOAT) {
+    if (QEMU_NO_HARDFLOAT || unlikely(force_soft_float)) {
         return false;
     }
     return likely(s->float_exception_flags & float_flag_inexact &&
@@ -1984,8 +1986,6 @@ float64_muladd_scalbn(float64 a, float64 b, float64 c,
     return pack_raw64(&pr, &float64_params);
 }
 
-static bool force_soft_fma;
-
 float32 QEMU_FLATTEN
 float32_muladd(float32 xa, float32 xb, float32 xc, int flags, float_status *s)
 {
@@ -2004,10 +2004,6 @@ float32_muladd(float32 xa, float32 xb, float32 xc, int flags, float_status *s)
 
     float32_input_flush3(&ua.s, &ub.s, &uc.s, s);
     if (unlikely(!f32_is_zon3(ua, ub, uc))) {
-        goto soft;
-    }
-
-    if (unlikely(force_soft_fma)) {
         goto soft;
     }
 
@@ -2072,10 +2068,6 @@ float64_muladd(float64 xa, float64 xb, float64 xc, int flags, float_status *s)
 
     float64_input_flush3(&ua.s, &ub.s, &uc.s, s);
     if (unlikely(!f64_is_zon3(ua, ub, uc))) {
-        goto soft;
-    }
-
-    if (unlikely(force_soft_fma)) {
         goto soft;
     }
 
@@ -5159,7 +5151,7 @@ static void __attribute__((constructor)) softfloat_init(void)
     uc.s = 0x0020000000000000ULL;
     ur.h = fma(ua.h, ub.h, uc.h);
     if (ur.s != 0x0020000000000001ULL) {
-        force_soft_fma = true;
+        force_soft_float = true;
     }
 
     /*
@@ -5169,6 +5161,6 @@ static void __attribute__((constructor)) softfloat_init(void)
      *   https://sourceforge.net/p/mingw-w64/bugs/848/
      */
     if (fmaf(FLT_MAX, 2.0f, -FLT_MAX) != FLT_MAX) {
-        force_soft_fma = true;
+        force_soft_float = true;
     }
 }
