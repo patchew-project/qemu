@@ -6048,3 +6048,82 @@ GEN_VEXT_ZVDOTA_INT(vqwdotau_vv_b, do_dotau_b)
 GEN_VEXT_ZVDOTA_INT(vqwdotas_vv_b, do_dotas_b)
 GEN_VEXT_ZVDOTA_INT(vqwdotau_vv_h, do_dotau_h)
 GEN_VEXT_ZVDOTA_INT(vqwdotas_vv_h, do_dotas_h)
+
+static inline float32 op_rvbna_bf16(const bfloat16 *a, const bfloat16 *b,
+                                    uint32_t n_prod, bool altfmt,
+                                    float_status *status)
+{
+    return rvbna_dot_bfloat16_bfloat16(a, b, n_prod, status);
+}
+
+#define GEN_OP_DOTA_FP(TYPE_VS2, TYPE, HS)                               \
+static void do_dota_##TYPE_VS2(void *vd, void *v0, void *vs1, void *vs2, \
+                               uint32_t ci, bool batched,                \
+                               CPURISCVState *env, uint32_t desc)        \
+{                                                                        \
+    uint32_t vl = env->vl;                                               \
+    uint32_t vm = vext_vm(desc);                                         \
+    uint32_t vlenb = riscv_cpu_cfg(env)->vlenb;                          \
+    uint32_t log_esz = ctzl(sizeof(TYPE));                               \
+    uint32_t vlmax = batched ? vlenb >> log_esz :                        \
+                               vext_max_elems(desc, log_esz);            \
+    uint32_t total_elems = batched ?                                     \
+        vext_zvbdota_total_elems(desc, sizeof(float32)) : vlenb >> 2;    \
+    uint32_t outputs = batched ? 8 : 1;                                  \
+    bool altfmt = FIELD_EX64(env->vtype, VTYPE, ALTFMT);                 \
+    bool vs1_gathered = false;                                           \
+    FloatExceptionFlags pre_fflag;                                       \
+    float32 partial, acc;                                                \
+    g_autofree TYPE *a_vec = NULL;                                       \
+    g_autofree TYPE *b_vec = NULL;                                       \
+                                                                         \
+    VSTART_CHECK_EARLY_EXIT(env, vl);                                    \
+                                                                         \
+    a_vec = g_new0(TYPE, vlmax);                                         \
+    b_vec = g_new0(TYPE, vlmax);                                         \
+                                                                         \
+    pre_fflag = get_float_exception_flags(&env->fp_status);              \
+    for (uint32_t n = 0; n < outputs; n++) {                             \
+        if (batched && !vm && !vext_elem_mask(v0, ci + n)) {             \
+            continue;                                                    \
+        }                                                                \
+        if (!vs1_gathered) {                                             \
+            for (uint32_t k = 0; k < vl; k++) {                          \
+                if (!batched && !vm && !vext_elem_mask(v0, k)) {         \
+                    continue;                                            \
+                }                                                        \
+                b_vec[k] = *((TYPE *)vs1 + HS(k));                       \
+            }                                                            \
+            vs1_gathered = true;                                         \
+        }                                                                \
+        for (uint32_t k = 0; k < vl; k++) {                              \
+            if (!batched && !vm && !vext_elem_mask(v0, k)) {             \
+                continue;                                                \
+            }                                                            \
+            a_vec[k] = *((TYPE *)vs2 + n * vlmax + HS(k));               \
+        }                                                                \
+        partial = op_rvbna_##TYPE_VS2(a_vec, b_vec, vlmax, altfmt,       \
+                                      &env->fp_status);                  \
+        acc = *((float32 *)vd + H4(ci + n));                             \
+        *((float32 *)vd + H4(ci + n)) = rvbna_final_f32_add(             \
+            partial, acc, &env->fp_status);                              \
+    }                                                                    \
+    riscv_cpu_check_fflags(env, pre_fflag);                              \
+    env->vstart = 0;                                                     \
+    vext_set_elems_1s(vd, vext_vta(desc),                                \
+                      (ci + outputs) * 4, total_elems * 4);              \
+}
+
+GEN_OP_DOTA_FP(bf16, bfloat16, H2)
+
+/*
+ * Zvfwdota16bf - BF16 dot product
+ */
+#define GEN_VEXT_ZVDOTA_FP(NAME, OP)                         \
+void HELPER(NAME)(void *vd, void *v0, void *vs1, void *vs2,  \
+                  CPURISCVState *env, uint32_t desc)         \
+{                                                            \
+    OP(vd, v0, vs1, vs2, 0, false, env, desc);               \
+}
+
+GEN_VEXT_ZVDOTA_FP(vfwdota_vv, do_dota_bf16)
