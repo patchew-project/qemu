@@ -655,7 +655,6 @@ int main(int argc, char **argv)
     }
 
     g_main_loop_run(vdev_blk->loop);
-    g_main_loop_unref(vdev_blk->loop);
     g_option_context_free(context);
     vug_deinit(&vdev_blk->parent);
     vub_free(vdev_blk);
