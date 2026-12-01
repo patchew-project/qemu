@@ -375,9 +375,9 @@ static const MemoryRegionOps pl080_ops = {
     .endianness = DEVICE_NATIVE_ENDIAN,
 };
 
-static void pl080_reset(DeviceState *dev)
+static void pl080_reset_hold(Object *obj, ResetType type)
 {
-    PL080State *s = PL080(dev);
+    PL080State *s = PL080(obj);
     int i;
 
     s->tc_int = 0;
@@ -439,11 +439,12 @@ static const Property pl080_properties[] = {
 static void pl080_class_init(ObjectClass *oc, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(oc);
+    ResettableClass *rc = RESETTABLE_CLASS(oc);
 
     dc->vmsd = &vmstate_pl080;
     dc->realize = pl080_realize;
     device_class_set_props(dc, pl080_properties);
-    device_class_set_legacy_reset(dc, pl080_reset);
+    rc->phases.hold = pl080_reset_hold;
 }
 
 static const TypeInfo pl080_info = {
