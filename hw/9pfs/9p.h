@@ -171,6 +171,27 @@ enum {
     P9_FID_FILE,
     P9_FID_DIR,
     P9_FID_XATTR,
+    /*
+     * In transition from "none" to one of the actual FID types above:
+     *
+     * The data semantic (union V9fsFidOpenState access) of a FID object
+     * depends on the FID type. A FID type assignment operation spans from main
+     * thread to fs worker thread(s). This intermediate "pending" state
+     * makes this thread-spanning operation atomic, solving the following
+     * concurrency dilemma:
+     *
+     * - Setting the real FID type early on main thread would allow concurrent
+     *   requests to access yet undefined union payload.
+     *
+     * - Setting the real type late OTOH (directly from "none") after fs worker
+     *   thread(s) completed, would allow concurrent requests to override an
+     *   already (partially or fully) defined union payload.
+     *
+     * Instead, a FID type is therefore first set from "none" -> "pending" on
+     * main thread, and then set from "pending" -> real FID type after required
+     * fs worker thread(s) completed.
+     */
+    P9_FID_PENDING,
 };
 
 typedef struct V9fsConf
