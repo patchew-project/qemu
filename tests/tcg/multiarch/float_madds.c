@@ -99,6 +99,19 @@ int main(int argc, char *argv[argc])
         printf("# LP184149\n");
         do_madds(0x1.ffffffffffffcp-1022, 0x1.0000000000001p-1, 0x0.0000000000001p-1022, j, 0);
         do_madds(0x8p-152, 0x8p-152, 0x8p-152, j+1, 0);
+
+        /* From https://gitlab.com/qemu-project/qemu/-/issues/5023 */
+        printf("# Issue 5023\n");
+        do_madds(FLT_MAX, 2.0f, -FLT_MAX, j+2, 0);
+
+        /* From https://gist.github.com/minoki/ff4412f2a385eab3c7e689acd589ea3e */
+        printf("# Gist cases\n");
+        do_madds(0x1p100f, 0x1p100f, -INFINITY, j+3, 0);
+        do_madds(0x1.fffffep23f, 0x1.000004p28f, 0x1.fcp5f, j+4, 0);
+        do_madds(0x1.84ae3p125f, 0x1.6p-141f, 0x1p-149f, j+5, 0);
+        do_madds(0x1.00001p50f, 0x1.1p50f, 0x1p-149f, j+6, 0);
+        do_madds(0x1.000002p50f, 0x1.8p50f, -0x1p-149f, j+7, 0);
+        do_madds(0x1.83bd78p4f, -0x1.cp118f, -0x1.344108p-2f, j+8, 0);
     }
 
     return 0;
