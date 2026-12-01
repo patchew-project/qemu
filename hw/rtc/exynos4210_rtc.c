@@ -518,9 +518,9 @@ static void exynos4210_rtc_write(void *opaque, hwaddr offset,
 /*
  * Set default values to timer fields and registers
  */
-static void exynos4210_rtc_reset(DeviceState *d)
+static void exynos4210_rtc_reset_hold(Object *obj, ResetType type)
 {
-    Exynos4210RTCState *s = EXYNOS4210_RTC(d);
+    Exynos4210RTCState *s = EXYNOS4210_RTC(obj);
 
     qemu_get_timedate(&s->current_tm, 0);
 
@@ -595,8 +595,9 @@ static void exynos4210_rtc_finalize(Object *obj)
 static void exynos4210_rtc_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, exynos4210_rtc_reset);
+    rc->phases.hold = exynos4210_rtc_reset_hold;
     dc->vmsd = &vmstate_exynos4210_rtc_state;
 }
 
