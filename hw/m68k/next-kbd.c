@@ -290,9 +290,9 @@ static const QemuInputHandler nextkbd_handler = {
     .event = nextkbd_event,
 };
 
-static void nextkbd_reset(DeviceState *dev)
+static void nextkbd_reset_hold(Object *obj, ResetType type)
 {
-    NextKBDState *nks = NEXTKBD(dev);
+    NextKBDState *nks = NEXTKBD(obj);
 
     memset(&nks->queue, 0, sizeof(KBDQueue));
     nks->shift = 0;
@@ -323,12 +323,13 @@ static const VMStateDescription nextkbd_vmstate = {
 static void nextkbd_class_init(ObjectClass *oc, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(oc);
+    ResettableClass *rc = RESETTABLE_CLASS(oc);
 
     set_bit(DEVICE_CATEGORY_INPUT, dc->categories);
     dc->vmsd = &nextkbd_vmstate;
     dc->realize = nextkbd_realize;
     dc->unrealize = nextkbd_unrealize;
-    device_class_set_legacy_reset(dc, nextkbd_reset);
+    rc->phases.hold = nextkbd_reset_hold;
 }
 
 static const TypeInfo nextkbd_info = {
