@@ -264,6 +264,52 @@ void v9fs_req_wait_for_reply(P9Req *req, uint32_t *len)
                            QVIRTIO_9P_TIMEOUT_US);
 }
 
+/*
+ * Consume the next response that the 9p server makes available on
+ * this client's virtqueue, regardless of the order in which the
+ * related requests were sent or completed.
+ *
+ * Returns a copy of the response's 9p header (size, id, tag).
+ *
+ * Only the response's header is read here, not the entire response body.
+ */
+P9Hdr v9fs_resp_pop_next_hdr(QVirtio9P *v9p)
+{
+    QTestState *qts = global_qtest;
+    uint64_t desc, resp;
+    uint32_t head;
+    uint16_t next, flags;
+    P9Hdr hdr;
+
+    qvirtqueue_wait_next_used(qts, v9p->vq, &head, NULL,
+                              QVIRTIO_9P_TIMEOUT_US);
+
+    /*
+     * Resolve the chain's response buffer: this client always passes
+     * requests as two chained, non-indirect descriptors, of which the
+     * second is the device-writable one (see v9fs_req_enqueue())
+     */
+    desc = v9p->vq->desc + (sizeof(struct vring_desc) * head);
+    flags = qtest_readw(qts, desc + offsetof(struct vring_desc, flags));
+    g_assert(flags & VRING_DESC_F_NEXT);
+    g_assert(!(flags & (VRING_DESC_F_WRITE | VRING_DESC_F_INDIRECT)));
+    next = qtest_readw(qts, desc + offsetof(struct vring_desc, next));
+
+    desc = v9p->vq->desc + (sizeof(struct vring_desc) * next);
+    flags = qtest_readw(qts, desc + offsetof(struct vring_desc, flags));
+    g_assert(flags & VRING_DESC_F_WRITE);
+    g_assert(!(flags & VRING_DESC_F_INDIRECT));
+    resp = qtest_readq(qts, desc);
+
+    qtest_memread(qts, resp, &hdr, sizeof(hdr));
+    hdr.size = ldl_le_p(&hdr.size);
+    hdr.tag = lduw_le_p(&hdr.tag);
+    g_assert_cmpuint(hdr.size, >=, sizeof(hdr));
+    g_assert_cmpuint(hdr.size, <=, P9_MAX_SIZE);
+
+    return hdr;
+}
+
 void v9fs_req_recv(P9Req *req, uint8_t id)
 {
     P9Hdr hdr;
