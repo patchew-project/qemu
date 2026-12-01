@@ -4200,3 +4200,16 @@ static bool vext_vfwdota_check(DisasContext *s, arg_rmrr * a)
 }
 
 GEN_ZVDOTA_FP_TRANS(vfwdota_vv, vext_vfwdota_check)
+
+/*
+ * Zvfqwdota8f - OCP FP8 dot-product extension
+ */
+static bool vext_vfqwdota_check(DisasContext *s, arg_rmrr *a)
+{
+    return s->mstatus_fs != EXT_STATUS_DISABLED &&
+           vext_zvdota_base_check(s, a) &&
+           (s->cfg_ptr->ext_zvfqwdota8f && s->sew == MO_8);
+}
+
+GEN_ZVDOTA_FP_TRANS(vfqwdota_vv, vext_vfqwdota_check)
+GEN_ZVDOTA_FP_TRANS(vfqwdota_alt_vv, vext_vfqwdota_check)

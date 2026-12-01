@@ -6058,6 +6058,30 @@ static inline float32 op_rvbna_bf16(const bfloat16 *a, const bfloat16 *b,
     return rvbna_dot_bfloat16_bfloat16(a, b, n_prod, status);
 }
 
+#define GEN_RVBNA_FP8(TYPE_VS2)                                          \
+static inline float32 op_rvbna_##TYPE_VS2(const uint8_t *a,              \
+                                          const uint8_t *b,              \
+                                          uint32_t n_prod, bool altfmt,  \
+                                          float_status *status)          \
+{                                                                        \
+    FloatSNaNRule snan_rule = get_snan_rule(status);                     \
+    float32 result;                                                      \
+                                                                         \
+    set_snan_rule(float_snan_never, status);                             \
+    if (altfmt) {                                                        \
+        result = rvbna_dot_float8_##TYPE_VS2##_float8_e5m2(a, b, n_prod, \
+                                                           status);      \
+    } else {                                                             \
+        result = rvbna_dot_float8_##TYPE_VS2##_float8_e4m3(a, b, n_prod, \
+                                                           status);      \
+    }                                                                    \
+    set_snan_rule(snan_rule, status);                                    \
+    return result;                                                       \
+}
+
+GEN_RVBNA_FP8(e4m3)
+GEN_RVBNA_FP8(e5m2)
+
 #define GEN_OP_DOTA_FP(TYPE_VS2, TYPE, HS)                               \
 static void do_dota_##TYPE_VS2(void *vd, void *v0, void *vs1, void *vs2, \
                                uint32_t ci, bool batched,                \
@@ -6117,9 +6141,11 @@ static void do_dota_##TYPE_VS2(void *vd, void *v0, void *vs1, void *vs2, \
 }
 
 GEN_OP_DOTA_FP(bf16, bfloat16, H2)
+GEN_OP_DOTA_FP(e4m3, uint8_t, H1)
+GEN_OP_DOTA_FP(e5m2, uint8_t, H1)
 
 /*
- * Zvfwdota16bf - BF16 dot product
+ * Zvfwdota16bf/Zvfqwdota8f - BF16/OFP8 dot product
  */
 #define GEN_VEXT_ZVDOTA_FP(NAME, OP)                         \
 void HELPER(NAME)(void *vd, void *v0, void *vs1, void *vs2,  \
@@ -6129,3 +6155,5 @@ void HELPER(NAME)(void *vd, void *v0, void *vs1, void *vs2,  \
 }
 
 GEN_VEXT_ZVDOTA_FP(vfwdota_vv, do_dota_bf16)
+GEN_VEXT_ZVDOTA_FP(vfqwdota_vv, do_dota_e4m3)
+GEN_VEXT_ZVDOTA_FP(vfqwdota_alt_vv, do_dota_e5m2)
