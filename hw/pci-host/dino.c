@@ -402,9 +402,9 @@ static int dino_pci_map_irq(PCIDevice *d, int irq_num)
     return slot & 0x03;
 }
 
-static void dino_pcihost_reset(DeviceState *dev)
+static void dino_pcihost_reset_hold(Object *obj, ResetType type)
 {
-    DinoState *s = DINO_PCI_HOST_BRIDGE(dev);
+    DinoState *s = DINO_PCI_HOST_BRIDGE(obj);
 
     s->iar0 = s->iar1 = 0xFFFB0000 + 3; /* CPU_HPA + 3 */
     s->toc_addr = 0xFFFA0030; /* IO_COMMAND of CPU */
@@ -493,8 +493,9 @@ static const Property dino_pcihost_properties[] = {
 static void dino_pcihost_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, dino_pcihost_reset);
+    rc->phases.hold = dino_pcihost_reset_hold;
     dc->realize = dino_pcihost_realize;
     dc->unrealize = dino_pcihost_unrealize;
     device_class_set_props(dc, dino_pcihost_properties);
