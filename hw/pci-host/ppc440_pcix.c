@@ -395,9 +395,9 @@ static const MemoryRegionOps pci_reg_ops = {
     .endianness = DEVICE_LITTLE_ENDIAN,
 };
 
-static void ppc440_pcix_reset(DeviceState *dev)
+static void ppc440_pcix_reset_hold(Object *obj, ResetType type)
 {
-    struct PPC440PCIXState *s = PPC440_PCIX_HOST(dev);
+    struct PPC440PCIXState *s = PPC440_PCIX_HOST(obj);
     int i;
 
     for (i = 0; i < PPC440_PCIX_NR_POMS; i++) {
@@ -522,9 +522,10 @@ static void ppc440_pcix_realize(DeviceState *dev, Error **errp)
 static void ppc440_pcix_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = ppc440_pcix_realize;
-    device_class_set_legacy_reset(dc, ppc440_pcix_reset);
+    rc->phases.hold = ppc440_pcix_reset_hold;
 }
 
 static const TypeInfo ppc440_pcix_info = {
