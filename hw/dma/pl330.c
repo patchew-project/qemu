@@ -1524,10 +1524,10 @@ static void pl330_chan_reset(PL330Chan *ch)
     ch->fault_type = 0;
 }
 
-static void pl330_reset(DeviceState *d)
+static void pl330_reset_hold(Object *obj, ResetType type)
 {
     int i;
-    PL330State *s = PL330(d);
+    PL330State *s = PL330(obj);
 
     s->inten = 0;
     s->int_status = 0;
@@ -1672,9 +1672,10 @@ static const Property pl330_properties[] = {
 static void pl330_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = pl330_realize;
-    device_class_set_legacy_reset(dc, pl330_reset);
+    rc->phases.hold = pl330_reset_hold;
     device_class_set_props(dc, pl330_properties);
     dc->vmsd = &vmstate_pl330;
 }
