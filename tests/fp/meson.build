@@ -1,6 +1,26 @@
 if 'CONFIG_TCG' not in config_all_accel
   subdir_done()
 endif
+
+fpcflags = [
+  # work around TARGET_* poisoning
+  '-DHW_POISON_H',
+  # define a target to match testfloat's implementation-defined choices, such as
+  # whether to raise the invalid flag when dealing with NaNs in muladd.
+  '-DTARGET_ARM',
+  # FIXME: uiZ may be used uninitialized in this function
+  '-Wno-uninitialized',
+]
+
+fptesthard = executable(
+  'fp-test-hard',
+  ['fp-test-hard.c', '../../fpu/softfloat.c'],
+  dependencies: [qemuutil],
+  c_args: fpcflags,
+)
+test('fp-test-hard', fptesthard,
+     suite: ['softfloat', 'softfloat-hard'])
+
 # There are namespace pollution issues on Windows, due to osdep.h
 # bringing in Windows headers that define a FLOAT128 type.
 if host_os == 'windows'
@@ -43,16 +63,6 @@ libtestfloat_proj = subproject('berkeley-testfloat-3', required: true,
     default_options: 'defines=' + ','.join(tfcflags))
 libtestfloat = libtestfloat_proj.get_variable('libtestfloat_dep')
 libslowfloat = libtestfloat_proj.get_variable('libslowfloat_dep')
-
-fpcflags = [
-  # work around TARGET_* poisoning
-  '-DHW_POISON_H',
-  # define a target to match testfloat's implementation-defined choices, such as
-  # whether to raise the invalid flag when dealing with NaNs in muladd.
-  '-DTARGET_ARM',
-  # FIXME: uiZ may be used uninitialized in this function
-  '-Wno-uninitialized',
-]
 
 fptest = executable(
   'fp-test',
