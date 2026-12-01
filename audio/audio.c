@@ -55,11 +55,28 @@ static Object *get_audiodevs_root(void)
     return object_get_container("audiodevs");
 }
 
+static int audio_cleanup_backend(Object *child, void *opaque)
+{
+    AudioBackend *be = (AudioBackend *)object_dynamic_cast(child,
+                                                          TYPE_AUDIO_BACKEND);
+
+    if (be) {
+        audio_be_cleanup(be);
+    }
+    return 0;
+}
+
 void audio_cleanup(void)
 {
+    Object *root;
+
     default_audio_be = NULL;
 
-    object_unparent(get_audiodevs_root());
+    root = object_resolve_path_component(object_get_root(), "audiodevs");
+    if (root) {
+        object_child_foreach(root, audio_cleanup_backend, NULL);
+        object_unparent(root);
+    }
 }
 
 void audio_create_default_audiodevs(void)

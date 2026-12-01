@@ -261,6 +261,22 @@ AudioBackend *audio_be_new(Audiodev *dev, Error **errp)
     return be;
 }
 
+void audio_be_cleanup(AudioBackend *be)
+{
+    AudioBackendClass *klass;
+
+    if (!be) {
+        return;
+    }
+
+    klass = AUDIO_BACKEND_GET_CLASS(be);
+    if (klass->cleanup) {
+        object_ref(OBJECT(be));
+        klass->cleanup(be);
+        object_unref(OBJECT(be));
+    }
+}
+
 static const TypeInfo audio_types[] = {
     {
         .name = TYPE_AUDIO_BACKEND,

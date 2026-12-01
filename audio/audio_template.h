@@ -498,6 +498,10 @@ static SW *glue(audio_mixeng_backend_open_, TYPE) (
     AudiodevPerDirectionOptions *pdo;
 
     k = AUDIO_MIXENG_BACKEND_GET_CLASS(s);
+    /* Reject opening voices after backend cleanup has torn down s->ts. */
+    if (!s->ts) {
+        return NULL;
+    }
     pdo = glue(audio_get_pdo_, TYPE)(s->dev);
 
 #ifdef DAC
@@ -565,6 +569,23 @@ static SW *glue(audio_mixeng_backend_open_, TYPE) (
 static bool glue(audio_mixeng_backend_is_active_, TYPE)(AudioBackend *be, SW *sw)
 {
     return sw ? sw->active : 0;
+}
+
+static void glue(audio_mixeng_backend_cleanup_, TYPE)(AudioMixengBackend *s)
+{
+    HW *hw, *hwn;
+
+    QLIST_FOREACH_SAFE(hw, &s->glue(hw_head_, TYPE), entries, hwn) {
+        if (QLIST_EMPTY(&hw->sw_head)) {
+            glue(audio_pcm_hw_gc_, TYPE)(&hw);
+        } else {
+            SW *sw, *swn;
+
+            QLIST_FOREACH_SAFE(sw, &hw->sw_head, entries, swn) {
+                glue(audio_close_, TYPE)(sw);
+            }
+        }
+    }
 }
 
 #undef TYPE

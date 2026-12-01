@@ -1425,12 +1425,14 @@ static void audio_mixeng_backend_set_volume_out(AudioBackend *be, SWVoiceOut *sw
                                                 Volume *vol);
 static void audio_mixeng_backend_set_volume_in(AudioBackend *be, SWVoiceIn *sw,
                                                Volume *vol);
+static void audio_mixeng_backend_cleanup(AudioBackend *abe);
 
 static void audio_mixeng_backend_class_init(ObjectClass *klass, const void *data)
 {
     AudioBackendClass *be = AUDIO_BACKEND_CLASS(klass);
 
     be->realize = audio_mixeng_backend_realize;
+    be->cleanup = audio_mixeng_backend_cleanup;
     be->get_id = audio_mixeng_backend_get_id;
     be->open_in = audio_mixeng_backend_open_in;
     be->open_out = audio_mixeng_backend_open_out;
@@ -1465,58 +1467,76 @@ static void audio_mixeng_backend_init(Object *obj)
     vmstate_register_any(NULL, &vmstate_audio, s);
 }
 
-static void audio_mixeng_backend_finalize(Object *obj)
+static void audio_mixeng_backend_free_resources(AudioMixengBackend *s)
 {
-    AudioMixengBackend *s = AUDIO_MIXENG_BACKEND(obj);
-    AudioMixengBackendClass *k = AUDIO_MIXENG_BACKEND_GET_CLASS(s);
-    HWVoiceOut *hwo, *hwon;
-    HWVoiceIn *hwi, *hwin;
-
-    QLIST_FOREACH_SAFE(hwo, &s->hw_head_out, entries, hwon) {
-        SWVoiceCap *sc;
-
-        if (hwo->enabled && k->enable_out) {
-            k->enable_out(hwo, false);
-        }
-        k->fini_out(hwo);
-
-        for (sc = hwo->cap_head.lh_first; sc; sc = sc->entries.le_next) {
-            CaptureVoiceOut *cap = sc->cap;
-            struct capture_callback *cb;
-
-            for (cb = cap->cb_head.lh_first; cb; cb = cb->entries.le_next) {
-                cb->ops.destroy (cb->opaque);
-            }
-        }
-        QLIST_REMOVE(hwo, entries);
-    }
-
-    QLIST_FOREACH_SAFE(hwi, &s->hw_head_in, entries, hwin) {
-        if (hwi->enabled && k->enable_in) {
-            k->enable_in(hwi, false);
-        }
-        k->fini_in(hwi);
-        QLIST_REMOVE(hwi, entries);
-    }
-
-    if (s->dev) {
-        qapi_free_Audiodev(s->dev);
-        s->dev = NULL;
-    }
-
-    if (s->ts) {
-        timer_free(s->ts);
-        s->ts = NULL;
-    }
-
-    g_clear_pointer(&s->run_timer, g_timer_destroy);
+    CaptureVoiceOut *cap;
 
     if (s->vmse) {
         qemu_del_vm_change_state_handler(s->vmse);
         s->vmse = NULL;
     }
 
+    if (s->ts) {
+        timer_free(s->ts);
+        s->ts = NULL;
+    }
+    s->timer_running = false;
+
+    g_clear_pointer(&s->run_timer, g_timer_destroy);
+
+    while ((cap = QLIST_FIRST(&s->cap_head))) {
+        struct capture_callback *cb = QLIST_FIRST(&cap->cb_head);
+
+        audio_mixeng_backend_del_capture(AUDIO_BACKEND(s), cap, cb->opaque);
+    }
+
     vmstate_unregister(NULL, &vmstate_audio, s);
+}
+
+static void audio_mixeng_backend_cleanup(AudioBackend *abe)
+{
+    AudioMixengBackend *s = AUDIO_MIXENG_BACKEND(abe);
+    AudioMixengBackendClass *k = AUDIO_MIXENG_BACKEND_GET_CLASS(s);
+    HWVoiceOut *hwo;
+    HWVoiceIn *hwi;
+
+    QLIST_FOREACH(hwo, &s->hw_head_out, entries) {
+        if (hwo->enabled) {
+            hwo->enabled = false;
+            hwo->pending_disable = false;
+            if (k->enable_out) {
+                k->enable_out(hwo, false);
+            }
+        }
+    }
+
+    QLIST_FOREACH(hwi, &s->hw_head_in, entries) {
+        if (hwi->enabled) {
+            hwi->enabled = false;
+            if (k->enable_in) {
+                k->enable_in(hwi, false);
+            }
+        }
+    }
+
+    audio_mixeng_backend_free_resources(s);
+    audio_mixeng_backend_cleanup_out(s);
+    audio_mixeng_backend_cleanup_in(s);
+}
+
+static void audio_mixeng_backend_finalize(Object *obj)
+{
+    AudioMixengBackend *s = AUDIO_MIXENG_BACKEND(obj);
+
+    /*
+     * Subclass finalize already ran before parent finalize; hardware voices
+     * must already be closed via audio_be_cleanup() before unparenting.
+     */
+    g_assert(QLIST_EMPTY(&s->hw_head_out));
+    g_assert(QLIST_EMPTY(&s->hw_head_in));
+
+    audio_mixeng_backend_free_resources(s);
+    g_clear_pointer(&s->dev, qapi_free_Audiodev);
 }
 
 static bool vmstate_audio_needed(void *opaque)
@@ -1551,6 +1571,11 @@ static CaptureVoiceOut *audio_mixeng_backend_add_capture(
     if (!s) {
         error_report("Capturing without setting an audiodev is not supported");
         abort();
+    }
+
+    /* Reject capture registration after backend cleanup has torn down s->ts. */
+    if (!s->ts) {
+        return NULL;
     }
 
     if (!audio_get_pdo_out(s->dev)->mixing_engine) {
@@ -1620,9 +1645,9 @@ static void audio_mixeng_backend_del_capture(
 
     for (cb = cap->cb_head.lh_first; cb; cb = cb->entries.le_next) {
         if (cb->opaque == cb_opaque) {
-            cb->ops.destroy (cb_opaque);
-            QLIST_REMOVE (cb, entries);
-            g_free (cb);
+            QLIST_REMOVE(cb, entries);
+            cb->ops.destroy(cb_opaque);
+            g_free(cb);
 
             if (!cap->cb_head.lh_first) {
                 SWVoiceOut *sw = cap->hw.sw_head.lh_first, *sw1;
