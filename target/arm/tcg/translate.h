@@ -218,6 +218,8 @@ typedef struct DisasContext {
     uint8_t fpmr_el;
     /* Offset from VNCR_EL2 when FEAT_NV2 redirects this reg to memory */
     uint32_t nv2_redirect_offset;
+    /* If the instruction is in a guarded or enhanced guarded page */
+    bool bti, btie;
 } DisasContext;
 
 typedef struct DisasCompare {

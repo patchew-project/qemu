@@ -32,7 +32,9 @@
 #include "accel/tcg/cpu-mmu-index.h"
 #include "accel/tcg/probe.h"
 #include "exec/tlb-flags.h"
-
+#ifdef CONFIG_USER_ONLY
+#include "user/page-protection.h"
+#endif
 
 static TCGv_i64 cpu_X[32];
 static TCGv_i64 cpu_gcspr[4];
@@ -11200,6 +11202,22 @@ static void aarch64_tr_insn_start(DisasContextBase *dcbase, CPUState *cpu)
     dc->insn_start_updated = false;
 }
 
+static bool is_guarded_page(CPUARMState *env, vaddr addr, uintptr_t ra)
+{
+#ifdef CONFIG_USER_ONLY
+    return page_get_flags(addr) & PAGE_BTI;
+#else
+    CPUTLBEntryFull *full;
+    void *host;
+    int mmu_idx = cpu_mmu_index(env_cpu(env), true);
+    int flags = probe_access_full(env, addr, 0, MMU_INST_FETCH, mmu_idx,
+                                  false, &host, &full, ra);
+
+    assert(!(flags & TLB_INVALID_MASK));
+    return full->extra.arm.guarded;
+#endif
+}
+
 /* Disambiguating between EGP and GP, for FEAT_BTIE */
 static bool is_enhanced_guarded_page(CPUARMState *env, vaddr addr, uintptr_t ra)
 {
@@ -11265,6 +11283,8 @@ static void aarch64_tr_translate_insn(DisasContextBase *dcbase, CPUState *cpu)
 
     s->fp_access_checked = 0;
     s->sve_access_checked = 0;
+    s->bti = false;
+    s->btie = false;
 
     if (check_il_uinj(s)) {
         return;
@@ -11272,10 +11292,13 @@ static void aarch64_tr_translate_insn(DisasContextBase *dcbase, CPUState *cpu)
 
     if (dc_isar_feature(aa64_bti, s)) {
         int btype = EX_TBFLAG_A64(s->tbflags, BTYPE);
-        bool btie = false;
+
+        if (dc_isar_feature(aa64_bti, s)) {
+            s->bti = is_guarded_page(env, pc, 0);
+        }
 
         if (dc_isar_feature(aa64_btie, s)) {
-            btie = is_enhanced_guarded_page(env, pc, 0);
+            s->btie = is_enhanced_guarded_page(env, pc, 0);
         }
 
         tcg_debug_assert(!s->btype_set);
@@ -11289,8 +11312,9 @@ static void aarch64_tr_translate_insn(DisasContextBase *dcbase, CPUState *cpu)
              * We can check all but the guarded page check here;
              * defer the latter to a helper.
              */
-            if (btype && !btype_destination_ok(insn, s->bt, btype, btie)) {
-                gen_helper_guarded_page_check(tcg_env);
+            if (s->bti && btype &&
+                !btype_destination_ok(insn, s->bt, btype, s->btie)) {
+                gen_helper_bti_trap(tcg_env);
             }
         } else {
             /* Not the first insn: btype must be 0.  */

@@ -1750,18 +1750,16 @@ static bool is_guarded_page(CPUARMState *env, vaddr addr, uintptr_t ra)
 #endif
 }
 
-void HELPER(guarded_page_check)(CPUARMState *env)
+void HELPER(bti_trap)(CPUARMState *env)
 {
     /*
-     * We have already verified that bti is enabled, and that the
-     * instruction at PC is not ok for BTYPE.  This is always at
-     * the beginning of a block, so PC is always up-to-date and
-     * no unwind is required.
+     * We have already verified that bti is enabled for the page,
+     * and that the instruction at PC is not ok for BTYPE.  This is
+     * always at the beginning of a block, so PC is always up-to-date
+     * and no unwind is required.
      */
-    if (is_guarded_page(env, env->pc, 0)) {
-        raise_exception(env, EXCP_UDEF, syn_btitrap(env->btype),
-                        exception_target_el(env));
-    }
+    raise_exception(env, EXCP_UDEF, syn_btitrap(env->btype),
+                    exception_target_el(env));
 }
 
 void HELPER(guarded_page_br)(CPUARMState *env, vaddr pc)
