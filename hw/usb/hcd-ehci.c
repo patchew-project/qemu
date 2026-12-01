@@ -1122,6 +1122,8 @@ static void ehci_opreg_write(void *ptr, hwaddr addr,
 
     case USBINTR:
         val &= USBINTR_MASK;
+        s->usbintr = val;
+        ehci_update_irq(s);
         if (ehci_enabled(s) && (USBSTS_FLR & val)) {
             qemu_bh_schedule(s->async_bh);
         }
