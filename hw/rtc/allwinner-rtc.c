@@ -267,9 +267,9 @@ static const MemoryRegionOps allwinner_rtc_ops = {
     .impl.min_access_size = 4,
 };
 
-static void allwinner_rtc_reset(DeviceState *dev)
+static void allwinner_rtc_reset_hold(Object *obj, ResetType type)
 {
-    AwRtcState *s = AW_RTC(dev);
+    AwRtcState *s = AW_RTC(obj);
     struct tm now;
 
     /* Clear registers */
@@ -318,8 +318,9 @@ static const Property allwinner_rtc_properties[] = {
 static void allwinner_rtc_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, allwinner_rtc_reset);
+    rc->phases.hold = allwinner_rtc_reset_hold;
     dc->vmsd = &allwinner_rtc_vmstate;
     device_class_set_props(dc, allwinner_rtc_properties);
 }
