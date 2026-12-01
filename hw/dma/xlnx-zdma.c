@@ -701,9 +701,9 @@ static RegisterAccessInfo zdma_regs_info[] = {
     }
 };
 
-static void zdma_reset(DeviceState *dev)
+static void zdma_reset_hold(Object *obj, ResetType type)
 {
-    XlnxZDMA *s = XLNX_ZDMA(dev);
+    XlnxZDMA *s = XLNX_ZDMA(obj);
     unsigned int i;
 
     for (i = 0; i < ARRAY_SIZE(s->regs_info); ++i) {
@@ -819,8 +819,9 @@ static const Property zdma_props[] = {
 static void zdma_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, zdma_reset);
+    rc->phases.hold = zdma_reset_hold;
     dc->realize = zdma_realize;
     device_class_set_props(dc, zdma_props);
     dc->vmsd = &vmstate_zdma;
