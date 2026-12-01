@@ -526,9 +526,9 @@ static IOMMUTLBEntry rc4030_dma_translate(IOMMUMemoryRegion *iommu, hwaddr addr,
     return ret;
 }
 
-static void rc4030_reset(DeviceState *dev)
+static void rc4030_reset_hold(Object *obj, ResetType type)
 {
-    rc4030State *s = RC4030(dev);
+    rc4030State *s = RC4030(obj);
     int i;
 
     s->config = 0x410; /* some boards seem to accept 0x104 too */
@@ -706,10 +706,11 @@ static void rc4030_unrealize(DeviceState *dev)
 static void rc4030_class_init(ObjectClass *klass, const void *class_data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = rc4030_realize;
     dc->unrealize = rc4030_unrealize;
-    device_class_set_legacy_reset(dc, rc4030_reset);
+    rc->phases.hold = rc4030_reset_hold;
     dc->vmsd = &vmstate_rc4030;
 }
 
