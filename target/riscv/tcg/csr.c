@@ -3164,7 +3164,10 @@ static RISCVException read_scountinhibit(CPURISCVState *env, int csrno,
 static RISCVException write_scountinhibit(CPURISCVState *env, int csrno,
                                           target_ulong val, uintptr_t ra)
 {
-    return write_mcountinhibit(env, csrno, val & env->mcounteren, ra);
+    target_ulong inhibit = (env->mcountinhibit & ~env->mcounteren) |
+                           (val & env->mcounteren);
+
+    return write_mcountinhibit(env, csrno, inhibit, ra);
 }
 
 static RISCVException read_mcounteren(CPURISCVState *env, int csrno,
