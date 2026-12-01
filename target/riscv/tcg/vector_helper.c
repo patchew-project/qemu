@@ -6182,7 +6182,7 @@ GEN_VEXT_ZVDOTA_FP(vfqwdota_vv, do_dota_e4m3)
 GEN_VEXT_ZVDOTA_FP(vfqwdota_alt_vv, do_dota_e5m2)
 
 /*
- * Zvfwbdota16bf - BF16 batched dot product
+ * Zvfwbdota16bf/Zvfqwbdota8f - BF16/OFP8 batched dot product
  */
 #define GEN_VEXT_ZVBDOTA_FP(NAME, OP)                                \
 void HELPER(NAME)(void *vd, void *v0, void *vs1, void *vs2,          \
@@ -6192,3 +6192,5 @@ void HELPER(NAME)(void *vd, void *v0, void *vs1, void *vs2,          \
 }
 
 GEN_VEXT_ZVBDOTA_FP(vfwbdota_vv, do_dota_bf16)
+GEN_VEXT_ZVBDOTA_FP(vfqwbdota_vv, do_dota_e4m3)
+GEN_VEXT_ZVBDOTA_FP(vfqwbdota_alt_vv, do_dota_e5m2)
