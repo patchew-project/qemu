@@ -441,16 +441,22 @@ static void rcu_init_complete(void)
     rcu_register_thread();
 }
 
+#ifdef CONFIG_POSIX
 static int atfork_depth = 1;
+#endif
 
 void rcu_enable_atfork(void)
 {
+#ifdef CONFIG_POSIX
     atfork_depth++;
+#endif
 }
 
 void rcu_disable_atfork(void)
 {
+#ifdef CONFIG_POSIX
     atfork_depth--;
+#endif
 }
 
 #ifdef CONFIG_POSIX
