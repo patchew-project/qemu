@@ -140,9 +140,9 @@ static void xlnx_zynq_devcfg_update_ixr(XlnxZynqDevcfg *s)
     qemu_set_irq(s->irq, ~s->regs[R_INT_MASK] & s->regs[R_INT_STS]);
 }
 
-static void xlnx_zynq_devcfg_reset(DeviceState *dev)
+static void xlnx_zynq_devcfg_reset_hold(Object *obj, ResetType type)
 {
-    XlnxZynqDevcfg *s = XLNX_ZYNQ_DEVCFG(dev);
+    XlnxZynqDevcfg *s = XLNX_ZYNQ_DEVCFG(obj);
     int i;
 
     for (i = 0; i < XLNX_ZYNQ_DEVCFG_R_MAX; ++i) {
@@ -404,8 +404,9 @@ static void xlnx_zynq_devcfg_init(Object *obj)
 static void xlnx_zynq_devcfg_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, xlnx_zynq_devcfg_reset);
+    rc->phases.hold = xlnx_zynq_devcfg_reset_hold;
     dc->vmsd = &vmstate_xlnx_zynq_devcfg;
 }
 
