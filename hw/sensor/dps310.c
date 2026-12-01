@@ -56,9 +56,9 @@ typedef struct DPS310State {
 #define DPS310_COEF_LAST        0x21
 #define DPS310_COEF_SRC         0x28
 
-static void dps310_reset(DeviceState *dev)
+static void dps310_reset_hold(Object *obj, ResetType type)
 {
-    DPS310State *s = DPS310(dev);
+    DPS310State *s = DPS310(obj);
 
     static const uint8_t regs_reset_state[sizeof(s->regs)] = {
         0xfe, 0x2f, 0xee, 0x02, 0x69, 0xa6, 0x00, 0x80, 0xc7, 0x00, 0x00, 0x00,
@@ -201,11 +201,12 @@ static void dps310_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
     I2CSlaveClass *k = I2C_SLAVE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     k->event = dps310_event;
     k->recv = dps310_rx;
     k->send = dps310_tx;
-    device_class_set_legacy_reset(dc, dps310_reset);
+    rc->phases.hold = dps310_reset_hold;
     dc->vmsd = &vmstate_dps310;
 }
 
