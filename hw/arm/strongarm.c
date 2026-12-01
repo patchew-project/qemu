@@ -1274,9 +1274,9 @@ static void strongarm_uart_realize(DeviceState *dev, Error **errp)
                              NULL, s, NULL, true);
 }
 
-static void strongarm_uart_reset(DeviceState *dev)
+static void strongarm_uart_reset_hold(Object *obj, ResetType type)
 {
-    StrongARMUARTState *s = STRONGARM_UART(dev);
+    StrongARMUARTState *s = STRONGARM_UART(obj);
 
     s->utcr0 = UTCR0_DSS; /* 8 data, no parity */
     s->brd = 23;    /* 9600 */
@@ -1340,9 +1340,10 @@ static const Property strongarm_uart_properties[] = {
 static void strongarm_uart_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->desc = "StrongARM UART controller";
-    device_class_set_legacy_reset(dc, strongarm_uart_reset);
+    rc->phases.hold = strongarm_uart_reset_hold;
     dc->vmsd = &vmstate_strongarm_uart_regs;
     device_class_set_props(dc, strongarm_uart_properties);
     dc->realize = strongarm_uart_realize;
@@ -1566,9 +1567,9 @@ static void strongarm_ssp_init(Object *obj)
     s->bus = ssi_create_bus(dev, "ssi");
 }
 
-static void strongarm_ssp_reset(DeviceState *dev)
+static void strongarm_ssp_reset_hold(Object *obj, ResetType type)
 {
-    StrongARMSSPState *s = STRONGARM_SSP(dev);
+    StrongARMSSPState *s = STRONGARM_SSP(obj);
 
     s->sssr = 0x03; /* 3 bit data, SPI, disabled */
     s->rx_start = 0;
@@ -1593,9 +1594,10 @@ static const VMStateDescription vmstate_strongarm_ssp_regs = {
 static void strongarm_ssp_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->desc = "StrongARM SSP controller";
-    device_class_set_legacy_reset(dc, strongarm_ssp_reset);
+    rc->phases.hold = strongarm_ssp_reset_hold;
     dc->vmsd = &vmstate_strongarm_ssp_regs;
 }
 
