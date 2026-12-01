@@ -238,9 +238,9 @@ static const VMStateDescription vmstate_emc141x = {
     }
 };
 
-static void emc141x_reset(DeviceState *dev)
+static void emc141x_reset_hold(Object *obj, ResetType type)
 {
-    EMC141XState *s = EMC141X(dev);
+    EMC141XState *s = EMC141X(obj);
     int i;
 
     for (i = 0; i < SENSORS_COUNT_MAX; i++) {
@@ -270,8 +270,9 @@ static void emc141x_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
     I2CSlaveClass *k = I2C_SLAVE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, emc141x_reset);
+    rc->phases.hold = emc141x_reset_hold;
     k->event = emc141x_event;
     k->recv = emc141x_rx;
     k->send = emc141x_tx;
