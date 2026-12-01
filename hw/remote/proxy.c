@@ -24,7 +24,7 @@
 #include "system/kvm.h"
 
 static void probe_pci_info(PCIDevice *dev, Error **errp);
-static void proxy_device_reset(DeviceState *dev);
+static void proxy_device_reset_hold(Object *obj, ResetType type);
 
 static void proxy_intx_update(PCIDevice *pci_dev)
 {
@@ -214,13 +214,14 @@ static void pci_proxy_dev_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
     PCIDeviceClass *k = PCI_DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     k->realize = pci_proxy_dev_realize;
     k->exit = pci_proxy_dev_exit;
     k->config_read = pci_proxy_read_config;
     k->config_write = pci_proxy_write_config;
 
-    device_class_set_legacy_reset(dc, proxy_device_reset);
+    rc->phases.hold = proxy_device_reset_hold;
 
     device_class_set_props(dc, proxy_properties);
 }
@@ -379,9 +380,9 @@ static void probe_pci_info(PCIDevice *dev, Error **errp)
     }
 }
 
-static void proxy_device_reset(DeviceState *dev)
+static void proxy_device_reset_hold(Object *obj, ResetType type)
 {
-    PCIProxyDev *pdev = PCI_PROXY_DEV(dev);
+    PCIProxyDev *pdev = PCI_PROXY_DEV(obj);
     MPQemuMsg msg = { 0 };
     Error *local_err = NULL;
 
