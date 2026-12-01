@@ -367,9 +367,9 @@ static void pci_vpb_set_irq(void *opaque, int irq_num, int level)
     qemu_set_irq(pic[irq_num], level);
 }
 
-static void pci_vpb_reset(DeviceState *d)
+static void pci_vpb_reset_hold(Object *obj, ResetType type)
 {
-    PCIVPBState *s = PCI_VPB(d);
+    PCIVPBState *s = PCI_VPB(obj);
 
     s->imap[0] = 0;
     s->imap[1] = 0;
@@ -506,9 +506,10 @@ static const Property pci_vpb_properties[] = {
 static void pci_vpb_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = pci_vpb_realize;
-    device_class_set_legacy_reset(dc, pci_vpb_reset);
+    rc->phases.hold = pci_vpb_reset_hold;
     dc->vmsd = &pci_vpb_vmstate;
     device_class_set_props(dc, pci_vpb_properties);
 }
