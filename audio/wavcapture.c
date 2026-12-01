@@ -67,9 +67,12 @@ static void wav_destroy (void *opaque)
         if (fclose (wav->f)) {
             error_report("wav_destroy: fclose failed: %s", strerror(errno));
         }
+        wav->f = NULL;
     }
 
-    g_free (wav->path);
+    wav->cap = NULL;
+    wav->audio_be = NULL;
+    g_clear_pointer(&wav->path, g_free);
 }
 
 static void wav_capture(void *opaque, const void *buf, int size)
@@ -86,7 +89,9 @@ static void wav_capture_destroy (void *opaque)
 {
     WAVState *wav = opaque;
 
-    audio_be_del_capture(wav->audio_be, wav->cap, wav);
+    if (wav->cap) {
+        audio_be_del_capture(wav->audio_be, wav->cap, wav);
+    }
     g_free (wav);
 }
 

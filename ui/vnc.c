@@ -1244,6 +1244,9 @@ static void audio_capture_notify(void *opaque, audcnotification_e cmd)
 
 static void audio_capture_destroy(void *opaque)
 {
+    VncState *vs = opaque;
+
+    vs->audio_cap = NULL;
 }
 
 static void audio_capture(void *opaque, const void *buf, int size)
