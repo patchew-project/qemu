@@ -334,6 +334,13 @@ static void ct3d_config_write(PCIDevice *pci_dev, uint32_t addr, uint32_t val,
  */
 #define UI64_NULL ~(0ULL)
 
+/*
+ * Initial value of the CXL Device DVSEC Control register (CXL r3.1 Section
+ * 8.1.3.2), used both when the DVSEC is built and when it is reset.
+ * Only IO_Enable is set.
+ */
+#define CXL_DEVICE_DVSEC_CTRL_RESET 0x2
+
 static void build_dvsecs(CXLType3Dev *ct3d)
 {
     CXLComponentState *cxl_cstate = &ct3d->cxl_cstate;
@@ -371,7 +378,7 @@ static void build_dvsecs(CXLType3Dev *ct3d)
 
     dvsec = (uint8_t *)&(CXLDVSECDevice){
         .cap = 0x1e,
-        .ctrl = 0x2,
+        .ctrl = CXL_DEVICE_DVSEC_CTRL_RESET,
         .status2 = 0x2,
         .range1_size_hi = range1_size_hi,
         .range1_size_lo = range1_size_lo,
@@ -1343,6 +1350,7 @@ static void ct3d_reset_hold(Object *obj, ResetType type)
     CXLType3Class *cvc = CXL_TYPE3_GET_CLASS(obj);
     uint32_t *reg_state = ct3d->cxl_cstate.crb.cache_mem_registers;
     uint32_t *write_msk = ct3d->cxl_cstate.crb.cache_mem_regs_write_mask;
+    uint8_t *dvsec;
 
     if (cvc->parent_phases.hold) {
         cvc->parent_phases.hold(obj, type);
@@ -1381,6 +1389,26 @@ static void ct3d_reset_hold(Object *obj, ResetType type)
     if (type == RESET_TYPE_WAKEUP) {
         return;
     }
+
+    /*
+     * Restore the guest-writable fields of the CXL Device DVSEC (CXL r3.1
+     * Section 8.1.3) to their initial values, so that a guest booting after
+     * the reset does not find the Control, Lock and Range Base values left
+     * by the previous one.  Lock is RWO and must only be cleared by a
+     * Conventional Reset, hence this placement after the wakeup check.
+     * The header, Capability, Status and Range Size fields are read-only
+     * or device-defined and are left as they are.
+     */
+    dvsec = PCI_DEVICE(obj)->config +
+            range_lob(&ct3d->cxl_cstate.dvsecs[PCIE_CXL_DEVICE_DVSEC]);
+    pci_set_word(dvsec + offsetof(CXLDVSECDevice, ctrl),
+                 CXL_DEVICE_DVSEC_CTRL_RESET);
+    pci_set_word(dvsec + offsetof(CXLDVSECDevice, ctrl2), 0);
+    pci_set_word(dvsec + offsetof(CXLDVSECDevice, lock), 0);
+    pci_set_long(dvsec + offsetof(CXLDVSECDevice, range1_base_hi), 0);
+    pci_set_long(dvsec + offsetof(CXLDVSECDevice, range1_base_lo), 0);
+    pci_set_long(dvsec + offsetof(CXLDVSECDevice, range2_base_hi), 0);
+    pci_set_long(dvsec + offsetof(CXLDVSECDevice, range2_base_lo), 0);
 
     cxl_discard_all_event_records(&ct3d->cxl_dstate);
     for (int i = 0; i < CXL_EVENT_TYPE_MAX; i++) {
