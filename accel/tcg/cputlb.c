@@ -1263,6 +1263,23 @@ static void io_failed(CPUState *cpu, CPUTLBEntryFull *full, vaddr addr,
     }
 }
 
+static bool mmio_unaligned_rejected(MemoryRegion *mr,
+                                    hwaddr mr_offset, unsigned size)
+{
+    if (likely((mr_offset & (size - 1)) == 0) ||
+        mr->ops->valid.unaligned) {
+        return false;
+    }
+    {
+        unsigned unit = mr->ops->impl.max_access_size ?: 4;
+        unit = MIN(unit, size);
+        if ((mr_offset & (unit - 1)) == 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
 /* Return true if ADDR is present in the victim tlb, and has been copied
    back to the main tlb.  */
 static bool victim_tlb_hit(CPUState *cpu, size_t mmu_idx, size_t index,
@@ -1896,6 +1913,11 @@ static uint64_t int_ld_mmio_beN(CPUState *cpu, CPUTLBEntryFull *full,
                                 int mmu_idx, MMUAccessType type, uintptr_t ra,
                                 MemoryRegion *mr, hwaddr mr_offset)
 {
+    if (mmio_unaligned_rejected(mr, mr_offset, size)) {
+        io_failed(cpu, full, addr, size, type, mmu_idx,
+                  MEMTX_DECODE_ERROR, ra);
+    }
+
     do {
         MemOp this_mop;
         unsigned this_size;
@@ -2410,6 +2432,11 @@ static uint64_t int_st_mmio_leN(CPUState *cpu, CPUTLBEntryFull *full,
                                 int mmu_idx, uintptr_t ra,
                                 MemoryRegion *mr, hwaddr mr_offset)
 {
+    if (mmio_unaligned_rejected(mr, mr_offset, size)) {
+        io_failed(cpu, full, addr, size, MMU_DATA_STORE, mmu_idx,
+                  MEMTX_DECODE_ERROR, ra);
+    }
+
     do {
         MemOp this_mop;
         unsigned this_size;

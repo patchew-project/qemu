@@ -2958,6 +2958,7 @@ static const MemoryRegionOps subpage_ops = {
     .impl.max_access_size = 8,
     .valid.min_access_size = 1,
     .valid.max_access_size = 8,
+    .valid.unaligned = true,
     .valid.accepts = subpage_accepts,
     .endianness = DEVICE_NATIVE_ENDIAN,
 };

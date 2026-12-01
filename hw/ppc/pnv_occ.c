@@ -167,6 +167,7 @@ const MemoryRegionOps pnv_occ_sram_ops = {
     .write = pnv_occ_common_area_write,
     .valid.min_access_size = 1,
     .valid.max_access_size = 8,
+    .valid.unaligned = true,
     .impl.min_access_size = 1,
     .impl.max_access_size = 8,
     .endianness = DEVICE_BIG_ENDIAN,
