@@ -29,6 +29,19 @@ typedef struct {
     uint64_t remainder;
 } test_data_unsigned;
 
+/*
+ * Each Int128 is stored as {upper 64 bits, lower 64 bits}.
+ * The 256-bit dividend is (high,low) and the 256-bit quotient is (rhigh,rlow).
+ */
+typedef struct {
+    uint64_t high[2];
+    uint64_t low[2];
+    uint64_t rhigh[2];
+    uint64_t rlow[2];
+    uint64_t divisor[2];
+    uint64_t remainder[2];
+} test_data_unsigned_256;
+
 typedef struct {
     int64_t high;
     uint64_t low;
@@ -156,6 +169,16 @@ static const test_data_signed test_table_signed[] = {
       0xfffffffffffffdc9LL, 0xfffffffffffffe7dLL},
 };
 
+static const test_data_unsigned_256 test_table_unsigned_256[] = {
+    /* Divide an integer with most significant bit set by 2 */
+    { { 0x8000000000000000ULL, 0x0000000000000001ULL },     /* high */
+      { 0x0000000000000000ULL, 0x0000000000000003ULL },     /* low */
+      { 0x4000000000000000ULL, 0x0000000000000000ULL },     /* rhigh */
+      { 0x8000000000000000ULL, 0x0000000000000001ULL },     /* rlow */
+      { 0x0000000000000000ULL, 0x0000000000000002ULL },     /* divisor */
+      { 0x0000000000000000ULL, 0x0000000000000001ULL } },   /* remainder */
+};
+
 static void test_divu128(void)
 {
     int i;
@@ -188,10 +211,43 @@ static void test_divs128(void)
     }
 }
 
+static Int128 make_int128(const uint64_t v[2])
+{
+    return int128_make128(v[1], v[0]);
+}
+
+static void assert_int128_eq(Int128 actual, const uint64_t expected[2])
+{
+    g_assert_cmphex((uint64_t)int128_gethi(actual), ==, expected[0]);
+    g_assert_cmphex(int128_getlo(actual), ==, expected[1]);
+}
+
+static void test_divu256(void)
+{
+    int i;
+    Int128 low, high, divisor, rem;
+    test_data_unsigned_256 tmp;
+
+    for (i = 0; i < ARRAY_SIZE(test_table_unsigned_256); ++i) {
+        tmp = test_table_unsigned_256[i];
+
+        low = make_int128(tmp.low);
+        high = make_int128(tmp.high);
+        divisor = make_int128(tmp.divisor);
+
+        rem = divu256(&low, &high, divisor);
+
+        assert_int128_eq(low, tmp.rlow);
+        assert_int128_eq(high, tmp.rhigh);
+        assert_int128_eq(rem, tmp.remainder);
+    }
+}
+
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL);
     g_test_add_func("/host-utils/test_divu128", test_divu128);
     g_test_add_func("/host-utils/test_divs128", test_divs128);
+    g_test_add_func("/host-utils/test_divu256", test_divu256);
     return g_test_run();
 }

@@ -364,7 +364,7 @@ Int128 divu256(Int128 *plow, Int128 *phigh, Int128 divisor)
             if (sh != 0) {
                 /* normalize the divisor, shifting the dividend accordingly */
                 divisor = int128_lshift(divisor, sh);
-                dhighest = int128_rshift(dhi, (128 - sh));
+                dhighest = int128_urshift(dhi, (128 - sh));
                 dhi = int128_or(int128_lshift(dhi, sh),
                                 int128_urshift(dlo, (128 - sh)));
                 dlo = int128_lshift(dlo, sh);
