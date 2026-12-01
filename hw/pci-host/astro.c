@@ -434,9 +434,9 @@ static int elroy_pci_map_irq(PCIDevice *d, int irq_num)
     return slot & (ELROY_IRQS - 1);
 }
 
-static void elroy_reset(DeviceState *dev)
+static void elroy_reset_hold(Object *obj, ResetType type)
 {
-    ElroyState *s = ELROY_PCI_HOST_BRIDGE(dev);
+    ElroyState *s = ELROY_PCI_HOST_BRIDGE(obj);
     int irq;
 
     /*
@@ -517,8 +517,9 @@ static const VMStateDescription vmstate_elroy = {
 static void elroy_pcihost_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, elroy_reset);
+    rc->phases.hold = elroy_reset_hold;
     dc->realize = elroy_pcihost_realize;
     dc->vmsd = &vmstate_elroy;
     dc->user_creatable = false;
@@ -968,9 +969,9 @@ static const VMStateDescription vmstate_astro = {
     }
 };
 
-static void astro_reset(DeviceState *dev)
+static void astro_reset_hold(Object *obj, ResetType type)
 {
-    AstroState *s = ASTRO_CHIP(dev);
+    AstroState *s = ASTRO_CHIP(obj);
     int i;
 
     s->ioc_ctrl = 0x29cf;
@@ -1001,7 +1002,7 @@ static void astro_reset(DeviceState *dev)
     s->tlb_pdir_base = 0;
 
     for (i = 0; i < ELROY_NUM; i++) {
-        elroy_reset(DEVICE(s->elroy[i]));
+        device_cold_reset(DEVICE(s->elroy[i]));
     }
 }
 
@@ -1093,8 +1094,9 @@ static const Property astro_props[] = {
 static void astro_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, astro_reset);
+    rc->phases.hold = astro_reset_hold;
     dc->vmsd = &vmstate_astro;
     dc->realize = astro_realize;
     /*
