@@ -524,9 +524,9 @@ static void vapic_enable_tpr_reporting(bool enable)
     }
 }
 
-static void vapic_reset(DeviceState *dev)
+static void vapic_reset_hold(Object *obj, ResetType type)
 {
-    VAPICROMState *s = VAPIC(dev);
+    VAPICROMState *s = VAPIC(obj);
 
     s->state = VAPIC_INACTIVE;
     s->rom_state_paddr = 0;
@@ -880,8 +880,9 @@ static const VMStateDescription vmstate_vapic = {
 static void vapic_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, vapic_reset);
+    rc->phases.hold = vapic_reset_hold;
     dc->vmsd    = &vmstate_vapic;
     dc->realize = vapic_realize;
 }
