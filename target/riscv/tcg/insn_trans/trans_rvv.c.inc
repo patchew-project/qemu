@@ -4144,7 +4144,7 @@ GEN_ABD_OPIVX_WIDEN_TRANS(vwabdau_vx, vwabd_vx_check)
 static bool trans_##NAME(DisasContext *s, arg_rmrr *a)                       \
 {                                                                            \
     static gen_helper_gvec_4_ptr * const fns[2] = {                          \
-        gen_helper_##NAME##_b, NULL                                          \
+        gen_helper_##NAME##_b, gen_helper_##NAME##_h,                        \
     };                                                                       \
     if (CHECK(s, a)) {                                                       \
         return opivv_trans(a->rd, a->rs1, a->rs2, a->vm, fns[s->sew], s);    \
@@ -4166,12 +4166,13 @@ static bool vext_zvdota_base_check(DisasContext *s, arg_rmrr * a)
 }
 
 /*
- * Zvqwdota8i - 8-bit integer dot-product extension
+ * Zvqwdota8i/Zvqwdota16i - 8/16-bit integer dot-product extension
  */
 static bool vext_vqwdota_check(DisasContext *s, arg_rmrr *a)
 {
     return vext_zvdota_base_check(s, a) &&
-           (s->cfg_ptr->ext_zvqwdota8i && s->sew == MO_8);
+           ((s->cfg_ptr->ext_zvqwdota8i && s->sew == MO_8) ||
+            (s->cfg_ptr->ext_zvqwdota16i && s->sew == MO_16));
 }
 
 GEN_ZVDOTA_INT_TRANS(vqwdotau_vv, vext_vqwdota_check)

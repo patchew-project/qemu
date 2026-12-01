@@ -6029,9 +6029,11 @@ static void do_##NAME(void *vd, void *v0, void *vs1, void *vs2,      \
 
 GEN_OP_DOTA_INT(dotau_b, 32, 8, uint8_t, H4, H1)
 GEN_OP_DOTA_INT(dotas_b, 32, 8, int8_t, H4, H1)
+GEN_OP_DOTA_INT(dotau_h, 64, 16, uint16_t, H8, H2)
+GEN_OP_DOTA_INT(dotas_h, 64, 16, int16_t, H8, H2)
 
 /*
- * Zvqwdota8i - 8-bit integer dot product
+ * Zvqwdota8i/Zvqwdota16i - 8/16-bit integer dot product
  */
 #define GEN_VEXT_ZVDOTA_INT(NAME, OP)                        \
 void HELPER(NAME)(void *vd, void *v0, void *vs1, void *vs2,  \
@@ -6042,3 +6044,5 @@ void HELPER(NAME)(void *vd, void *v0, void *vs1, void *vs2,  \
 
 GEN_VEXT_ZVDOTA_INT(vqwdotau_vv_b, do_dotau_b)
 GEN_VEXT_ZVDOTA_INT(vqwdotas_vv_b, do_dotas_b)
+GEN_VEXT_ZVDOTA_INT(vqwdotau_vv_h, do_dotau_h)
+GEN_VEXT_ZVDOTA_INT(vqwdotas_vv_h, do_dotas_h)
