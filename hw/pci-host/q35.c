@@ -550,9 +550,9 @@ static const VMStateDescription vmstate_mch = {
     }
 };
 
-static void mch_reset(DeviceState *qdev)
+static void mch_reset_hold(Object *obj, ResetType type)
 {
-    PCIDevice *d = PCI_DEVICE(qdev);
+    PCIDevice *d = PCI_DEVICE(obj);
     MCHPCIState *mch = MCH_PCI_DEVICE(d);
 
     pci_set_quad(d->config + MCH_HOST_BRIDGE_PCIEXBAR,
@@ -692,10 +692,11 @@ static void mch_class_init(ObjectClass *klass, const void *data)
 {
     PCIDeviceClass *k = PCI_DEVICE_CLASS(klass);
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     k->realize = mch_realize;
     k->config_write = mch_write_config;
-    device_class_set_legacy_reset(dc, mch_reset);
+    rc->phases.hold = mch_reset_hold;
     device_class_set_props(dc, mch_props);
     set_bit(DEVICE_CATEGORY_BRIDGE, dc->categories);
     dc->desc = "Host bridge";
