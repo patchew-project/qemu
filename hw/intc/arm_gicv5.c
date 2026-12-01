@@ -390,7 +390,7 @@ typedef struct GetHPPIUserData {
 static void lpi_cache_get_hppi(gpointer key, gpointer value, gpointer user_data)
 {
     uint64_t id = GPOINTER_TO_INT(key);
-    uint32_t l2_iste = *(uint32_t *)value;
+    uint32_t l2_iste = GPOINTER_TO_INT(value);
     uint32_t prio, iaffid;
     GetHPPIUserData *ud = user_data;
 
@@ -646,12 +646,8 @@ static bool write_l2_iste_mem(GICv5Common *cs, const GICv5ISTConfig *cfg,
 typedef struct L2_ISTE_Handle {
     /* Guest memory address of the L2 ISTE; valid only if !hashed */
     hwaddr l2_iste_addr;
-    union {
-        /* Actual L2_ISTE word; valid only if !hashed */
-        uint32_t l2_iste;
-        /* Pointer to L2 ISTE word; valid only if hashed */
-        uint32_t *l2_iste_p;
-    };
+    /* Actual L2_ISTE word */
+    uint32_t l2_iste;
     uint32_t id;
     /* True if this ISTE is currently in the cache */
     bool hashed;
@@ -674,22 +670,20 @@ static uint32_t *get_l2_iste(GICv5Common *cs, const GICv5ISTConfig *cfg,
      * If the ISTE could not be read (typically because of a memory
      * error), return NULL.
      */
-    uint32_t *hashvalue;
+    gpointer hashvalue;
 
     if (!cfg->valid) {
         /* Catch invalid config early, it has no lpi_cache */
         return NULL;
     }
 
-    hashvalue = g_hash_table_lookup(cfg->lpi_cache,
-                                    GINT_TO_POINTER(id));
-
     h->id = id;
 
-    if (hashvalue) {
+    if (g_hash_table_lookup_extended(cfg->lpi_cache, GINT_TO_POINTER(id),
+                                     NULL, &hashvalue)) {
         h->hashed = true;
-        h->l2_iste_p = hashvalue;
-        return hashvalue;
+        h->l2_iste = GPOINTER_TO_INT(hashvalue);
+        return &h->l2_iste;
     }
 
     h->hashed = false;
@@ -708,32 +702,31 @@ static void put_l2_iste(GICv5Common *cs, const GICv5ISTConfig *cfg,
      * Once this has been called the L2_ISTE_Handle @h and the pointer
      * to the L2 ISTE word are no longer valid.
      */
-    if (h->hashed) {
-        uint32_t l2_iste = *h->l2_iste_p;
-        if (!FIELD_EX32(l2_iste, L2_ISTE, PENDING)) {
-            /*
-             * We just made this not pending: remove from hash table
-             * and write back to memory.
-             */
-            hwaddr l2_iste_addr;
+    if (h->hashed && !FIELD_EX32(h->l2_iste, L2_ISTE, PENDING)) {
+        /*
+         * We just made this not pending: remove from hash table
+         * and write back to memory.
+         */
+        hwaddr l2_iste_addr;
 
-            g_hash_table_remove(cfg->lpi_cache, GINT_TO_POINTER(h->id));
-            if (get_l2_iste_addr(cs, cfg, h->id, &l2_iste_addr)) {
-                write_l2_iste_mem(cs, cfg, l2_iste_addr, l2_iste);
-                /* Writeback errors are ignored. */
-            }
+        g_hash_table_remove(cfg->lpi_cache, GINT_TO_POINTER(h->id));
+        if (get_l2_iste_addr(cs, cfg, h->id, &l2_iste_addr)) {
+            write_l2_iste_mem(cs, cfg, l2_iste_addr, h->l2_iste);
+            /* Writeback errors are ignored. */
         }
         return;
     }
 
     if (FIELD_EX32(h->l2_iste, L2_ISTE, PENDING)) {
         /*
-         * We just made this pending: add it to the hash table, and
-         * don't bother writing it back to memory.
+         * Either we just made this pending and need to add this to the
+         * hash table, or else it was already pending and we need to
+         * update the hash table with the altered l2_iste value.
+         * Either way, insert or update the hash table value, and don't
+         * bother writing it back to memory.
          */
-        uint32_t *hashvalue = g_new(uint32_t, 1);
-        *hashvalue = h->l2_iste;
-        g_hash_table_insert(cfg->lpi_cache, GINT_TO_POINTER(h->id), hashvalue);
+        g_hash_table_insert(cfg->lpi_cache, GINT_TO_POINTER(h->id),
+                            GINT_TO_POINTER(h->l2_iste));
         return;
     }
     write_l2_iste_mem(cs, cfg, h->l2_iste_addr, h->l2_iste);
@@ -1268,7 +1261,7 @@ static gboolean irs_clean_lpi_cache_entry(gpointer key, gpointer value,
     CleanLPICacheUserData *ud = user_data;
     hwaddr l2_iste_addr;
     uint64_t id = GPOINTER_TO_INT(key);
-    uint32_t l2_iste = *(uint32_t *)value;
+    uint32_t l2_iste = GPOINTER_TO_INT(value);
 
     if (!get_l2_iste_addr(ud->cs, ud->cfg, id, &l2_iste_addr) ||
         !write_l2_iste_mem(ud->cs, ud->cfg, l2_iste_addr, l2_iste)) {
@@ -1394,11 +1387,11 @@ static void irs_ist_baser_write(GICv5 *s, GICv5Domain domain, uint64_t value)
         if (!cfg->lpi_cache) {
             /*
              * Keys are GINT_TO_POINTER(intid), so we want the g_direct_hash
-             * and g_direct_equal hash and equality functions. We don't
-             * want to free the keys, but we do want to free the values
-             * (which are pointer-to-uint32_t).
+             * and g_direct_equal hash and equality functions. Keys are
+             * GINT_TO_POINTER(L2_ISTE). We don't want the hash table to try
+             * to free either keys or values.
              */
-            cfg->lpi_cache = g_hash_table_new_full(NULL, NULL, NULL, g_free);
+            cfg->lpi_cache = g_hash_table_new(NULL, NULL);
         }
         cfg->valid = true;
         trace_gicv5_ist_valid(domain_name[domain], cfg->base, cfg->id_bits,
