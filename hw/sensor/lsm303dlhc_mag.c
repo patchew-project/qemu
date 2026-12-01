@@ -496,10 +496,9 @@ static void lsm303dlhc_mag_default_cfg(LSM303DLHCMagState *s)
 /*
  * Callback handler when DeviceState 'reset' is set to true.
  */
-static void lsm303dlhc_mag_reset(DeviceState *dev)
+static void lsm303dlhc_mag_reset_hold(Object *obj, ResetType type)
 {
-    I2CSlave *i2c = I2C_SLAVE(dev);
-    LSM303DLHCMagState *s = LSM303DLHC_MAG(i2c);
+    LSM303DLHCMagState *s = LSM303DLHC_MAG(obj);
 
     /* Set the device into its default reset state. */
     lsm303dlhc_mag_default_cfg(s);
@@ -534,8 +533,9 @@ static void lsm303dlhc_mag_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
     I2CSlaveClass *k = I2C_SLAVE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, lsm303dlhc_mag_reset);
+    rc->phases.hold = lsm303dlhc_mag_reset_hold;
     dc->vmsd = &vmstate_lsm303dlhc_mag;
     k->event = lsm303dlhc_mag_event;
     k->recv = lsm303dlhc_mag_recv;
