@@ -2013,14 +2013,12 @@ static void set_btype_for_br(DisasContext *s, int rn)
 {
     if (dc_isar_feature(aa64_bti, s)) {
         /* BR to {x16,x17} or !guard -> 1, else 3.  */
-        if (rn == 16 || rn == 17) {
+        if (!s->bti) {
+            set_btype(s, 1);
+        } else if (rn == 16 || rn == 17) {
             set_btype(s, 1);
         } else {
-            TCGv_i64 pc = tcg_temp_new_i64();
-            gen_pc_plus_diff(s, pc, 0);
-            gen_helper_guarded_page_br(tcg_env, pc);
-            s->btype_set = true;
-            s->tbflags_invalid = true;
+            set_btype(s, 3);
         }
     }
 }

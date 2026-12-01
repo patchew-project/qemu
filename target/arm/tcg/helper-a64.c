@@ -1734,22 +1734,6 @@ void HELPER(cpyfe)(CPUARMState *env, uint32_t syndrome, uint32_t wdesc,
     do_cpye(env, syndrome, wdesc, rdesc, false, GETPC());
 }
 
-static bool is_guarded_page(CPUARMState *env, vaddr addr, uintptr_t ra)
-{
-#ifdef CONFIG_USER_ONLY
-    return page_get_flags(addr) & PAGE_BTI;
-#else
-    CPUTLBEntryFull *full;
-    void *host;
-    int mmu_idx = cpu_mmu_index(env_cpu(env), true);
-    int flags = probe_access_full(env, addr, 0, MMU_INST_FETCH, mmu_idx,
-                                  false, &host, &full, ra);
-
-    assert(!(flags & TLB_INVALID_MASK));
-    return full->extra.arm.guarded;
-#endif
-}
-
 void HELPER(bti_trap)(CPUARMState *env)
 {
     /*
@@ -1760,13 +1744,4 @@ void HELPER(bti_trap)(CPUARMState *env)
      */
     raise_exception(env, EXCP_UDEF, syn_btitrap(env->btype),
                     exception_target_el(env));
-}
-
-void HELPER(guarded_page_br)(CPUARMState *env, vaddr pc)
-{
-    /*
-     * We have already checked for branch via x16 and x17.
-     * What remains for choosing BTYPE is checking for a guarded page.
-     */
-    env->btype = is_guarded_page(env, pc, GETPC()) ? 3 : 1;
 }
