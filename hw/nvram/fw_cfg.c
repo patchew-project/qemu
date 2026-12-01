@@ -552,9 +552,9 @@ static const MemoryRegionOps fw_cfg_dma_mem_ops = {
     .impl.max_access_size = 8,
 };
 
-static void fw_cfg_reset(DeviceState *d)
+static void fw_cfg_reset_hold(Object *obj, ResetType type)
 {
-    FWCfgState *s = FW_CFG(d);
+    FWCfgState *s = FW_CFG(obj);
 
     /* we never register a read callback for FW_CFG_SIGNATURE */
     fw_cfg_select(s, FW_CFG_SIGNATURE);
@@ -1164,8 +1164,9 @@ void load_image_to_fw_cfg_file(FWCfgState *fw_cfg,
 static void fw_cfg_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, fw_cfg_reset);
+    rc->phases.hold = fw_cfg_reset_hold;
     dc->vmsd = &vmstate_fw_cfg;
 
     device_class_set_props(dc, fw_cfg_properties);
