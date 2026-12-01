@@ -6178,3 +6178,15 @@ void HELPER(NAME)(void *vd, void *v0, void *vs1, void *vs2,  \
 GEN_VEXT_ZVDOTA_FP(vfwdota_vv, do_dota_bf16)
 GEN_VEXT_ZVDOTA_FP(vfqwdota_vv, do_dota_e4m3)
 GEN_VEXT_ZVDOTA_FP(vfqwdota_alt_vv, do_dota_e5m2)
+
+/*
+ * Zvfwbdota16bf - BF16 batched dot product
+ */
+#define GEN_VEXT_ZVBDOTA_FP(NAME, OP)                                \
+void HELPER(NAME)(void *vd, void *v0, void *vs1, void *vs2,          \
+                  uint32_t ci, CPURISCVState *env, uint32_t desc)    \
+{                                                                    \
+    OP(vd, v0, vs1, vs2, ci, true, env, desc);                       \
+}
+
+GEN_VEXT_ZVBDOTA_FP(vfwbdota_vv, do_dota_bf16)

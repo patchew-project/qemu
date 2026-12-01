@@ -4293,3 +4293,25 @@ static bool vext_vqwbdota_check(DisasContext *s, arg_rmrr *a)
 
 GEN_ZVBDOTA_INT_TRANS(vqwbdotau_vv, vext_vqwbdota_check)
 GEN_ZVBDOTA_INT_TRANS(vqwbdotas_vv, vext_vqwbdota_check)
+
+#define GEN_ZVBDOTA_FP_TRANS(NAME, CHECK, EEW_VD)                \
+static bool trans_##NAME(DisasContext *s, arg_rmrr * a)          \
+{                                                                \
+    if (CHECK(s, a)) {                                           \
+        gen_set_rm(s, RISCV_FRM_DYN);                            \
+        return zvbdota_trans(s, a, EEW_VD, gen_helper_##NAME);   \
+    }                                                            \
+    return false;                                                \
+}
+
+/* Zvfwbdota16bf - BF16 batched dot-product extension */
+static bool vext_vfwbdota_check(DisasContext *s, arg_rmrr * a)
+{
+    int32_t sew = s->sew;
+    int32_t vd_eew = sew + 1;
+    return s->mstatus_fs != EXT_STATUS_DISABLED &&
+           vext_zvbdota_base_check(s, a, vd_eew) &&
+           (s->cfg_ptr->ext_zvfwbdota16bf && s->sew == MO_16 && s->altfmt == 1);
+}
+
+GEN_ZVBDOTA_FP_TRANS(vfwbdota_vv, vext_vfwbdota_check, MO_32)
