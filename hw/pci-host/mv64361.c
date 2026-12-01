@@ -880,9 +880,9 @@ static void mv64361_realize(DeviceState *dev, Error **errp)
     qdev_init_gpio_in_named(dev, mv64361_gpp_irq, "gpp", 32);
 }
 
-static void mv64361_reset(DeviceState *dev)
+static void mv64361_reset_hold(Object *obj, ResetType type)
 {
-    MV64361State *s = MV64361(dev);
+    MV64361State *s = MV64361(obj);
     int i, j;
 
     /*
@@ -925,9 +925,10 @@ static void mv64361_reset(DeviceState *dev)
 static void mv64361_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = mv64361_realize;
-    device_class_set_legacy_reset(dc, mv64361_reset);
+    rc->phases.hold = mv64361_reset_hold;
 }
 
 static const TypeInfo mv64361_type_info = {
