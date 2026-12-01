@@ -638,9 +638,9 @@ static bool virtio_mmio_has_extra_state(DeviceState *opaque)
     return !proxy->legacy;
 }
 
-static void virtio_mmio_reset(DeviceState *d)
+static void virtio_mmio_reset_hold(Object *obj, ResetType type)
 {
-    VirtIOMMIOProxy *proxy = VIRTIO_MMIO(d);
+    VirtIOMMIOProxy *proxy = VIRTIO_MMIO(obj);
     int i;
 
     virtio_mmio_soft_reset(proxy);
@@ -767,9 +767,10 @@ static void virtio_mmio_realizefn(DeviceState *d, Error **errp)
 static void virtio_mmio_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = virtio_mmio_realizefn;
-    device_class_set_legacy_reset(dc, virtio_mmio_reset);
+    rc->phases.hold = virtio_mmio_reset_hold;
     set_bit(DEVICE_CATEGORY_MISC, dc->categories);
     device_class_set_props(dc, virtio_mmio_properties);
 }
