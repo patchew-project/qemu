@@ -396,22 +396,43 @@ void qvirtqueue_set_avail_idx(QTestState *qts, QVirtioDevice *d,
     qvirtio_writew(d, qts, vq->avail + 2, idx);
 }
 
-void qvirtqueue_kick(QTestState *qts, QVirtioDevice *d, QVirtQueue *vq,
-                     uint32_t free_head)
+/*
+ * qvirtqueue_enqueue:
+ * @free_head: head index of descriptor chain to enqueue
+ *
+ * Add the descriptor chain at @free_head to the virtqueue's available
+ * ring, making it visible to the device, but do not notify the device
+ * about it yet (see qvirtqueue_notify()). This allows simultaneously
+ * scheduling multiple requests to the device within one single notification.
+ */
+void qvirtqueue_enqueue(QTestState *qts, QVirtioDevice *d, QVirtQueue *vq,
+                        uint32_t free_head)
 {
     /* vq->avail->idx */
     uint16_t idx = qvirtio_readw(d, qts, vq->avail + 2);
-    /* vq->used->flags */
-    uint16_t flags;
-    /* vq->used->avail_event */
-    uint16_t avail_event;
 
     /* vq->avail->ring[idx % vq->size] */
     qvirtio_writew(d, qts, vq->avail + 4 + (2 * (idx % vq->size)), free_head);
 
     qvirtqueue_set_avail_idx(qts, d, vq, idx + 1);
+}
 
-    /* Must read after idx is updated */
+/*
+ * qvirtqueue_notify:
+ *
+ * Tell the device about pending requests that were already enqueued on this
+ * virtqueue (see qvirtqueue_enqueue()).
+ */
+void qvirtqueue_notify(QTestState *qts, QVirtioDevice *d, QVirtQueue *vq)
+{
+    /* vq->avail->idx of the last enqueued element */
+    uint16_t idx = qvirtio_readw(d, qts, vq->avail + 2) - 1;
+    /* vq->used->flags */
+    uint16_t flags;
+    /* vq->used->avail_event */
+    uint16_t avail_event;
+
+    /* Must read after avail idx was updated (e.g. by qvirtqueue_enqueue()) */
     flags = qvirtio_readw(d, qts, vq->used);
     avail_event = qvirtio_readw(d, qts, vq->used + 4 +
                                 sizeof(struct vring_used_elem) * vq->size);
@@ -421,6 +442,13 @@ void qvirtqueue_kick(QTestState *qts, QVirtioDevice *d, QVirtQueue *vq,
                             (!vq->event || (uint16_t)(idx-avail_event) < 1)) {
         d->bus->virtqueue_kick(d, vq);
     }
+}
+
+void qvirtqueue_kick(QTestState *qts, QVirtioDevice *d, QVirtQueue *vq,
+                     uint32_t free_head)
+{
+    qvirtqueue_enqueue(qts, d, vq, free_head);
+    qvirtqueue_notify(qts, d, vq);
 }
 
 /*
