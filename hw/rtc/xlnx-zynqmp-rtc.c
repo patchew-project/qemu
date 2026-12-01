@@ -158,9 +158,9 @@ static const RegisterAccessInfo rtc_regs_info[] = {
     }
 };
 
-static void rtc_reset(DeviceState *dev)
+static void rtc_reset_hold(Object *obj, ResetType type)
 {
-    XlnxZynqMPRTC *s = XLNX_ZYNQMP_RTC(dev);
+    XlnxZynqMPRTC *s = XLNX_ZYNQMP_RTC(obj);
     unsigned int i;
 
     for (i = 0; i < ARRAY_SIZE(s->regs_info); ++i) {
@@ -254,8 +254,9 @@ static const VMStateDescription vmstate_rtc = {
 static void rtc_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, rtc_reset);
+    rc->phases.hold = rtc_reset_hold;
     dc->vmsd = &vmstate_rtc;
 }
 
