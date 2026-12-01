@@ -1034,9 +1034,9 @@ static const MemoryRegionOps gt64120_pci_data_ops = {
     },
 };
 
-static void gt64120_reset(DeviceState *dev)
+static void gt64120_reset_hold(Object *obj, ResetType type)
 {
-    GT64120State *s = GT64120_PCI_HOST_BRIDGE(dev);
+    GT64120State *s = GT64120_PCI_HOST_BRIDGE(obj);
 
     /* FIXME: Malta specific hw assumptions ahead */
 
@@ -1297,10 +1297,11 @@ static const Property gt64120_properties[] = {
 static void gt64120_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     device_class_set_props(dc, gt64120_properties);
     dc->realize = gt64120_realize;
-    device_class_set_legacy_reset(dc, gt64120_reset);
+    rc->phases.hold = gt64120_reset_hold;
     dc->vmsd = &vmstate_gt64120;
 }
 
