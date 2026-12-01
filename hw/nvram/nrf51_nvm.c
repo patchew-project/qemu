@@ -346,9 +346,9 @@ static void nrf51_nvm_realize(DeviceState *dev, Error **errp)
     sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->flash);
 }
 
-static void nrf51_nvm_reset(DeviceState *dev)
+static void nrf51_nvm_reset_hold(Object *obj, ResetType type)
 {
-    NRF51NVMState *s = NRF51_NVM(dev);
+    NRF51NVMState *s = NRF51_NVM(obj);
 
     s->config = 0x00;
     memset(s->uicr_content, 0xFF, sizeof(s->uicr_content));
@@ -373,11 +373,12 @@ static const VMStateDescription vmstate_nvm = {
 static void nrf51_nvm_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     device_class_set_props(dc, nrf51_nvm_properties);
     dc->vmsd = &vmstate_nvm;
     dc->realize = nrf51_nvm_realize;
-    device_class_set_legacy_reset(dc, nrf51_nvm_reset);
+    rc->phases.hold = nrf51_nvm_reset_hold;
 }
 
 static const TypeInfo nrf51_nvm_info = {
