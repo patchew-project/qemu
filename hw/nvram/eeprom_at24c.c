@@ -218,9 +218,9 @@ static void at24c_eeprom_realize(DeviceState *dev, Error **errp)
 }
 
 static
-void at24c_eeprom_reset(DeviceState *state)
+void at24c_eeprom_reset_hold(Object *obj, ResetType type)
 {
-    EEPROMState *ee = AT24C_EE(state);
+    EEPROMState *ee = AT24C_EE(obj);
 
     ee->changed = false;
     ee->cur = 0;
@@ -239,6 +239,7 @@ void at24c_eeprom_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
     I2CSlaveClass *k = I2C_SLAVE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = &at24c_eeprom_realize;
     k->event = &at24c_eeprom_event;
@@ -246,7 +247,7 @@ void at24c_eeprom_class_init(ObjectClass *klass, const void *data)
     k->send = &at24c_eeprom_send;
 
     device_class_set_props(dc, at24c_eeprom_props);
-    device_class_set_legacy_reset(dc, at24c_eeprom_reset);
+    rc->phases.hold = at24c_eeprom_reset_hold;
 }
 
 static
