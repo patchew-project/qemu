@@ -283,9 +283,9 @@ static const MemoryRegionOps iommu_mem_ops = {
     .endianness = DEVICE_BIG_ENDIAN,
 };
 
-static void iommu_reset(DeviceState *d)
+static void iommu_reset_hold(Object *obj, ResetType type)
 {
-    IOMMUState *s = SUN4U_IOMMU(d);
+    IOMMUState *s = SUN4U_IOMMU(obj);
 
     memset(s->regs, 0, IOMMU_NREGS * sizeof(uint64_t));
 }
@@ -309,8 +309,9 @@ static void iommu_realize(DeviceState *ds, Error **errp)
 static void iommu_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, iommu_reset);
+    rc->phases.hold = iommu_reset_hold;
     dc->realize = iommu_realize;
 }
 
