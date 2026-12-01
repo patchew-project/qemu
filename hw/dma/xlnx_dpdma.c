@@ -576,9 +576,9 @@ static void xlnx_dpdma_init(Object *obj)
     sysbus_init_irq(sbd, &s->irq);
 }
 
-static void xlnx_dpdma_reset(DeviceState *dev)
+static void xlnx_dpdma_reset_hold(Object *obj, ResetType type)
 {
-    XlnxDPDMAState *s = XLNX_DPDMA(dev);
+    XlnxDPDMAState *s = XLNX_DPDMA(obj);
     size_t i;
 
     memset(s->registers, 0, sizeof(s->registers));
@@ -597,9 +597,10 @@ static void xlnx_dpdma_reset(DeviceState *dev)
 static void xlnx_dpdma_class_init(ObjectClass *oc, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(oc);
+    ResettableClass *rc = RESETTABLE_CLASS(oc);
 
     dc->vmsd = &vmstate_xlnx_dpdma;
-    device_class_set_legacy_reset(dc, xlnx_dpdma_reset);
+    rc->phases.hold = xlnx_dpdma_reset_hold;
 }
 
 static const TypeInfo xlnx_dpdma_info = {
