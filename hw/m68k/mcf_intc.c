@@ -151,9 +151,9 @@ static void mcf_intc_set_irq(void *opaque, int irq, int level)
     mcf_intc_update(s);
 }
 
-static void mcf_intc_reset(DeviceState *dev)
+static void mcf_intc_reset_hold(Object *obj, ResetType type)
 {
-    mcf_intc_state *s = MCF_INTC(dev);
+    mcf_intc_state *s = MCF_INTC(obj);
 
     s->imr = ~0ull;
     s->ipr = 0;
@@ -186,10 +186,11 @@ static const Property mcf_intc_properties[] = {
 static void mcf_intc_class_init(ObjectClass *oc, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(oc);
+    ResettableClass *rc = RESETTABLE_CLASS(oc);
 
     device_class_set_props(dc, mcf_intc_properties);
     set_bit(DEVICE_CATEGORY_MISC, dc->categories);
-    device_class_set_legacy_reset(dc, mcf_intc_reset);
+    rc->phases.hold = mcf_intc_reset_hold;
 }
 
 static const TypeInfo mcf_intc_gate_info = {
