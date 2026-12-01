@@ -338,9 +338,9 @@ static const VMStateDescription vmstate_iommu = {
     }
 };
 
-static void iommu_reset(DeviceState *d)
+static void iommu_reset_hold(Object *obj, ResetType type)
 {
-    IOMMUState *s = SUN4M_IOMMU(d);
+    IOMMUState *s = SUN4M_IOMMU(obj);
 
     memset(s->regs, 0, IOMMU_NREGS * 4);
     s->iostart = 0;
@@ -376,8 +376,9 @@ static const Property iommu_properties[] = {
 static void iommu_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, iommu_reset);
+    rc->phases.hold = iommu_reset_hold;
     dc->realize = iommu_realize;
     dc->vmsd = &vmstate_iommu;
     device_class_set_props(dc, iommu_properties);
