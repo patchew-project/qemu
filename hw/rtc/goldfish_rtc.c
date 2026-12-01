@@ -236,9 +236,9 @@ static const VMStateDescription goldfish_rtc_vmstate = {
     }
 };
 
-static void goldfish_rtc_reset(DeviceState *dev)
+static void goldfish_rtc_reset_hold(Object *obj, ResetType type)
 {
-    GoldfishRTCState *s = GOLDFISH_RTC(dev);
+    GoldfishRTCState *s = GOLDFISH_RTC(obj);
 
     timer_del(s->timer);
     s->alarm_next = 0;
@@ -276,10 +276,11 @@ static const Property goldfish_rtc_properties[] = {
 static void goldfish_rtc_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     device_class_set_props(dc, goldfish_rtc_properties);
     dc->realize = goldfish_rtc_realize;
-    device_class_set_legacy_reset(dc, goldfish_rtc_reset);
+    rc->phases.hold = goldfish_rtc_reset_hold;
     dc->vmsd = &goldfish_rtc_vmstate;
 }
 
