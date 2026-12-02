@@ -69,9 +69,9 @@ static const MemoryRegionOps mchp_pfsoc_mmuart_ops = {
     },
 };
 
-static void mchp_pfsoc_mmuart_reset(DeviceState *dev)
+static void mchp_pfsoc_mmuart_reset_hold(Object *obj, ResetType type)
 {
-    MchpPfSoCMMUartState *s = MCHP_PFSOC_UART(dev);
+    MchpPfSoCMMUartState *s = MCHP_PFSOC_UART(obj);
 
     memset(s->reg, 0, sizeof(s->reg));
     device_cold_reset(DEVICE(&s->serial_mm));
@@ -124,9 +124,10 @@ static const VMStateDescription mchp_pfsoc_mmuart_vmstate = {
 static void mchp_pfsoc_mmuart_class_init(ObjectClass *oc, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(oc);
+    ResettableClass *rc = RESETTABLE_CLASS(oc);
 
     dc->realize = mchp_pfsoc_mmuart_realize;
-    device_class_set_legacy_reset(dc, mchp_pfsoc_mmuart_reset);
+    rc->phases.hold = mchp_pfsoc_mmuart_reset_hold;
     dc->vmsd = &mchp_pfsoc_mmuart_vmstate;
     set_bit(DEVICE_CATEGORY_INPUT, dc->categories);
 }
