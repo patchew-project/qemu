@@ -290,9 +290,9 @@ static const Property imx_gpio_properties[] = {
                      false),
 };
 
-static void imx_gpio_reset(DeviceState *dev)
+static void imx_gpio_reset_hold(Object *obj, ResetType type)
 {
-    IMXGPIOState *s = IMX_GPIO(dev);
+    IMXGPIOState *s = IMX_GPIO(obj);
 
     s->dr       = 0;
     s->gdir     = 0;
@@ -324,9 +324,10 @@ static void imx_gpio_realize(DeviceState *dev, Error **errp)
 static void imx_gpio_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = imx_gpio_realize;
-    device_class_set_legacy_reset(dc, imx_gpio_reset);
+    rc->phases.hold = imx_gpio_reset_hold;
     device_class_set_props(dc, imx_gpio_properties);
     dc->vmsd = &vmstate_imx_gpio;
     dc->desc = "i.MX GPIO controller";
