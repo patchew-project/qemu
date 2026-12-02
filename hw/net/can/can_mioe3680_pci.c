@@ -70,9 +70,9 @@ struct Mioe3680PCIState {
     CanBusState     *canbus[MIOe3680_PCI_SJA_COUNT];
 };
 
-static void mioe3680_pci_reset(DeviceState *dev)
+static void mioe3680_pci_reset_hold(Object *obj, ResetType type)
 {
-    Mioe3680PCIState *d = MIOe3680_PCI_DEV(dev);
+    Mioe3680PCIState *d = MIOe3680_PCI_DEV(obj);
     int i;
 
     for (i = 0 ; i < MIOe3680_PCI_SJA_COUNT; i++) {
@@ -226,6 +226,7 @@ static void mioe3680_pci_instance_init(Object *obj)
 static void mioe3680_pci_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
     PCIDeviceClass *k = PCI_DEVICE_CLASS(klass);
 
     k->realize = mioe3680_pci_realize;
@@ -239,7 +240,7 @@ static void mioe3680_pci_class_init(ObjectClass *klass, const void *data)
     dc->desc = "Mioe3680 PCICANx";
     dc->vmsd = &vmstate_mioe3680_pci;
     set_bit(DEVICE_CATEGORY_MISC, dc->categories);
-    device_class_set_legacy_reset(dc, mioe3680_pci_reset);
+    rc->phases.hold = mioe3680_pci_reset_hold;
 }
 
 static const TypeInfo mioe3680_pci_info = {
