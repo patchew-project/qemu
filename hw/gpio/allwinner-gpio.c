@@ -391,9 +391,9 @@ static const VMStateDescription vmstate_allwinner_gpio = {
     }
 };
 
-static void allwinner_gpio_reset(DeviceState *dev)
+static void allwinner_gpio_reset_hold(Object *obj, ResetType type)
 {
-    AWGPIOState *s = AW_GPIO(dev);
+    AWGPIOState *s = AW_GPIO(obj);
     AWPortsOverlay *o = (AWPortsOverlay *)s->regs;
 
     memset(s->regs, 0, AW_GPIO_IOSIZE);
@@ -428,9 +428,10 @@ static void allwinner_gpio_realize(DeviceState *dev, Error **errp)
 static void allwinner_gpio_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = allwinner_gpio_realize;
-    device_class_set_legacy_reset(dc, allwinner_gpio_reset);
+    rc->phases.hold = allwinner_gpio_reset_hold;
     dc->vmsd = &vmstate_allwinner_gpio;
     dc->desc = "Allwinner GPIO controller";
 }
