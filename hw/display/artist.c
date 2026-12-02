@@ -1492,17 +1492,12 @@ static const Property artist_properties[] = {
     DEFINE_PROP_BOOL("disable",        ARTISTState, disable, false),
 };
 
-static void artist_reset(DeviceState *qdev)
-{
-}
-
 static void artist_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
 
     dc->realize = artist_realizefn;
     dc->vmsd = &vmstate_artist;
-    device_class_set_legacy_reset(dc, artist_reset);
     device_class_set_props(dc, artist_properties);
 }
 
