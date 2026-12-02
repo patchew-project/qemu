@@ -145,9 +145,9 @@ static void i6300esb_disable_timer(I6300State *d)
     timer_del(d->timer);
 }
 
-static void i6300esb_reset(DeviceState *dev)
+static void i6300esb_reset_hold(Object *obj, ResetType type)
 {
-    PCIDevice *pdev = PCI_DEVICE(dev);
+    PCIDevice *pdev = PCI_DEVICE(obj);
     I6300State *d = WATCHDOG_I6300ESB_DEVICE(pdev);
 
     i6300esb_debug("I6300State = %p\n", d);
@@ -199,7 +199,7 @@ static void i6300esb_timer_expired(void *vp)
         if (d->reboot_enabled) {
             d->previous_reboot_flag = 1;
             watchdog_perform_action(); /* This reboots, exits, etc */
-            i6300esb_reset(DEVICE(d));
+            device_cold_reset(DEVICE(d));
         }
 
         /* In "free running mode" we start stage 1 again. */
@@ -460,6 +460,7 @@ static void i6300esb_exit(PCIDevice *dev)
 static void i6300esb_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
     PCIDeviceClass *k = PCI_DEVICE_CLASS(klass);
 
     k->config_read = i6300esb_config_read;
@@ -469,7 +470,7 @@ static void i6300esb_class_init(ObjectClass *klass, const void *data)
     k->vendor_id = PCI_VENDOR_ID_INTEL;
     k->device_id = PCI_DEVICE_ID_INTEL_ESB_9;
     k->class_id = PCI_CLASS_SYSTEM_OTHER;
-    device_class_set_legacy_reset(dc, i6300esb_reset);
+    rc->phases.hold = i6300esb_reset_hold;
     dc->vmsd = &vmstate_i6300esb;
     set_bit(DEVICE_CATEGORY_WATCHDOG, dc->categories);
     dc->desc = "Intel 6300ESB";
