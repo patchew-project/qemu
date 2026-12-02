@@ -254,9 +254,9 @@ static const VMStateDescription pca9554_vmstate = {
     }
 };
 
-static void pca9554_reset(DeviceState *dev)
+static void pca9554_reset_hold(Object *obj, ResetType type)
 {
-    PCA9554State *s = PCA9554(dev);
+    PCA9554State *s = PCA9554(obj);
     PCA9554Class *pc = PCA9554_GET_CLASS(s);
     uint8_t pin_mask = (1 << pc->pin_count) - 1;
 
@@ -320,12 +320,13 @@ static void pca9554_class_init(ObjectClass *klass, const void *data)
     DeviceClass *dc = DEVICE_CLASS(klass);
     I2CSlaveClass *k = I2C_SLAVE_CLASS(klass);
     PCA9554Class *pc = PCA9554_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     k->event = pca9554_event;
     k->recv = pca9554_recv;
     k->send = pca9554_send;
     dc->realize = pca9554_realize;
-    device_class_set_legacy_reset(dc, pca9554_reset);
+    rc->phases.hold = pca9554_reset_hold;
     dc->vmsd = &pca9554_vmstate;
     device_class_set_props(dc, pca9554_properties);
 
