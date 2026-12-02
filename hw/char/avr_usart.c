@@ -90,9 +90,9 @@ static void update_char_mask(AVRUsartState *usart)
     }
 }
 
-static void avr_usart_reset(DeviceState *dev)
+static void avr_usart_reset_hold(Object *obj, ResetType type)
 {
-    AVRUsartState *usart = AVR_USART(dev);
+    AVRUsartState *usart = AVR_USART(obj);
     usart->data_valid = false;
     usart->csra = 0b00100000;
     usart->csrb = 0b00000000;
@@ -270,7 +270,7 @@ static void avr_usart_pr(void *opaque, int irq, int level)
     s->enabled = !level;
 
     if (!s->enabled) {
-        avr_usart_reset(DEVICE(s));
+        device_cold_reset(DEVICE(s));
     }
 }
 
@@ -292,14 +292,15 @@ static void avr_usart_realize(DeviceState *dev, Error **errp)
     qemu_chr_fe_set_handlers(&s->chr, avr_usart_can_receive,
                              avr_usart_receive, NULL, NULL,
                              s, NULL, true);
-    avr_usart_reset(dev);
+    device_cold_reset(dev);
 }
 
 static void avr_usart_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, avr_usart_reset);
+    rc->phases.hold = avr_usart_reset_hold;
     device_class_set_props(dc, avr_usart_properties);
     dc->realize = avr_usart_realize;
 }
