@@ -237,9 +237,9 @@ static const VMStateDescription vmstate_cdns_gpio = {
     }
 };
 
-static void cdns_gpio_reset(DeviceState *dev)
+static void cdns_gpio_reset_hold(Object *obj, ResetType type)
 {
-    CadenceGPIOState *s = CADENCE_GPIO(dev);
+    CadenceGPIOState *s = CADENCE_GPIO(obj);
 
     s->bmr      = 0;
     s->dmr      = 0;
@@ -270,8 +270,9 @@ static void cdns_gpio_init(Object *obj)
 static void cdns_gpio_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, cdns_gpio_reset);
+    rc->phases.hold = cdns_gpio_reset_hold;
     dc->vmsd = &vmstate_cdns_gpio;
     dc->desc = "Cadence GPIO controller";
 }
