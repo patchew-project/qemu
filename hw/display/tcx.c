@@ -355,9 +355,9 @@ static const VMStateDescription vmstate_tcx = {
     }
 };
 
-static void tcx_reset(DeviceState *d)
+static void tcx_reset_hold(Object *obj, ResetType type)
 {
-    TCXState *s = TCX(d);
+    TCXState *s = TCX(obj);
 
     /* Initialize palette */
     memset(s->r, 0, 260);
@@ -887,9 +887,10 @@ static const Property tcx_properties[] = {
 static void tcx_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = tcx_realize;
-    device_class_set_legacy_reset(dc, tcx_reset);
+    rc->phases.hold = tcx_reset_hold;
     dc->vmsd = &vmstate_tcx;
     device_class_set_props(dc, tcx_properties);
 }
