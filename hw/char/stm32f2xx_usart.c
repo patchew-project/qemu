@@ -73,9 +73,9 @@ static void stm32f2xx_usart_receive(void *opaque, const uint8_t *buf, int size)
     trace_stm32f2xx_usart_receive(d->id, *buf);
 }
 
-static void stm32f2xx_usart_reset(DeviceState *dev)
+static void stm32f2xx_usart_reset_hold(Object *obj, ResetType type)
 {
-    STM32F2XXUsartState *s = STM32F2XX_USART(dev);
+    STM32F2XXUsartState *s = STM32F2XX_USART(obj);
 
     s->usart_sr = USART_SR_RESET;
     s->usart_dr = 0x00000000;
@@ -223,8 +223,9 @@ static void stm32f2xx_usart_realize(DeviceState *dev, Error **errp)
 static void stm32f2xx_usart_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, stm32f2xx_usart_reset);
+    rc->phases.hold = stm32f2xx_usart_reset_hold;
     device_class_set_props(dc, stm32f2xx_usart_properties);
     dc->realize = stm32f2xx_usart_realize;
 }
