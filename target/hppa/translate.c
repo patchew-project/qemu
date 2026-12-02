@@ -259,7 +259,9 @@ static int pa20_d(DisasContext *ctx, int val)
 /* global register indexes */
 static TCGv_i64 cpu_gr[32];
 static TCGv_i64 cpu_sr[4];
+#ifndef CONFIG_USER_ONLY
 static TCGv_i64 cpu_srH;
+#endif
 static TCGv_i64 cpu_iaoq_f;
 static TCGv_i64 cpu_iaoq_b;
 static TCGv_i64 cpu_iasq_f;
@@ -313,9 +315,11 @@ void hppa_translate_init(void)
                                            offsetof(CPUHPPAState, sr[i]),
                                            sr_names[i]);
     }
+#ifndef CONFIG_USER_ONLY
     cpu_srH = tcg_global_mem_new_i64(tcg_env,
                                      offsetof(CPUHPPAState, sr[4]),
                                      sr_names[4]);
+#endif
 
     for (i = 0; i < ARRAY_SIZE(vars); ++i) {
         const GlobalVar *v = &vars[i];
