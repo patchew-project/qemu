@@ -190,9 +190,9 @@ static void goldfish_tty_receive(void *opaque, const uint8_t *buffer, int size)
     }
 }
 
-static void goldfish_tty_reset(DeviceState *dev)
+static void goldfish_tty_reset_hold(Object *obj, ResetType type)
 {
-    GoldfishTTYState *s = GOLDFISH_TTY(dev);
+    GoldfishTTYState *s = GOLDFISH_TTY(obj);
 
     trace_goldfish_tty_reset(s);
 
@@ -259,9 +259,10 @@ static void goldfish_tty_instance_init(Object *obj)
 static void goldfish_tty_class_init(ObjectClass *oc, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(oc);
+    ResettableClass *rc = RESETTABLE_CLASS(oc);
 
     device_class_set_props(dc, goldfish_tty_properties);
-    device_class_set_legacy_reset(dc, goldfish_tty_reset);
+    rc->phases.hold = goldfish_tty_reset_hold;
     dc->realize = goldfish_tty_realize;
     dc->unrealize = goldfish_tty_unrealize;
     dc->vmsd = &vmstate_goldfish_tty;
