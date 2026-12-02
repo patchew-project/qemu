@@ -258,9 +258,9 @@ static void nrf51_gpio_set(void *opaque, int line, int value)
     update_state(s);
 }
 
-static void nrf51_gpio_reset(DeviceState *dev)
+static void nrf51_gpio_reset_hold(Object *obj, ResetType type)
 {
-    NRF51GPIOState *s = NRF51_GPIO(dev);
+    NRF51GPIOState *s = NRF51_GPIO(obj);
     size_t i;
 
     s->out = 0;
@@ -307,9 +307,10 @@ static void nrf51_gpio_init(Object *obj)
 static void nrf51_gpio_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->vmsd = &vmstate_nrf51_gpio;
-    device_class_set_legacy_reset(dc, nrf51_gpio_reset);
+    rc->phases.hold = nrf51_gpio_reset_hold;
     dc->desc = "nRF51 GPIO";
 }
 
