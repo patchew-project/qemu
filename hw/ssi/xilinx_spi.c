@@ -164,9 +164,9 @@ static void xlx_spi_do_reset(XilinxSPI *s)
     xlx_spi_update_cs(s);
 }
 
-static void xlx_spi_reset(DeviceState *d)
+static void xlx_spi_reset_hold(Object *obj, ResetType type)
 {
-    xlx_spi_do_reset(XILINX_SPI(d));
+    xlx_spi_do_reset(XILINX_SPI(obj));
 }
 
 static inline int spi_master_enabled(XilinxSPI *s)
@@ -382,9 +382,10 @@ static const Property xilinx_spi_properties[] = {
 static void xilinx_spi_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = xilinx_spi_realize;
-    device_class_set_legacy_reset(dc, xlx_spi_reset);
+    rc->phases.hold = xlx_spi_reset_hold;
     device_class_set_props(dc, xilinx_spi_properties);
     dc->vmsd = &vmstate_xilinx_spi;
 }
