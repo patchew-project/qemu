@@ -10108,7 +10108,7 @@ ARMVAParameters aa64_va_parameters(CPUARMState *env, uint64_t va,
                                    bool el1_is_aa32)
 {
     uint64_t tcr = regime_tcr(env, mmu_idx);
-    bool epd, hpd, tsz_oob, ds, ha, hd, pie = false;
+    bool epd, hpd, tsz_oob, ds, ha, hd, haft = false, pie = false;
     bool mtx, aie = false;
     int select, tsz, tbi, max_tsz, min_tsz, ps, sh;
     ARMGranuleSize gran;
@@ -10144,6 +10144,10 @@ ARMVAParameters aa64_va_parameters(CPUARMState *env, uint64_t va,
         sh = extract32(tcr, 12, 2);
         ps = extract32(tcr, 16, 3);
         ha = extract32(tcr, 21, 1) && cpu_isar_feature(aa64_hafs, cpu);
+
+        /* TCR_EL3 or VTCR_EL2 */
+        haft = extract64(tcr, r_el == 3 ? 42 : 44, 1)
+               && cpu_isar_feature(aa64_haft, cpu) && ha;
         hd = extract32(tcr, 22, 1) && cpu_isar_feature(aa64_hdbs, cpu);
         ds = extract64(tcr, 32, 1);
         mtx = extract64(tcr, 33, 1) && cpu_isar_feature(aa64_mte_mtx, cpu);
@@ -10187,6 +10191,9 @@ ARMVAParameters aa64_va_parameters(CPUARMState *env, uint64_t va,
             && (r_el == 2 || (arm_hcrx_el2_eff(env) & HCRX_TCR2EN))) {
             pie = env->cp15.tcr2_el[r_el] & TCR2_PIE;
             aie = env->cp15.tcr2_el[r_el] & TCR2_AIE;
+            /* TCR2_EL1 / TCR2_EL2 */
+            haft = (env->cp15.tcr2_el[r_el] & TCR2_HAFT)
+                   && cpu_isar_feature(aa64_haft, cpu) && ha;
         }
     }
     hpd |= pie;
@@ -10266,6 +10273,7 @@ ARMVAParameters aa64_va_parameters(CPUARMState *env, uint64_t va,
         .tsz_oob = tsz_oob,
         .ds = ds,
         .ha = ha,
+        .haft = haft,
         .hd = ha && hd,
         .gran = gran,
         .pie = pie,
