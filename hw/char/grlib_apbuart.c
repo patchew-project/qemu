@@ -264,9 +264,9 @@ static void grlib_apbuart_realize(DeviceState *dev, Error **errp)
     sysbus_init_mmio(sbd, &uart->iomem);
 }
 
-static void grlib_apbuart_reset(DeviceState *d)
+static void grlib_apbuart_reset_hold(Object *obj, ResetType type)
 {
-    UART *uart = GRLIB_APB_UART(d);
+    UART *uart = GRLIB_APB_UART(obj);
 
     /* Transmitter FIFO and shift registers are always empty in QEMU */
     uart->status =  UART_TRANSMIT_FIFO_EMPTY | UART_TRANSMIT_SHIFT_EMPTY;
@@ -284,9 +284,10 @@ static const Property grlib_apbuart_properties[] = {
 static void grlib_apbuart_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = grlib_apbuart_realize;
-    device_class_set_legacy_reset(dc, grlib_apbuart_reset);
+    rc->phases.hold = grlib_apbuart_reset_hold;
     device_class_set_props(dc, grlib_apbuart_properties);
 }
 
