@@ -1258,9 +1258,9 @@ static void qxl_hard_reset(PCIQXLDevice *d, int loadvm)
     }
 }
 
-static void qxl_reset_handler(DeviceState *dev)
+static void qxl_reset_hold(Object *obj, ResetType type)
 {
-    PCIQXLDevice *d = PCI_QXL(PCI_DEVICE(dev));
+    PCIQXLDevice *d = PCI_QXL(obj);
 
     qxl_hard_reset(d, 0);
 }
@@ -2612,13 +2612,14 @@ static void qxl_exit(PCIDevice *dev)
 static void qxl_pci_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
     PCIDeviceClass *k = PCI_DEVICE_CLASS(klass);
 
     k->vendor_id = REDHAT_PCI_VENDOR_ID;
     k->device_id = QXL_DEVICE_ID_STABLE;
     k->exit = qxl_exit;
     set_bit(DEVICE_CATEGORY_DISPLAY, dc->categories);
-    device_class_set_legacy_reset(dc, qxl_reset_handler);
+    rc->phases.hold = qxl_reset_hold;
     dc->vmsd = &qxl_vmstate;
     device_class_set_props(dc, qxl_properties);
 }
