@@ -77,9 +77,9 @@ struct CtuCanPCIState {
     CanBusState     *canbus[CTUCAN_PCI_CORE_COUNT];
 };
 
-static void ctucan_pci_reset(DeviceState *dev)
+static void ctucan_pci_reset_hold(Object *obj, ResetType type)
 {
-    CtuCanPCIState *d = CTUCAN_PCI_DEV(dev);
+    CtuCanPCIState *d = CTUCAN_PCI_DEV(obj);
     int i;
 
     for (i = 0 ; i < CTUCAN_PCI_CORE_COUNT; i++) {
@@ -240,6 +240,7 @@ static void ctucan_pci_instance_init(Object *obj)
 static void ctucan_pci_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
     PCIDeviceClass *k = PCI_DEVICE_CLASS(klass);
 
     k->realize = ctucan_pci_realize;
@@ -253,7 +254,7 @@ static void ctucan_pci_class_init(ObjectClass *klass, const void *data)
     dc->desc = "CTU CAN PCI";
     dc->vmsd = &vmstate_ctucan_pci;
     set_bit(DEVICE_CATEGORY_MISC, dc->categories);
-    device_class_set_legacy_reset(dc, ctucan_pci_reset);
+    rc->phases.hold = ctucan_pci_reset_hold;
 }
 
 static const TypeInfo ctucan_pci_info = {
