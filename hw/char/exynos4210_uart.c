@@ -556,9 +556,9 @@ static void exynos4210_uart_event(void *opaque, QEMUChrEvent event)
 }
 
 
-static void exynos4210_uart_reset(DeviceState *dev)
+static void exynos4210_uart_reset_hold(Object *obj, ResetType type)
 {
-    Exynos4210UartState *s = EXYNOS4210_UART(dev);
+    Exynos4210UartState *s = EXYNOS4210_UART(obj);
     int i;
 
     for (i = 0; i < ARRAY_SIZE(exynos4210_uart_regs); i++) {
@@ -661,9 +661,10 @@ static const Property exynos4210_uart_properties[] = {
 static void exynos4210_uart_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = exynos4210_uart_realize;
-    device_class_set_legacy_reset(dc, exynos4210_uart_reset);
+    rc->phases.hold = exynos4210_uart_reset_hold;
     device_class_set_props(dc, exynos4210_uart_properties);
     dc->vmsd = &vmstate_exynos4210_uart;
 }
