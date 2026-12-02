@@ -227,9 +227,9 @@ static void uart_write_tx_fifo(IbexUartState *s, const uint8_t *buf,
               (s->char_tx_time * 4));
 }
 
-static void ibex_uart_reset(DeviceState *dev)
+static void ibex_uart_reset_hold(Object *obj, ResetType type)
 {
-    IbexUartState *s = IBEX_UART(dev);
+    IbexUartState *s = IBEX_UART(obj);
 
     s->uart_intr_state = 0x00000000;
     s->uart_intr_state = 0x00000000;
@@ -545,8 +545,9 @@ static void ibex_uart_realize(DeviceState *dev, Error **errp)
 static void ibex_uart_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, ibex_uart_reset);
+    rc->phases.hold = ibex_uart_reset_hold;
     dc->realize = ibex_uart_realize;
     dc->vmsd = &vmstate_ibex_uart;
     device_class_set_props(dc, ibex_uart_properties);
