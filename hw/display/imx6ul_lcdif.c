@@ -353,9 +353,9 @@ static const MemoryRegionOps imx6ul_lcdif_ops = {
     },
 };
 
-static void imx6ul_lcdif_reset(DeviceState *dev)
+static void imx6ul_lcdif_reset_hold(Object *obj, ResetType type)
 {
-    IMX6ULLCDIFState *s = IMX6UL_LCDIF(dev);
+    IMX6ULLCDIFState *s = IMX6UL_LCDIF(obj);
 
     memset(s->regs, 0, sizeof(s->regs));
     s->regs[IMX6UL_LCDIF_REG_CTRL1] = LCDIF_RESET_CTRL1;
@@ -431,11 +431,12 @@ static void imx6ul_lcdif_unrealize(DeviceState *dev)
 static void imx6ul_lcdif_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = imx6ul_lcdif_realize;
     dc->unrealize = imx6ul_lcdif_unrealize;
     dc->vmsd = &vmstate_imx6ul_lcdif;
-    device_class_set_legacy_reset(dc, imx6ul_lcdif_reset);
+    rc->phases.hold = imx6ul_lcdif_reset_hold;
     dc->desc = "i.MX6UL LCDIF";
 }
 
