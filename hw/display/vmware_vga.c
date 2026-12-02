@@ -1171,9 +1171,9 @@ static bool vmsvga_update_display(void *opaque)
     return true;
 }
 
-static void vmsvga_reset(DeviceState *dev)
+static void vmsvga_reset_hold(Object *obj, ResetType type)
 {
-    struct pci_vmsvga_state_s *pci = VMWARE_SVGA(dev);
+    struct pci_vmsvga_state_s *pci = VMWARE_SVGA(obj);
     struct vmsvga_state_s *s = &pci->chip;
 
     s->index = 0;
@@ -1360,6 +1360,7 @@ static const Property vga_vmware_properties[] = {
 static void vmsvga_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
     PCIDeviceClass *k = PCI_DEVICE_CLASS(klass);
 
     k->realize = pci_vmsvga_realize;
@@ -1369,7 +1370,7 @@ static void vmsvga_class_init(ObjectClass *klass, const void *data)
     k->class_id = PCI_CLASS_DISPLAY_VGA;
     k->subsystem_vendor_id = PCI_VENDOR_ID_VMWARE;
     k->subsystem_id = SVGA_PCI_DEVICE_ID;
-    device_class_set_legacy_reset(dc, vmsvga_reset);
+    rc->phases.hold = vmsvga_reset_hold;
     dc->vmsd = &vmstate_vmware_vga;
     device_class_set_props(dc, vga_vmware_properties);
     dc->hotpluggable = false;
