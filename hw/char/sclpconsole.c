@@ -302,9 +302,9 @@ static int console_init(SCLPEvent *event)
     return 0;
 }
 
-static void console_reset(DeviceState *dev)
+static void console_reset_hold(Object *obj, ResetType type)
 {
-    SCLPEvent *event = SCLP_EVENT(dev);
+    SCLPEvent *event = SCLP_EVENT(obj);
     SCLPConsole *scon = SCLP_CONSOLE(event);
 
     scon->iov_sclp = 0;
@@ -327,9 +327,10 @@ static void console_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
     SCLPEventClass *ec = SCLP_EVENT_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     device_class_set_props(dc, console_properties);
-    device_class_set_legacy_reset(dc, console_reset);
+    rc->phases.hold = console_reset_hold;
     dc->vmsd = &vmstate_sclpconsole;
     ec->init = console_init;
     ec->get_send_mask = send_mask;
