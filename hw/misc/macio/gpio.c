@@ -180,9 +180,9 @@ static const VMStateDescription vmstate_macio_gpio = {
     }
 };
 
-static void macio_gpio_reset(DeviceState *dev)
+static void macio_gpio_reset_hold(Object *obj, ResetType type)
 {
-    MacIOGPIOState *s = MACIO_GPIO(dev);
+    MacIOGPIOState *s = MACIO_GPIO(obj);
 
     /* GPIO 1 is up by default */
     macio_set_gpio(s, 1, true);
@@ -198,8 +198,9 @@ static void macio_gpio_class_init(ObjectClass *oc, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(oc);
     NMIClass *nc = NMI_CLASS(oc);
+    ResettableClass *rc = RESETTABLE_CLASS(oc);
 
-    device_class_set_legacy_reset(dc, macio_gpio_reset);
+    rc->phases.hold = macio_gpio_reset_hold;
     dc->vmsd = &vmstate_macio_gpio;
     nc->raise_nmi = macio_gpio_nmi;
 }
