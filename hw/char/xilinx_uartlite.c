@@ -93,9 +93,9 @@ static void uart_update_status(XilinxUARTLite *s)
     s->regs[R_STATUS] = r;
 }
 
-static void xilinx_uartlite_reset(DeviceState *dev)
+static void xilinx_uartlite_reset_hold(Object *obj, ResetType type)
 {
-    uart_update_status(XILINX_UARTLITE(dev));
+    uart_update_status(XILINX_UARTLITE(obj));
 }
 
 static uint64_t
@@ -244,8 +244,9 @@ static void xilinx_uartlite_init(Object *obj)
 static void xilinx_uartlite_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, xilinx_uartlite_reset);
+    rc->phases.hold = xilinx_uartlite_reset_hold;
     dc->realize = xilinx_uartlite_realize;
     device_class_set_props(dc, xilinx_uartlite_properties);
 }
