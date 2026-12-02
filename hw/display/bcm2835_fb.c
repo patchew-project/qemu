@@ -401,9 +401,9 @@ static void bcm2835_fb_init(Object *obj)
     sysbus_init_irq(SYS_BUS_DEVICE(s), &s->mbox_irq);
 }
 
-static void bcm2835_fb_reset(DeviceState *dev)
+static void bcm2835_fb_reset_hold(Object *obj, ResetType type)
 {
-    BCM2835FBState *s = BCM2835_FB(dev);
+    BCM2835FBState *s = BCM2835_FB(obj);
 
     s->pending = false;
 
@@ -435,7 +435,7 @@ static void bcm2835_fb_realize(DeviceState *dev, Error **errp)
     s->dma_mr = MEMORY_REGION(obj);
     address_space_init(&s->dma_as, s->dma_mr, TYPE_BCM2835_FB "-memory");
 
-    bcm2835_fb_reset(dev);
+    device_cold_reset(dev);
 
     s->con = qemu_graphic_console_create(dev, 0, &vgafb_ops, s);
     qemu_console_resize(s->con, s->config.xres, s->config.yres);
@@ -457,10 +457,11 @@ static const Property bcm2835_fb_props[] = {
 static void bcm2835_fb_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     device_class_set_props(dc, bcm2835_fb_props);
     dc->realize = bcm2835_fb_realize;
-    device_class_set_legacy_reset(dc, bcm2835_fb_reset);
+    rc->phases.hold = bcm2835_fb_reset_hold;
     dc->vmsd = &vmstate_bcm2835_fb;
 }
 
