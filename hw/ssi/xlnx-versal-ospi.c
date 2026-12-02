@@ -1390,9 +1390,9 @@ static uint64_t dll_obs_upper_reg_post_read(RegisterInfo *reg, uint64_t val)
 }
 
 
-static void xlnx_versal_ospi_reset(DeviceState *dev)
+static void xlnx_versal_ospi_reset_hold(Object *obj, ResetType type)
 {
-    XlnxVersalOspi *s = XILINX_VERSAL_OSPI(dev);
+    XlnxVersalOspi *s = XILINX_VERSAL_OSPI(obj);
     unsigned int i;
 
     for (i = 0; i < ARRAY_SIZE(s->regs_info); ++i) {
@@ -1830,8 +1830,9 @@ static const Property xlnx_versal_ospi_properties[] = {
 static void xlnx_versal_ospi_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, xlnx_versal_ospi_reset);
+    rc->phases.hold = xlnx_versal_ospi_reset_hold;
     dc->realize = xlnx_versal_ospi_realize;
     dc->vmsd = &vmstate_xlnx_versal_ospi;
     device_class_set_props(dc, xlnx_versal_ospi_properties);
