@@ -689,9 +689,9 @@ static void pl011_realize(DeviceState *dev, Error **errp)
     pl011_set_handlers(s);
 }
 
-static void pl011_reset(DeviceState *dev)
+static void pl011_reset_hold(Object *obj, ResetType type)
 {
-    PL011State *s = PL011(dev);
+    PL011State *s = PL011(obj);
 
     s->lcr = 0;
     s->rsr = 0;
@@ -713,9 +713,10 @@ static void pl011_reset(DeviceState *dev)
 static void pl011_class_init(ObjectClass *oc, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(oc);
+    ResettableClass *rc = RESETTABLE_CLASS(oc);
 
     dc->realize = pl011_realize;
-    device_class_set_legacy_reset(dc, pl011_reset);
+    rc->phases.hold = pl011_reset_hold;
     dc->vmsd = &vmstate_pl011;
     device_class_set_props(dc, pl011_properties);
 }
