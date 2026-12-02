@@ -858,9 +858,9 @@ static const VMStateDescription vmstate_dbdma = {
     }
 };
 
-static void mac_dbdma_reset(DeviceState *d)
+static void mac_dbdma_reset_hold(Object *obj, ResetType type)
 {
-    DBDMAState *s = MAC_DBDMA(d);
+    DBDMAState *s = MAC_DBDMA(obj);
     int i;
 
     for (i = 0; i < DBDMA_CHANNELS; i++) {
@@ -922,9 +922,10 @@ static void mac_dbdma_realize(DeviceState *dev, Error **errp)
 static void mac_dbdma_class_init(ObjectClass *oc, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(oc);
+    ResettableClass *rc = RESETTABLE_CLASS(oc);
 
     dc->realize = mac_dbdma_realize;
-    device_class_set_legacy_reset(dc, mac_dbdma_reset);
+    rc->phases.hold = mac_dbdma_reset_hold;
     dc->vmsd = &vmstate_dbdma;
 }
 
