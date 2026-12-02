@@ -108,9 +108,9 @@ static const MemoryRegionOps shakti_uart_ops = {
     .valid = {.min_access_size = 1, .max_access_size = 4},
 };
 
-static void shakti_uart_reset(DeviceState *dev)
+static void shakti_uart_reset_hold(Object *obj, ResetType type)
 {
-    ShaktiUartState *s = SHAKTI_UART(dev);
+    ShaktiUartState *s = SHAKTI_UART(obj);
 
     s->uart_baud = SHAKTI_UART_BAUD_DEFAULT;
     s->uart_tx = 0x0;
@@ -164,7 +164,9 @@ static const Property shakti_uart_properties[] = {
 static void shakti_uart_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
-    device_class_set_legacy_reset(dc, shakti_uart_reset);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
+
+    rc->phases.hold = shakti_uart_reset_hold;
     dc->realize = shakti_uart_realize;
     device_class_set_props(dc, shakti_uart_properties);
     set_bit(DEVICE_CATEGORY_INPUT, dc->categories);
