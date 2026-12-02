@@ -512,9 +512,9 @@ static void g364fb_sysbus_realize(DeviceState *dev, Error **errp)
     sysbus_init_mmio(sbd, &s->mem_vram);
 }
 
-static void g364fb_sysbus_reset(DeviceState *d)
+static void g364fb_sysbus_reset_hold(Object *obj, ResetType type)
 {
-    G364SysBusState *s = G364(d);
+    G364SysBusState *s = G364(obj);
 
     g364fb_reset(&s->g364);
 }
@@ -536,11 +536,12 @@ static const VMStateDescription vmstate_g364fb_sysbus = {
 static void g364fb_sysbus_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = g364fb_sysbus_realize;
     set_bit(DEVICE_CATEGORY_DISPLAY, dc->categories);
     dc->desc = "G364 framebuffer";
-    device_class_set_legacy_reset(dc, g364fb_sysbus_reset);
+    rc->phases.hold = g364fb_sysbus_reset_hold;
     dc->vmsd = &vmstate_g364fb_sysbus;
     device_class_set_props(dc, g364fb_sysbus_properties);
 }
