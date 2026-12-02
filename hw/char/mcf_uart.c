@@ -232,9 +232,9 @@ void mcf_uart_write(void *opaque, hwaddr addr,
     mcf_uart_update(s);
 }
 
-static void mcf_uart_reset(DeviceState *dev)
+static void mcf_uart_reset_hold(Object *obj, ResetType type)
 {
-    mcf_uart_state *s = MCF_UART(dev);
+    mcf_uart_state *s = MCF_UART(obj);
 
     s->fifo_len = 0;
     s->mr[0] = 0;
@@ -325,9 +325,10 @@ static const Property mcf_uart_properties[] = {
 static void mcf_uart_class_init(ObjectClass *oc, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(oc);
+    ResettableClass *rc = RESETTABLE_CLASS(oc);
 
     dc->realize = mcf_uart_realize;
-    device_class_set_legacy_reset(dc, mcf_uart_reset);
+    rc->phases.hold = mcf_uart_reset_hold;
     device_class_set_props(dc, mcf_uart_properties);
     set_bit(DEVICE_CATEGORY_INPUT, dc->categories);
 }
