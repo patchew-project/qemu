@@ -193,9 +193,9 @@ static const MemoryRegionOps uart_ops = {
     .endianness = DEVICE_LITTLE_ENDIAN,
 };
 
-static void nrf51_uart_reset(DeviceState *dev)
+static void nrf51_uart_reset_hold(Object *obj, ResetType type)
 {
-    NRF51UARTState *s = NRF51_UART(dev);
+    NRF51UARTState *s = NRF51_UART(obj);
 
     s->pending_tx_byte = 0;
 
@@ -308,8 +308,9 @@ static const Property nrf51_uart_properties[] = {
 static void nrf51_uart_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, nrf51_uart_reset);
+    rc->phases.hold = nrf51_uart_reset_hold;
     dc->realize = nrf51_uart_realize;
     device_class_set_props(dc, nrf51_uart_properties);
     dc->vmsd = &nrf51_uart_vmstate;
