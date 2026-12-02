@@ -1435,9 +1435,9 @@ static void xlnx_dp_realize(DeviceState *dev, Error **errp)
     ptimer_transaction_commit(s->vblank);
 }
 
-static void xlnx_dp_reset(DeviceState *dev)
+static void xlnx_dp_reset_hold(Object *obj, ResetType type)
 {
-    XlnxDPState *s = XLNX_DP(dev);
+    XlnxDPState *s = XLNX_DP(obj);
 
     memset(s->core_registers, 0, sizeof(s->core_registers));
     s->core_registers[DP_VERSION_REGISTER] = 0x04010000;
@@ -1491,10 +1491,11 @@ static const Property xlnx_dp_device_properties[] = {
 static void xlnx_dp_class_init(ObjectClass *oc, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(oc);
+    ResettableClass *rc = RESETTABLE_CLASS(oc);
 
     dc->realize = xlnx_dp_realize;
     dc->vmsd = &vmstate_dp;
-    device_class_set_legacy_reset(dc, xlnx_dp_reset);
+    rc->phases.hold = xlnx_dp_reset_hold;
     device_class_set_props(dc, xlnx_dp_device_properties);
 }
 
