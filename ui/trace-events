@@ -212,3 +212,4 @@ dbus_can_share_map(bool share) "can_share_map: %d"
 
 # egl-helpers.c
 egl_init_d3d11_device(void *p) "d3d device: %p"
+egl_dmabuf_import_external(uint32_t fourcc, uint64_t modifier, uint32_t width, uint32_t height) "fourcc 0x%x modifier 0x%" PRIx64 " %ux%u"

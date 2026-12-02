@@ -91,6 +91,7 @@ void gd_gl_area_draw(VirtualConsole *vc)
         }
 #endif
 
+        egl_texture_refresh_external(vc->gfx.guest_fb.texture);
         glBindFramebuffer(GL_READ_FRAMEBUFFER, vc->gfx.guest_fb.framebuffer);
         /* GtkGLArea sets GL_DRAW_FRAMEBUFFER for us */
 
