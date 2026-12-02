@@ -504,9 +504,9 @@ static const VMStateDescription vmstate_cuda = {
     }
 };
 
-static void cuda_reset(DeviceState *dev)
+static void cuda_reset_hold(Object *obj, ResetType type)
 {
-    CUDAState *s = CUDA(dev);
+    CUDAState *s = CUDA(obj);
     ADBBusState *adb_bus = &s->adb_bus;
 
     s->data_in_size = 0;
@@ -563,9 +563,10 @@ static const Property cuda_properties[] = {
 static void cuda_class_init(ObjectClass *oc, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(oc);
+    ResettableClass *rc = RESETTABLE_CLASS(oc);
 
     dc->realize = cuda_realize;
-    device_class_set_legacy_reset(dc, cuda_reset);
+    rc->phases.hold = cuda_reset_hold;
     dc->vmsd = &vmstate_cuda;
     device_class_set_props(dc, cuda_properties);
     set_bit(DEVICE_CATEGORY_BRIDGE, dc->categories);
