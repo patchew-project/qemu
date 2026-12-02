@@ -1766,9 +1766,9 @@ static const MemoryRegionOps canfd_regs_ops = {
     },
 };
 
-static void canfd_reset(DeviceState *dev)
+static void canfd_reset_hold(Object *obj, ResetType type)
 {
-    XlnxVersalCANFDState *s = XILINX_CANFD(dev);
+    XlnxVersalCANFDState *s = XILINX_CANFD(obj);
     unsigned int i;
 
     for (i = 0; i < ARRAY_SIZE(s->reg_info); ++i) {
@@ -1918,8 +1918,9 @@ static const Property canfd_core_properties[] = {
 static void canfd_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, canfd_reset);
+    rc->phases.hold = canfd_reset_hold;
     dc->realize = canfd_realize;
     device_class_set_props(dc, canfd_core_properties);
     dc->vmsd = &vmstate_canfd;
