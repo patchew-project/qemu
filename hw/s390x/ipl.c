@@ -89,6 +89,23 @@ static const VMStateDescription vmstate_iplb = {
 
 static bool s390_secure_boot_enabled(void);
 
+static bool s390_validate_boot_mode(const S390IPLState *ipl, Error **errp)
+{
+    bool src = ipl->iplb_valid &&
+               (ipl->iplb.hdr_flags & DIAG308_IPIB_FLAGS_SIPL) != 0;
+    bool dst = s390_secure_boot_enabled();
+
+    if (src != dst) {
+        error_setg(errp,
+                   "Secure IPL migration blocked: boot mode mismatch "
+                   "(source=%s, destination=%s)",
+                   src ? "on" : "off", dst ? "on" : "off");
+        return false;
+    }
+
+    return true;
+}
+
 static bool load_ipl_cert_store(QEMUFile *f, void *pv, size_t size,
                                 const VMStateField *field, Error **errp)
 {
@@ -98,6 +115,10 @@ static bool load_ipl_cert_store(QEMUFile *f, void *pv, size_t size,
     uint8_t fp[QCRYPTO_HASH_DIGEST_LEN_SHA256];
     char ascii_name[CERT_NAME_MAX_LEN + 1];
     int idx;
+
+    if (!s390_validate_boot_mode(ipl, errp)) {
+        return false;
+    }
 
     count = qemu_get_be16(f);
 
@@ -182,10 +203,25 @@ static const VMStateDescription vmstate_ipl_cert_store = {
     }
 };
 
+static int ipl_post_load(void *opaque, int version_id)
+{
+    S390IPLState *ipl = opaque;
+    Error *err = NULL;
+
+    /* Runs on all migrations, including when no certs were used */
+    if (!s390_validate_boot_mode(ipl, &err)) {
+        error_report_err(err);
+        return -EINVAL;
+    }
+
+    return 0;
+}
+
 static const VMStateDescription vmstate_ipl = {
     .name = "ipl",
     .version_id = 0,
     .minimum_version_id = 0,
+    .post_load = ipl_post_load,
     .fields = (const VMStateField[]) {
         VMSTATE_UINT64(compat_start_addr, S390IPLState),
         VMSTATE_UINT64(compat_bios_start_addr, S390IPLState),
