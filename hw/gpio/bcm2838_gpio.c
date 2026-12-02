@@ -295,9 +295,9 @@ static void bcm2838_gpio_write(void *opaque, hwaddr offset, uint64_t value,
     }
 }
 
-static void bcm2838_gpio_reset(DeviceState *dev)
+static void bcm2838_gpio_reset_hold(Object *obj, ResetType type)
 {
-    BCM2838GpioState *s = BCM2838_GPIO(dev);
+    BCM2838GpioState *s = BCM2838_GPIO(obj);
 
     memset(s->fsel, 0, sizeof(s->fsel));
 
@@ -367,10 +367,11 @@ static void bcm2838_gpio_realize(DeviceState *dev, Error **errp)
 static void bcm2838_gpio_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->vmsd = &vmstate_bcm2838_gpio;
     dc->realize = &bcm2838_gpio_realize;
-    device_class_set_legacy_reset(dc, bcm2838_gpio_reset);
+    rc->phases.hold = bcm2838_gpio_reset_hold;
 }
 
 static const TypeInfo bcm2838_gpio_info = {
