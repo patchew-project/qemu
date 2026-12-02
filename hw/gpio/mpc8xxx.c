@@ -146,9 +146,9 @@ static void mpc8xxx_gpio_write(void *opaque, hwaddr offset,
     mpc8xxx_gpio_update(s);
 }
 
-static void mpc8xxx_gpio_reset(DeviceState *dev)
+static void mpc8xxx_gpio_reset_hold(Object *obj, ResetType type)
 {
-    MPC8XXXGPIOState *s = MPC8XXX_GPIO(dev);
+    MPC8XXXGPIOState *s = MPC8XXX_GPIO(obj);
 
     s->dir = 0;
     s->odr = 0;
@@ -202,9 +202,10 @@ static void mpc8xxx_gpio_initfn(Object *obj)
 static void mpc8xxx_gpio_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->vmsd = &vmstate_mpc8xxx_gpio;
-    device_class_set_legacy_reset(dc, mpc8xxx_gpio_reset);
+    rc->phases.hold = mpc8xxx_gpio_reset_hold;
 }
 
 static const TypeInfo mpc8xxx_gpio_types[] = {
