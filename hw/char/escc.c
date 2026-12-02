@@ -340,9 +340,9 @@ static void escc_hard_reset_chn(ESCCChannelState *s)
     s->wregs[W_MISC2] |= MISC2_LCL_LOOP | MISC2_PLLCMD0;
 }
 
-static void escc_reset(DeviceState *d)
+static void escc_reset_hold(Object *obj, ResetType type)
 {
-    ESCCState *s = ESCC(d);
+    ESCCState *s = ESCC(obj);
     int i, j;
 
     for (i = 0; i < 2; i++) {
@@ -1099,8 +1099,9 @@ static const Property escc_properties[] = {
 static void escc_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, escc_reset);
+    rc->phases.hold = escc_reset_hold;
     dc->realize = escc_realize;
     dc->vmsd = &vmstate_escc;
     device_class_set_props(dc, escc_properties);
