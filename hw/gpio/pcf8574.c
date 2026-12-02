@@ -47,9 +47,9 @@ struct PCF8574State {
     qemu_irq intrq;      /* External irq request */
 };
 
-static void pcf8574_reset(DeviceState *dev)
+static void pcf8574_reset_hold(Object *obj, ResetType type)
 {
-    PCF8574State *s = PCF8574(dev);
+    PCF8574State *s = PCF8574(obj);
     s->lastrq = MAKE_64BIT_MASK(0, PORTS_COUNT);
     s->input  = MAKE_64BIT_MASK(0, PORTS_COUNT);
     s->output = MAKE_64BIT_MASK(0, PORTS_COUNT);
@@ -142,11 +142,12 @@ static void pcf8574_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass   *dc = DEVICE_CLASS(klass);
     I2CSlaveClass *k  = I2C_SLAVE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     k->recv     = pcf8574_rx;
     k->send     = pcf8574_tx;
     dc->realize = pcf8574_realize;
-    device_class_set_legacy_reset(dc, pcf8574_reset);
+    rc->phases.hold = pcf8574_reset_hold;
     dc->vmsd    = &vmstate_pcf8574;
 }
 
