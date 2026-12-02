@@ -23,6 +23,7 @@ struct S390IPLCertificate {
     size_t  size;
     size_t  der_size;
     uint8_t *raw;
+    bool    used;
 };
 typedef struct S390IPLCertificate S390IPLCertificate;
 
@@ -35,5 +36,6 @@ struct S390IPLCertificateStore {
 typedef struct S390IPLCertificateStore S390IPLCertificateStore;
 
 void s390_ipl_create_cert_store(S390IPLCertificateStore *cert_store);
+void s390_ipl_cert_store_reset(S390IPLCertificateStore *cert_store);
 
 #endif

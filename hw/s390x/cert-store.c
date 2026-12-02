@@ -256,3 +256,14 @@ void s390_ipl_create_cert_store(S390IPLCertificateStore *cert_store)
 
     g_ptr_array_free(cert_path_builder, TRUE);
 }
+
+void s390_ipl_cert_store_reset(S390IPLCertificateStore *cert_store)
+{
+    if (!cert_store) {
+        return;
+    }
+
+    for (int i = 0; i < cert_store->count; i++) {
+        cert_store->certs[i].used = false;
+    }
+}

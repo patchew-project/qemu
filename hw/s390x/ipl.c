@@ -946,6 +946,9 @@ static void s390_ipl_reset(DeviceState *dev)
         ipl->iplb_valid = false;
         memset(&ipl->iplb, 0, sizeof(IplParameterBlock));
     }
+
+    /* Reset the cert used flag so the next boot cycle can re-evaluate the used set. */
+    s390_ipl_cert_store_reset(&ipl->cert_store);
 }
 
 static void s390_ipl_class_init(ObjectClass *klass, const void *data)

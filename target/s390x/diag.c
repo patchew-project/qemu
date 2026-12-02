@@ -713,6 +713,9 @@ static int handle_diag508_sig_verif(CPUS390XState *env, uint64_t addr)
             svb->cert_store_index = i;
             svb->cert_len = cpu_to_be64(cs->certs[i].der_size);
             s390_ipl_write(env, addr, svb, svb_size);
+
+            /* Track that this cert used to verify a component */
+            cs->certs[i].used = true;
             return DIAG_508_RC_OK;
         }
     }
