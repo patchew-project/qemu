@@ -136,15 +136,21 @@ static int wav_init_out(HWVoiceOut *hw, struct audsettings *as)
     return 0;
 }
 
-static void wav_fini_out (HWVoiceOut *hw)
+static void wav_flush_out(HWVoiceOut *hw)
 {
     WAVVoiceOut *wav = (WAVVoiceOut *) hw;
     uint8_t rlen[4];
     uint8_t dlen[4];
     uint32_t datalen = wav->total_samples * hw->info.bytes_per_frame;
     uint32_t rifflen = datalen + 36;
+    fpos_t pos;
 
     if (!wav->f) {
+        return;
+    }
+
+    if (fgetpos(wav->f, &pos)) {
+        error_report("wav: fgetpos failed: %s", strerror(errno));
         return;
     }
 
@@ -153,22 +159,41 @@ static void wav_fini_out (HWVoiceOut *hw)
 
     if (fseek (wav->f, 4, SEEK_SET)) {
         error_report("wav: fseek to rlen failed: %s", strerror(errno));
-        goto doclose;
+        goto restore;
     }
     if (fwrite (rlen, 4, 1, wav->f) != 1) {
         error_report("wav: failed to write rlen: %s", strerror(errno));
-        goto doclose;
+        goto restore;
     }
-    if (fseek (wav->f, 32, SEEK_CUR)) {
+    if (fseek(wav->f, 40, SEEK_SET)) {
         error_report("wav: fseek to dlen failed: %s", strerror(errno));
-        goto doclose;
+        goto restore;
     }
     if (fwrite (dlen, 4, 1, wav->f) != 1) {
         error_report("wav: failed to write dlen: %s", strerror(errno));
-        goto doclose;
+        goto restore;
+    }
+    if (fflush(wav->f)) {
+        error_report("wav: failed to flush header: %s", strerror(errno));
     }
 
- doclose:
+ restore:
+    if (fsetpos(wav->f, &pos)) {
+        error_report("wav: failed to restore file position: %s",
+                     strerror(errno));
+    }
+}
+
+static void wav_fini_out(HWVoiceOut *hw)
+{
+    WAVVoiceOut *wav = (WAVVoiceOut *) hw;
+
+    if (!wav->f) {
+        return;
+    }
+
+    wav_flush_out(hw);
+
     if (fclose (wav->f))  {
         error_report("wav: fclose failed: %s", strerror(errno));
     }
@@ -184,10 +209,22 @@ static void wav_enable_out(HWVoiceOut *hw, bool enable)
     }
 }
 
+static void wav_cleanup(AudioBackend *be)
+{
+    AudioMixengBackend *s = AUDIO_MIXENG_BACKEND(be);
+    HWVoiceOut *hw;
+
+    QLIST_FOREACH(hw, &s->hw_head_out, entries) {
+        wav_flush_out(hw);
+    }
+}
+
 static void audio_wav_class_init(ObjectClass *klass, const void *data)
 {
+    AudioBackendClass *be = AUDIO_BACKEND_CLASS(klass);
     AudioMixengBackendClass *k = AUDIO_MIXENG_BACKEND_CLASS(klass);
 
+    be->cleanup = wav_cleanup;
     k->max_voices_out = 1;
     k->max_voices_in = 0;
     k->voice_size_out = sizeof(WAVVoiceOut);

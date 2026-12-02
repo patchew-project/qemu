@@ -71,6 +71,8 @@ typedef struct AudioBackendClass {
     ObjectClass parent_class;
 
     bool (*realize)(AudioBackend *be, Audiodev *dev, Error **errp);
+    /* Called before object_unparent() and must not close voices or streams. */
+    void (*cleanup)(AudioBackend *be);
     const char *(*get_id)(AudioBackend *be);
     SWVoiceOut *(*open_out)(AudioBackend *be,
                             SWVoiceOut *sw,
@@ -112,6 +114,7 @@ typedef struct AudioBackendClass {
 bool audio_be_check(AudioBackend **be, Error **errp);
 
 AudioBackend *audio_be_new(Audiodev *dev, Error **errp);
+void audio_be_cleanup(AudioBackend *be);
 
 SWVoiceOut *audio_be_open_out(
     AudioBackend *be,

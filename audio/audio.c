@@ -55,11 +55,26 @@ static Object *get_audiodevs_root(void)
     return object_get_container("audiodevs");
 }
 
+static int audio_cleanup_backend(Object *child, void *opaque)
+{
+    AudioBackend *be = (AudioBackend *)object_dynamic_cast(child,
+                                                          TYPE_AUDIO_BACKEND);
+
+    if (be) {
+        audio_be_cleanup(be);
+    }
+    return 0;
+}
+
 void audio_cleanup(void)
 {
+    Object *root = get_audiodevs_root();
+
     default_audio_be = NULL;
 
-    object_unparent(get_audiodevs_root());
+    /* FIXME: Workaround for devices not being unrealized properly on exit. */
+    object_child_foreach(root, audio_cleanup_backend, NULL);
+    object_unparent(root);
 }
 
 void audio_create_default_audiodevs(void)
