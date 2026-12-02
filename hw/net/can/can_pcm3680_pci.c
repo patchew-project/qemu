@@ -70,9 +70,9 @@ struct Pcm3680iPCIState {
     CanBusState     *canbus[PCM3680i_PCI_SJA_COUNT];
 };
 
-static void pcm3680i_pci_reset(DeviceState *dev)
+static void pcm3680i_pci_reset_hold(Object *obj, ResetType type)
 {
-    Pcm3680iPCIState *d = PCM3680i_PCI_DEV(dev);
+    Pcm3680iPCIState *d = PCM3680i_PCI_DEV(obj);
     int i;
 
     for (i = 0; i < PCM3680i_PCI_SJA_COUNT; i++) {
@@ -227,6 +227,7 @@ static void pcm3680i_pci_instance_init(Object *obj)
 static void pcm3680i_pci_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
     PCIDeviceClass *k = PCI_DEVICE_CLASS(klass);
 
     k->realize = pcm3680i_pci_realize;
@@ -240,7 +241,7 @@ static void pcm3680i_pci_class_init(ObjectClass *klass, const void *data)
     dc->desc = "Pcm3680i PCICANx";
     dc->vmsd = &vmstate_pcm3680i_pci;
     set_bit(DEVICE_CATEGORY_MISC, dc->categories);
-    device_class_set_legacy_reset(dc, pcm3680i_pci_reset);
+    rc->phases.hold = pcm3680i_pci_reset_hold;
 }
 
 static const TypeInfo pcm3680i_pci_info = {
