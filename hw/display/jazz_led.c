@@ -287,9 +287,9 @@ static void jazz_led_realize(DeviceState *dev, Error **errp)
     s->con = qemu_graphic_console_create(dev, 0, &jazz_led_ops, s);
 }
 
-static void jazz_led_reset(DeviceState *d)
+static void jazz_led_reset_hold(Object *obj, ResetType type)
 {
-    LedState *s = JAZZ_LED(d);
+    LedState *s = JAZZ_LED(obj);
 
     s->segments = 0;
     s->state = REDRAW_SEGMENTS | REDRAW_BACKGROUND;
@@ -299,10 +299,11 @@ static void jazz_led_reset(DeviceState *d)
 static void jazz_led_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->desc = "Jazz LED display",
     dc->vmsd = &vmstate_jazz_led;
-    device_class_set_legacy_reset(dc, jazz_led_reset);
+    rc->phases.hold = jazz_led_reset_hold;
     dc->realize = jazz_led_realize;
 }
 
