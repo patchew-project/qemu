@@ -214,9 +214,9 @@ static void pl022_write(void *opaque, hwaddr offset,
     }
 }
 
-static void pl022_reset(DeviceState *dev)
+static void pl022_reset_hold(Object *obj, ResetType type)
 {
-    PL022State *s = PL022(dev);
+    PL022State *s = PL022(obj);
 
     s->rx_fifo_len = 0;
     s->tx_fifo_len = 0;
@@ -295,8 +295,9 @@ static void pl022_realize(DeviceState *dev, Error **errp)
 static void pl022_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, pl022_reset);
+    rc->phases.hold = pl022_reset_hold;
     dc->vmsd = &vmstate_pl022;
     dc->realize = pl022_realize;
 }
