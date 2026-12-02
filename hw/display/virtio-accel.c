@@ -20,6 +20,30 @@
 
 #include <vaccel.h>
 
+struct accel_resource {
+    struct virtio_gpu_simple_resource base;
+    MemoryRegion *region;  /* For host memory mapping */
+};
+
+static inline struct accel_resource *
+to_accel_res(struct virtio_gpu_simple_resource *res)
+{
+    return container_of(res, struct accel_resource, base);
+}
+
+static struct accel_resource *
+accel_find_resource(VirtIOGPU *g, uint32_t resource_id)
+{
+    struct virtio_gpu_simple_resource *res;
+
+    res = virtio_gpu_find_resource(g, resource_id);
+    if (!res) {
+        return NULL;
+    }
+
+    return to_accel_res(res);
+}
+
 static int accel_get_drm_fd(void *opaque)
 {
     VirtIOGPU *g = opaque;
@@ -268,7 +292,7 @@ accel_cmd_resource_create_blob(VirtIOGPU *g,
         return;
     }
 
-    res = g_new0(struct virtio_gpu_simple_resource, 1);
+    res = &((struct accel_resource *)g_new0(struct accel_resource, 1))->base;
     res->resource_id = cblob.resource_id;
     res->blob_size = cblob.size;
 
@@ -320,11 +344,153 @@ cleanup_mapping:
     return;
 }
 
+/*
+ * Tear down a blob's host mapping. Disabling and removing the MemoryRegion are
+ * batched into one memory transaction, so a single transaction commit drops the
+ * KVM memslot (one EPT/NPT flush instead of two). The commit still completes
+ * before vaccel_resource_unmap() munmaps the backing, so a concurrent vCPU can
+ * no longer reach it once the backing is freed. Returns the
+ * vaccel_resource_unmap() result.
+ */
+static int accel_resource_unmap_region(VirtIOGPU *g,
+                                       struct accel_resource *vres)
+{
+    VirtIOGPUBase *b = VIRTIO_GPU_BASE(g);
+    MemoryRegion *mr = vres->region;
+
+    memory_region_transaction_begin();
+    memory_region_set_enabled(mr, false);
+    memory_region_del_subregion(&b->hostmem, mr);
+    memory_region_transaction_commit();
+    object_unparent(OBJECT(mr));
+    vres->region = NULL;
+
+    return vaccel_resource_unmap(g, vres->base.resource_id);
+}
+
+static void
+accel_cmd_resource_map_blob(VirtIOGPU *g, struct virtio_gpu_ctrl_command *cmd)
+{
+    struct virtio_gpu_resource_map_blob mblob;
+    struct accel_resource *vres;
+    MemoryRegion *mr;
+    int ret;
+    void *data;
+    uint64_t size;
+    struct virtio_gpu_resp_map_info resp;
+    VirtIOGPUBase *b = VIRTIO_GPU_BASE(g);
+
+    VIRTIO_GPU_FILL_CMD(mblob);
+    virtio_gpu_map_blob_bswap(&mblob);
+
+    if (mblob.resource_id == 0) {
+        qemu_log_mask(LOG_GUEST_ERROR, "%s: resource id 0 is not allowed\n",
+                      __func__);
+        cmd->error = VIRTIO_GPU_RESP_ERR_INVALID_RESOURCE_ID;
+        return;
+    }
+
+    if (!virtio_gpu_hostmem_enabled(b->conf)) {
+        qemu_log_mask(LOG_GUEST_ERROR, "%s: hostmem disabled\n", __func__);
+        cmd->error = VIRTIO_GPU_RESP_ERR_UNSPEC;
+        return;
+    }
+
+    vres = accel_find_resource(g, mblob.resource_id);
+    if (!vres) {
+        qemu_log_mask(LOG_GUEST_ERROR, "%s: resource does not exist %d\n",
+                      __func__, mblob.resource_id);
+        cmd->error = VIRTIO_GPU_RESP_ERR_INVALID_RESOURCE_ID;
+        return;
+    }
+    if (vres->region) {
+        qemu_log_mask(LOG_GUEST_ERROR, "%s: resource already mapped %d\n",
+                      __func__, mblob.resource_id);
+        cmd->error = VIRTIO_GPU_RESP_ERR_INVALID_RESOURCE_ID;
+        return;
+    }
+
+    ret = vaccel_resource_map(g, vres->base.resource_id, &data, &size);
+    if (ret) {
+        qemu_log_mask(LOG_GUEST_ERROR, "%s: resource map error: %s\n",
+                      __func__, strerror(-ret));
+        cmd->error = VIRTIO_GPU_RESP_ERR_INVALID_RESOURCE_ID;
+        return;
+    }
+
+    if (size > b->conf.hostmem || mblob.offset > b->conf.hostmem - size) {
+        qemu_log_mask(LOG_GUEST_ERROR,
+                      "%s: map offset 0x%" PRIx64 " size 0x%" PRIx64
+                      " exceeds hostmem window 0x%" PRIx64 "\n",
+                      __func__, mblob.offset, size, b->conf.hostmem);
+        cmd->error = VIRTIO_GPU_RESP_ERR_INVALID_PARAMETER;
+        vaccel_resource_unmap(g, vres->base.resource_id);
+        return;
+    }
+
+    vres->region = MEMORY_REGION(object_new(TYPE_MEMORY_REGION));
+    mr = vres->region;
+
+    memory_region_init_ram_ptr(mr, OBJECT(mr), "blob", size, data);
+    memory_region_add_subregion(&b->hostmem, mblob.offset, mr);
+
+    memset(&resp, 0, sizeof(resp));
+    resp.hdr.type = VIRTIO_GPU_RESP_OK_MAP_INFO;
+    vaccel_resource_get_map_info(g, mblob.resource_id, &resp.map_info);
+    trace_virtio_accel_cmd_resource_map_blob(mblob.resource_id, mblob.offset,
+                                             size);
+    virtio_gpu_ctrl_response(g, cmd, &resp.hdr, sizeof(resp));
+}
+
+static void
+accel_cmd_resource_unmap_blob(VirtIOGPU *g,
+                              struct virtio_gpu_ctrl_command *cmd)
+{
+    struct accel_resource *vres;
+    struct virtio_gpu_resource_unmap_blob ublob;
+    int ret;
+
+    VIRTIO_GPU_FILL_CMD(ublob);
+    virtio_gpu_unmap_blob_bswap(&ublob);
+
+    if (ublob.resource_id == 0) {
+        qemu_log_mask(LOG_GUEST_ERROR, "%s: resource id 0 is not allowed\n",
+                      __func__);
+        cmd->error = VIRTIO_GPU_RESP_ERR_INVALID_RESOURCE_ID;
+        return;
+    }
+
+    vres = accel_find_resource(g, ublob.resource_id);
+    if (!vres) {
+        qemu_log_mask(LOG_GUEST_ERROR, "%s: resource does not exist %d\n",
+                      __func__, ublob.resource_id);
+        cmd->error = VIRTIO_GPU_RESP_ERR_INVALID_RESOURCE_ID;
+        return;
+    }
+
+    if (!vres->region) {
+        qemu_log_mask(LOG_GUEST_ERROR, "%s: resource already unmapped %d\n",
+                      __func__, ublob.resource_id);
+        cmd->error = VIRTIO_GPU_RESP_ERR_INVALID_RESOURCE_ID;
+        return;
+    }
+
+    trace_virtio_accel_cmd_resource_unmap_blob(vres->base.resource_id);
+    ret = accel_resource_unmap_region(g, vres);
+    if (ret) {
+        qemu_log_mask(LOG_GUEST_ERROR, "%s: resource unmap error: %s\n",
+                      __func__, strerror(-ret));
+        cmd->error = VIRTIO_GPU_RESP_ERR_UNSPEC;
+        return;
+    }
+}
+
 static void accel_cmd_resource_unref(VirtIOGPU *g,
                    struct virtio_gpu_ctrl_command *cmd)
 {
     struct virtio_gpu_resource_unref unref;
     struct virtio_gpu_simple_resource *res;
+    struct accel_resource *vres;
     struct iovec *res_iovs = NULL;
     uint32_t num_iovs = 0;
 
@@ -337,6 +503,17 @@ static void accel_cmd_resource_unref(VirtIOGPU *g,
                       __func__, unref.resource_id);
         cmd->error = VIRTIO_GPU_RESP_ERR_INVALID_RESOURCE_ID;
         return;
+    }
+
+    /*
+     * Do not trust the guest to unmap before unref: a still-mapped blob leaves
+     * a MemoryRegion in the hostmem window backed by memory that the destroy
+     * below frees, which the guest could then reach through its BAR. Tear the
+     * mapping down first.
+     */
+    vres = to_accel_res(res);
+    if (vres->region) {
+        accel_resource_unmap_region(g, vres);
     }
 
     vaccel_detach_resource_blob(g, unref.resource_id,
@@ -425,6 +602,12 @@ virtio_accel_process_cmd(VirtIOGPU *g,
         break;
     case VIRTIO_GPU_CMD_RESOURCE_CREATE_BLOB:
         accel_cmd_resource_create_blob(g, cmd);
+        break;
+    case VIRTIO_GPU_CMD_RESOURCE_MAP_BLOB:
+        accel_cmd_resource_map_blob(g, cmd);
+        break;
+    case VIRTIO_GPU_CMD_RESOURCE_UNMAP_BLOB:
+        accel_cmd_resource_unmap_blob(g, cmd);
         break;
     case VIRTIO_GPU_CMD_CTX_ATTACH_RESOURCE:
         break;
