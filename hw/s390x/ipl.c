@@ -39,6 +39,8 @@
 #include "qemu/ctype.h"
 #include "standard-headers/linux/virtio_ids.h"
 #include "cert-store.h"
+#include "migration/qemu-file-types.h"
+#include "migration/vmstate.h"
 
 #define KERN_IMAGE_START                0x010000UL
 #define LINUX_MAGIC_ADDR                0x010008UL
@@ -85,6 +87,101 @@ static const VMStateDescription vmstate_iplb = {
     }
 };
 
+static bool s390_secure_boot_enabled(void);
+
+static bool load_ipl_cert_store(QEMUFile *f, void *pv, size_t size,
+                                const VMStateField *field, Error **errp)
+{
+    S390IPLState *ipl = pv;
+    uint16_t count;
+    uint8_t ebcdic_name[CERT_NAME_MAX_LEN];
+    uint8_t fp[QCRYPTO_HASH_DIGEST_LEN_SHA256];
+    char ascii_name[CERT_NAME_MAX_LEN + 1];
+    int idx;
+
+    count = qemu_get_be16(f);
+
+    for (uint16_t i = 0; i < count; i++) {
+        qemu_get_buffer(f, ebcdic_name, CERT_NAME_MAX_LEN);
+        qemu_get_buffer(f, fp, QCRYPTO_HASH_DIGEST_LEN_SHA256);
+
+        idx = s390_ipl_cert_store_find_fingerprint(&ipl->cert_store, fp);
+        if (idx >= 0) {
+            ipl->cert_store.certs[idx].used = true;
+            continue;
+        }
+
+        /* convert EBCDIC name back to ASCII and null-terminate */
+        ascii_put((uint8_t *)ascii_name, (char *)ebcdic_name, CERT_NAME_MAX_LEN);
+        ascii_name[CERT_NAME_MAX_LEN] = '\0';
+
+        /* strip right-padded spaces */
+        g_strstrip(ascii_name);
+
+        if (s390_secure_boot_enabled()) {
+            error_setg(errp,
+                       "Secure IPL migration blocked: destination host lacks an "
+                       "identical boot certificate for '%s'", ascii_name);
+            return false;
+        }
+
+        warn_report("Secure IPL migration: destination host lacks boot "
+                    "certificate for '%s' in Audit Mode", ascii_name);
+    }
+
+    return true;
+}
+
+static bool save_ipl_cert_store(QEMUFile *f, void *pv, size_t size,
+                                const VMStateField *field, JSONWriter *vmdesc,
+                                Error **errp)
+{
+    S390IPLState *ipl = pv;
+    uint16_t used_count;
+
+    used_count = s390_ipl_cert_store_used_count(&ipl->cert_store);
+
+    qemu_put_be16(f, used_count);
+    for (int i = 0; i < ipl->cert_store.count; i++) {
+        if (ipl->cert_store.certs[i].used) {
+            /* write the certificate name and SHA256 fingerprint */
+            qemu_put_buffer(f, ipl->cert_store.certs[i].name, CERT_NAME_MAX_LEN);
+            qemu_put_buffer(f, ipl->cert_store.certs[i].fingerprint,
+                            QCRYPTO_HASH_DIGEST_LEN_SHA256);
+        }
+    }
+
+    return true;
+}
+
+static const VMStateInfo vmstate_info_ipl_cert_store = {
+    .name = "ipl_cert_store",
+    .load  = load_ipl_cert_store,
+    .save  = save_ipl_cert_store,
+};
+
+static bool ipl_cert_store_needed(void *opaque)
+{
+    S390IPLState *ipl = opaque;
+
+    return s390_ipl_cert_store_used_count(&ipl->cert_store) > 0;
+}
+
+static const VMStateDescription vmstate_ipl_cert_store = {
+    .name = "ipl/cert_store",
+    .version_id = 1,
+    .minimum_version_id = 1,
+    .needed = ipl_cert_store_needed,
+    .fields = (const VMStateField[]) {
+        {
+            .name  = "cert_fingerprints",
+            .info  = &vmstate_info_ipl_cert_store,
+            .flags = VMS_SINGLE | VMS_NO_STATE,
+        },
+        VMSTATE_END_OF_LIST()
+    }
+};
+
 static const VMStateDescription vmstate_ipl = {
     .name = "ipl",
     .version_id = 0,
@@ -98,7 +195,11 @@ static const VMStateDescription vmstate_ipl = {
         VMSTATE_UINT8(ssid, S390IPLState),
         VMSTATE_UINT16(devno, S390IPLState),
         VMSTATE_END_OF_LIST()
-     }
+     },
+    .subsections = (const VMStateDescription * const []) {
+        &vmstate_ipl_cert_store,
+        NULL
+    }
 };
 
 static S390IPLState *get_ipl_device(void)
@@ -286,6 +387,8 @@ static void s390_ipl_realize(DeviceState *dev, Error **errp)
      * TODO: there should be a better way to do this.
      */
     qemu_register_reset(resettable_cold_reset_fn, dev);
+
+    s390_ipl_create_cert_store(&ipl->cert_store);
 }
 
 static const Property s390_ipl_properties[] = {
@@ -913,8 +1016,6 @@ void s390_ipl_prepare_cpu(S390CPU *cpu)
 
     cpu->env.psw.addr = ipl->start_addr;
     cpu->env.psw.mask = IPL_PSW_MASK;
-
-    s390_ipl_create_cert_store(&ipl->cert_store);
 
     if (!ipl->kernel || ipl->iplb_valid) {
         cpu->env.psw.addr = ipl->bios_start_addr;

@@ -267,3 +267,37 @@ void s390_ipl_cert_store_reset(S390IPLCertificateStore *cert_store)
         cert_store->certs[i].used = false;
     }
 }
+
+uint16_t s390_ipl_cert_store_used_count(const S390IPLCertificateStore *cert_store)
+{
+    uint16_t count = 0;
+
+    if (!cert_store) {
+        return 0;
+    }
+
+    for (int i = 0; i < cert_store->count; i++) {
+        if (cert_store->certs[i].used) {
+            count++;
+        }
+    }
+
+    return count;
+}
+
+int s390_ipl_cert_store_find_fingerprint(const S390IPLCertificateStore *cert_store,
+                                         const uint8_t *fingerprint)
+{
+    if (!cert_store) {
+        return -1;
+    }
+
+    for (int i = 0; i < cert_store->count; i++) {
+        if (memcmp(cert_store->certs[i].fingerprint, fingerprint,
+                   QCRYPTO_HASH_DIGEST_LEN_SHA256) == 0) {
+            return i;
+        }
+    }
+
+    return -1;
+}

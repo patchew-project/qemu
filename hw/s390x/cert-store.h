@@ -37,5 +37,8 @@ typedef struct S390IPLCertificateStore S390IPLCertificateStore;
 
 void s390_ipl_create_cert_store(S390IPLCertificateStore *cert_store);
 void s390_ipl_cert_store_reset(S390IPLCertificateStore *cert_store);
+uint16_t s390_ipl_cert_store_used_count(const S390IPLCertificateStore *cert_store);
+int s390_ipl_cert_store_find_fingerprint(const S390IPLCertificateStore *cert_store,
+                                         const uint8_t *fingerprint);
 
 #endif
