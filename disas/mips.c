@@ -3978,11 +3978,9 @@ static const struct mips_arch_choice mips_arch_choices[] =
     mips_cp0_names_numeric, NULL, 0, mips_hwr_names_numeric },
 };
 
-/* ISA and processor type to disassemble for, and register names to use.
+/* Register names to use.
    set_default_mips_dis_options and parse_mips_dis_options fill in these
    values.  */
-static int mips_processor;
-static int mips_isa;
 static const char * const *mips_gpr_names;
 static const char * const *mips_fpr_names;
 static const char * const *mips_cp0_names;
@@ -4054,10 +4052,8 @@ set_default_mips_dis_options (struct disassemble_info *info)
 {
   const struct mips_arch_choice *chosen_arch;
 
-  /* Defaults: mipsIII/r3000 (?!), (o)32-style ("oldabi") GPR names,
-     and numeric FPR, CP0 register, and HWR names.  */
-  mips_isa = ISA_MIPS3;
-  mips_processor =  CPU_R3000;
+  /* Defaults: (o)32-style ("oldabi") GPR names, and numeric FPR,
+     CP0 register, and HWR names.  */
   mips_gpr_names = mips_gpr_names_oldabi;
   mips_fpr_names = mips_fpr_names_numeric;
   mips_cp0_names = mips_cp0_names_numeric;
@@ -4088,8 +4084,6 @@ set_default_mips_dis_options (struct disassemble_info *info)
   chosen_arch = choose_arch_by_number (info->mach);
   if (chosen_arch != NULL)
     {
-      mips_processor = chosen_arch->processor;
-      mips_isa = chosen_arch->isa;
       mips_cp0_names = chosen_arch->cp0_names;
       mips_cp0sel_names = chosen_arch->cp0sel_names;
       mips_cp0sel_names_len = chosen_arch->cp0sel_names_len;
