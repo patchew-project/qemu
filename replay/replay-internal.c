@@ -278,17 +278,20 @@ void replay_mutex_unlock(void)
 
 void replay_advance_current_icount(uint64_t current_icount)
 {
-    int diff = (int)(current_icount - replay_state.current_icount);
+    int64_t diff = current_icount - replay_state.current_icount;
 
     /* Time can only go forward */
     trace_replay_advance_current_icount(replay_state.current_icount, diff);
     assert(diff >= 0);
 
     if (replay_mode == REPLAY_MODE_RECORD) {
-        if (diff > 0) {
+        while (diff > 0) {
+            int32_t step = MIN(diff, INT32_MAX);
+
             replay_put_event(EVENT_INSTRUCTION);
-            replay_put_dword(diff);
-            replay_state.current_icount += diff;
+            replay_put_dword(step);
+            replay_state.current_icount += step;
+            diff -= step;
         }
     } else if (replay_mode == REPLAY_MODE_PLAY) {
         if (diff > 0) {
