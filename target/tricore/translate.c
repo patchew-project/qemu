@@ -45,8 +45,6 @@
  * TCG registers
  */
 static TCGv_i32 cpu_PC;
-static TCGv_i32 cpu_PCXI;
-static TCGv_i32 cpu_PSW;
 static TCGv_i32 cpu_ICR;
 /* GPR registers */
 static TCGv_i32 cpu_gpr_a[16];
@@ -8519,10 +8517,6 @@ void cpu_state_reset(CPUTriCoreState *env)
 
 static void tricore_tcg_init_csfr(void)
 {
-    cpu_PCXI = tcg_global_mem_new_i32(tcg_env,
-                                      offsetof(CPUTriCoreState, PCXI), "PCXI");
-    cpu_PSW = tcg_global_mem_new_i32(tcg_env,
-                                     offsetof(CPUTriCoreState, PSW), "PSW");
     cpu_PC = tcg_global_mem_new_i32(tcg_env,
                                     offsetof(CPUTriCoreState, PC), "PC");
     cpu_ICR = tcg_global_mem_new_i32(tcg_env,
