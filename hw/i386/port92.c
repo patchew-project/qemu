@@ -61,9 +61,9 @@ static const VMStateDescription vmstate_port92_isa = {
     }
 };
 
-static void port92_reset(DeviceState *d)
+static void port92_reset_hold(Object *obj, ResetType type)
 {
-    Port92State *s = PORT92(d);
+    Port92State *s = PORT92(obj);
 
     s->outport &= ~1;
 }
@@ -100,9 +100,10 @@ static void port92_realizefn(DeviceState *dev, Error **errp)
 static void port92_class_initfn(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = port92_realizefn;
-    device_class_set_legacy_reset(dc, port92_reset);
+    rc->phases.hold = port92_reset_hold;
     dc->vmsd = &vmstate_port92_isa;
     /*
      * Reason: unlike ordinary ISA devices, this one needs additional
