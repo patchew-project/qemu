@@ -342,9 +342,9 @@ static const VMStateDescription vmstate_cg3 = {
     }
 };
 
-static void cg3_reset(DeviceState *d)
+static void cg3_reset_hold(Object *obj, ResetType type)
 {
-    CG3State *s = CG3(d);
+    CG3State *s = CG3(obj);
 
     /* Initialize palette */
     memset(s->r, 0, 256);
@@ -366,9 +366,10 @@ static const Property cg3_properties[] = {
 static void cg3_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = cg3_realizefn;
-    device_class_set_legacy_reset(dc, cg3_reset);
+    rc->phases.hold = cg3_reset_hold;
     dc->vmsd = &vmstate_cg3;
     device_class_set_props(dc, cg3_properties);
 }
