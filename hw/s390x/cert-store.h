@@ -19,6 +19,7 @@
 
 struct S390IPLCertificate {
     uint8_t name[CERT_NAME_MAX_LEN];
+    uint8_t fingerprint[QCRYPTO_HASH_DIGEST_LEN_SHA256];
     size_t  size;
     size_t  der_size;
     uint8_t *raw;

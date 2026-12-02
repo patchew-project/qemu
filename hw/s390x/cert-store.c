@@ -28,6 +28,7 @@ static S390IPLCertificate *init_cert(char *path, Error **errp)
 {
     int rc;
     size_t size;
+    size_t fp_len;
     size_t der_len;
     char name[CERT_NAME_MAX_LEN];
     g_autofree char *buf = NULL;
@@ -52,6 +53,19 @@ static S390IPLCertificate *init_cert(char *path, Error **errp)
     }
 
     cert = g_new0(S390IPLCertificate, 1);
+
+    fp_len = QCRYPTO_HASH_DIGEST_LEN_SHA256;
+    rc = qcrypto_get_x509_cert_fingerprint((uint8_t *)buf, size,
+                                           QCRYPTO_HASH_ALGO_SHA256,
+                                           cert->fingerprint, &fp_len,
+                                           &local_err);
+    if (rc != 0) {
+        error_propagate_prepend(errp, local_err,
+                                "Failed to get fingerprint for %s: ", path);
+        g_free(cert);
+        return NULL;
+    }
+
     cert->size = size;
     /*
      * Store DER length only - reused for size calculation.
