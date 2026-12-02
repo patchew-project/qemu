@@ -192,9 +192,9 @@ static void omap_gpio_reset(struct omap_gpio_s *s)
     s->pins = ~0;
 }
 
-static void omap_gpif_reset(DeviceState *dev)
+static void omap_gpif_reset_hold(Object *obj, ResetType type)
 {
-    Omap1GpioState *s = OMAP1_GPIO(dev);
+    Omap1GpioState *s = OMAP1_GPIO(obj);
 
     omap_gpio_reset(&s->omap1);
 }
@@ -230,9 +230,10 @@ void omap_gpio_set_clk(Omap1GpioState *gpio, omap_clk clk)
 static void omap_gpio_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = omap_gpio_realize;
-    device_class_set_legacy_reset(dc, omap_gpif_reset);
+    rc->phases.hold = omap_gpif_reset_hold;
     /* Reason: pointer property "clk" */
     dc->user_creatable = false;
 }
