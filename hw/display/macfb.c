@@ -751,15 +751,15 @@ static void macfb_nubus_unrealize(DeviceState *dev)
     qemu_free_irq(ms->irq);
 }
 
-static void macfb_sysbus_reset(DeviceState *d)
+static void macfb_sysbus_reset_hold(Object *obj, ResetType type)
 {
-    MacfbSysBusState *s = MACFB(d);
+    MacfbSysBusState *s = MACFB(obj);
     macfb_reset(&s->macfb);
 }
 
-static void macfb_nubus_reset(DeviceState *d)
+static void macfb_nubus_reset_hold(Object *obj, ResetType type)
 {
-    MacfbNubusState *s = NUBUS_MACFB(d);
+    MacfbNubusState *s = NUBUS_MACFB(obj);
     macfb_reset(&s->macfb);
 }
 
@@ -802,10 +802,11 @@ static const VMStateDescription vmstate_macfb_nubus = {
 static void macfb_sysbus_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = macfb_sysbus_realize;
     dc->desc = "SysBus Macintosh framebuffer";
-    device_class_set_legacy_reset(dc, macfb_sysbus_reset);
+    rc->phases.hold = macfb_sysbus_reset_hold;
     dc->vmsd = &vmstate_macfb_sysbus;
     device_class_set_props(dc, macfb_sysbus_properties);
 }
@@ -813,6 +814,7 @@ static void macfb_sysbus_class_init(ObjectClass *klass, const void *data)
 static void macfb_nubus_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
     MacfbNubusDeviceClass *ndc = NUBUS_MACFB_CLASS(klass);
 
     device_class_set_parent_realize(dc, macfb_nubus_realize,
@@ -820,7 +822,7 @@ static void macfb_nubus_class_init(ObjectClass *klass, const void *data)
     device_class_set_parent_unrealize(dc, macfb_nubus_unrealize,
                                       &ndc->parent_unrealize);
     dc->desc = "Nubus Macintosh framebuffer";
-    device_class_set_legacy_reset(dc, macfb_nubus_reset);
+    rc->phases.hold = macfb_nubus_reset_hold;
     dc->vmsd = &vmstate_macfb_nubus;
     set_bit(DEVICE_CATEGORY_DISPLAY, dc->categories);
     device_class_set_props(dc, macfb_nubus_properties);
