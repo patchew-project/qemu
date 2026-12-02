@@ -93,9 +93,9 @@ static const MemoryRegionOps aux_ops = {
     },
 };
 
-static void dpcd_reset(DeviceState *dev)
+static void dpcd_reset_hold(Object *obj, ResetType type)
 {
-    DPCDState *s = DPCD(dev);
+    DPCDState *s = DPCD(obj);
 
     memset(&(s->dpcd_info), 0, sizeof(s->dpcd_info));
 
@@ -144,8 +144,9 @@ static const VMStateDescription vmstate_dpcd = {
 static void dpcd_class_init(ObjectClass *oc, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(oc);
+    ResettableClass *rc = RESETTABLE_CLASS(oc);
 
-    device_class_set_legacy_reset(dc, dpcd_reset);
+    rc->phases.hold = dpcd_reset_hold;
     dc->vmsd = &vmstate_dpcd;
 }
 
