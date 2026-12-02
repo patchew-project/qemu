@@ -51,9 +51,9 @@ static const VMStateDescription vmstate_gpio_key = {
     }
 };
 
-static void gpio_key_reset(DeviceState *dev)
+static void gpio_key_reset_hold(Object *obj, ResetType type)
 {
-    GPIOKEYState *s = GPIOKEY(dev);
+    GPIOKEYState *s = GPIOKEY(obj);
 
     timer_del(s->timer);
 }
@@ -88,10 +88,11 @@ static void gpio_key_realize(DeviceState *dev, Error **errp)
 static void gpio_key_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = gpio_key_realize;
     dc->vmsd = &vmstate_gpio_key;
-    device_class_set_legacy_reset(dc, gpio_key_reset);
+    rc->phases.hold = gpio_key_reset_hold;
 }
 
 static const TypeInfo gpio_key_info = {
