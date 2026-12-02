@@ -77,7 +77,6 @@ static inline bool is_user(DisasContext *dc)
 /* Include the auto-generated decoder.  */
 #include "decode-insns.c.inc"
 
-static TCGv_i32 cpu_sr;
 static TCGv_i32 cpu_regs[32];
 static TCGv_i32 cpu_pc;
 static TCGv_i32 jmp_pc;         /* l.jr/l.jalr temp pc */
@@ -87,7 +86,6 @@ static TCGv_i32 cpu_sr_cy;      /* carry (unsigned overflow) */
 static TCGv_i32 cpu_sr_ov;      /* signed overflow */
 static TCGv_i32 cpu_lock_addr;
 static TCGv_i32 cpu_lock_value;
-static TCGv_i32 fpcsr;
 static TCGv_i64 cpu_mac;        /* MACHI:MACLO */
 static TCGv_i32 cpu_dflag;
 
@@ -101,8 +99,6 @@ void openrisc_translate_init(void)
     };
     int i;
 
-    cpu_sr = tcg_global_mem_new_i32(tcg_env,
-                                offsetof(CPUOpenRISCState, sr), "sr");
     cpu_dflag = tcg_global_mem_new_i32(tcg_env,
                                        offsetof(CPUOpenRISCState, dflag),
                                        "dflag");
@@ -124,9 +120,6 @@ void openrisc_translate_init(void)
     cpu_lock_value = tcg_global_mem_new_i32(tcg_env,
                                         offsetof(CPUOpenRISCState, lock_value),
                                         "lock_value");
-    fpcsr = tcg_global_mem_new_i32(tcg_env,
-                                   offsetof(CPUOpenRISCState, fpcsr),
-                                   "fpcsr");
     cpu_mac = tcg_global_mem_new_i64(tcg_env,
                                      offsetof(CPUOpenRISCState, mac),
                                      "mac");
