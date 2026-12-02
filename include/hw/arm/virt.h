@@ -100,6 +100,8 @@ enum {
     VIRT_GWDT_WS0,
     VIRT_GWDT_REFRESH,
     VIRT_GWDT_CONTROL,
+    VIRT_SECURE_SPI,
+    VIRT_SECURE_SPI_GPIO,
     VIRT_LOWMEMMAP_LAST,
 };
 
@@ -166,6 +168,7 @@ struct VirtMachineState {
     FWCfgState *fw_cfg;
     PFlashCFI01 *flash[2];
     bool secure;
+    bool secure_spi;
     bool highmem;
     bool highmem_compact;
     bool highmem_cxl;

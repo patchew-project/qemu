@@ -62,6 +62,10 @@
 #include "hw/core/sysbus-fdt.h"
 #include "hw/core/platform-bus.h"
 #include "hw/core/qdev-properties.h"
+#include "hw/core/qdev-properties-system.h"
+#include "hw/ssi/ssi.h"
+#include "system/blockdev.h"
+#include "system/block-backend.h"
 #include "hw/arm/fdt.h"
 #include "hw/intc/arm_gic.h"
 #include "hw/intc/arm_gicv3_common.h"
@@ -210,6 +214,8 @@ static const MemMapEntry base_memmap[] = {
     [VIRT_PVTIME] =             { 0x090a0000, 0x00010000 },
     [VIRT_SECURE_GPIO] =        { 0x090b0000, 0x00001000 },
     [VIRT_ACPI_PCIHP] =         { 0x090c0000, ACPI_PCIHP_SIZE },
+    [VIRT_SECURE_SPI] =         { 0x090d0000, 0x00001000 },
+    [VIRT_SECURE_SPI_GPIO] =    { 0x090e0000, 0x00001000 },
     [VIRT_MMIO] =               { 0x0a000000, 0x00000200 },
     /* ...repeating for a total of NUM_VIRTIO_TRANSPORTS, each of that size */
     [VIRT_PLATFORM_BUS] =       { 0x0c000000, 0x02000000 },
@@ -267,6 +273,8 @@ static const int a15irqmap[] = {
     [VIRT_UART1] = 8,
     [VIRT_ACPI_GED] = 9,
     [VIRT_GWDT_WS0] = 10,
+    [VIRT_SECURE_SPI] = 11,
+    [VIRT_SECURE_SPI_GPIO] = 12,
     [VIRT_MMIO] = 16, /* ...to 16 + NUM_VIRTIO_TRANSPORTS - 1 */
     [VIRT_GIC_V2M] = 48, /* ...to 48 + NUM_GICV2M_SPIS - 1 */
     [VIRT_SMMU] = 74,    /* ...to 74 + NUM_SMMU_IRQS - 1 */
@@ -1716,6 +1724,109 @@ static void create_gpio_devices(const VirtMachineState *vms, int gpio,
     } else {
         create_secure_gpio_pwr(ms->fdt, pl061_dev, phandle);
     }
+}
+
+/* Line of the secure SPI PL061 that drives the flash CS# */
+#define SECURE_SPI_GPIO_CS 0
+
+/*
+ * Secure-World-only PL022 SPI controller with a SPI NOR flash, for
+ * firmware such as OP-TEE that keeps its data in flash. The PL022 has
+ * no chip select output, so the flash CS# is driven by a dedicated PL061
+ * GPIO controller. The flash contents come from "-drive if=mtd,index=0".
+ */
+static void create_secure_spi(const VirtMachineState *vms, MemoryRegion *mem)
+{
+    hwaddr base = vms->memmap[VIRT_SECURE_SPI].base;
+    hwaddr size = vms->memmap[VIRT_SECURE_SPI].size;
+    hwaddr gpio_base = vms->memmap[VIRT_SECURE_SPI_GPIO].base;
+    hwaddr gpio_size = vms->memmap[VIRT_SECURE_SPI_GPIO].size;
+    int irq = vms->irqmap[VIRT_SECURE_SPI];
+    int gpio_irq = vms->irqmap[VIRT_SECURE_SPI_GPIO];
+    const char gpio_compat[] = "arm,pl061\0arm,primecell";
+    const char spi_compat[] = "arm,pl022\0arm,primecell";
+    const char spi_clocknames[] = "sspclk\0apb_pclk";
+    MachineState *ms = MACHINE(vms);
+    DeviceState *pl022, *pl061, *flash;
+    DriveInfo *dinfo;
+    SysBusDevice *s;
+    SSIBus *bus;
+    uint32_t gpio_phandle;
+    char *gpio_node, *spi_node, *flash_node;
+
+    pl061 = qdev_new("pl061");
+    /* Keep CS# deasserted until the guest drives it */
+    qdev_prop_set_uint8(pl061, "pullups", BIT(SECURE_SPI_GPIO_CS));
+    qdev_prop_set_uint8(pl061, "pulldowns", 0xff & ~BIT(SECURE_SPI_GPIO_CS));
+    s = SYS_BUS_DEVICE(pl061);
+    sysbus_realize_and_unref(s, &error_fatal);
+    memory_region_add_subregion(mem, gpio_base, sysbus_mmio_get_region(s, 0));
+    sysbus_connect_irq(s, 0, qdev_get_gpio_in(vms->gic, gpio_irq));
+
+    pl022 = qdev_new("pl022");
+    s = SYS_BUS_DEVICE(pl022);
+    sysbus_realize_and_unref(s, &error_fatal);
+    memory_region_add_subregion(mem, base, sysbus_mmio_get_region(s, 0));
+    sysbus_connect_irq(s, 0, qdev_get_gpio_in(vms->gic, irq));
+    bus = (SSIBus *)qdev_get_child_bus(pl022, "ssi");
+
+    flash = qdev_new("w25q256");
+    dinfo = drive_get(IF_MTD, 0, 0);
+    if (dinfo) {
+        qdev_prop_set_drive_err(flash, "drive", blk_by_legacy_dinfo(dinfo),
+                                &error_fatal);
+    }
+    ssi_realize_and_unref(flash, bus, &error_fatal);
+    qdev_connect_gpio_out(pl061, SECURE_SPI_GPIO_CS,
+                          qdev_get_gpio_in_named(flash, SSI_GPIO_CS, 0));
+
+    gpio_phandle = qemu_fdt_alloc_phandle(ms->fdt);
+    gpio_node = g_strdup_printf("/pl061@%" PRIx64, gpio_base);
+    qemu_fdt_add_subnode(ms->fdt, gpio_node);
+    qemu_fdt_setprop_sized_cells(ms->fdt, gpio_node, "reg",
+                                 2, gpio_base, 2, gpio_size);
+    qemu_fdt_setprop(ms->fdt, gpio_node, "compatible",
+                     gpio_compat, sizeof(gpio_compat));
+    qemu_fdt_setprop_cell(ms->fdt, gpio_node, "#gpio-cells", 2);
+    qemu_fdt_setprop(ms->fdt, gpio_node, "gpio-controller", NULL, 0);
+    qemu_fdt_setprop_cells(ms->fdt, gpio_node, "interrupts",
+                           gic_fdt_irq_type_spi(vms), gpio_irq,
+                           GIC_FDT_IRQ_FLAGS_LEVEL_HI);
+    qemu_fdt_setprop_cell(ms->fdt, gpio_node, "clocks", vms->clock_phandle);
+    qemu_fdt_setprop_string(ms->fdt, gpio_node, "clock-names", "apb_pclk");
+    qemu_fdt_setprop_cell(ms->fdt, gpio_node, "phandle", gpio_phandle);
+    qemu_fdt_setprop_string(ms->fdt, gpio_node, "status", "disabled");
+    qemu_fdt_setprop_string(ms->fdt, gpio_node, "secure-status", "okay");
+
+    spi_node = g_strdup_printf("/spi@%" PRIx64, base);
+    qemu_fdt_add_subnode(ms->fdt, spi_node);
+    qemu_fdt_setprop_sized_cells(ms->fdt, spi_node, "reg", 2, base, 2, size);
+    qemu_fdt_setprop(ms->fdt, spi_node, "compatible",
+                     spi_compat, sizeof(spi_compat));
+    qemu_fdt_setprop_cells(ms->fdt, spi_node, "interrupts",
+                           gic_fdt_irq_type_spi(vms), irq,
+                           GIC_FDT_IRQ_FLAGS_LEVEL_HI);
+    qemu_fdt_setprop_cells(ms->fdt, spi_node, "clocks",
+                           vms->clock_phandle, vms->clock_phandle);
+    qemu_fdt_setprop(ms->fdt, spi_node, "clock-names",
+                     spi_clocknames, sizeof(spi_clocknames));
+    qemu_fdt_setprop_cell(ms->fdt, spi_node, "#address-cells", 1);
+    qemu_fdt_setprop_cell(ms->fdt, spi_node, "#size-cells", 0);
+    /* CS# is active low */
+    qemu_fdt_setprop_cells(ms->fdt, spi_node, "cs-gpios",
+                           gpio_phandle, SECURE_SPI_GPIO_CS, 1);
+    qemu_fdt_setprop_string(ms->fdt, spi_node, "status", "disabled");
+    qemu_fdt_setprop_string(ms->fdt, spi_node, "secure-status", "okay");
+
+    flash_node = g_strdup_printf("%s/flash@0", spi_node);
+    qemu_fdt_add_subnode(ms->fdt, flash_node);
+    qemu_fdt_setprop_string(ms->fdt, flash_node, "compatible", "jedec,spi-nor");
+    qemu_fdt_setprop_cell(ms->fdt, flash_node, "reg", 0);
+    qemu_fdt_setprop_cell(ms->fdt, flash_node, "spi-max-frequency", 12000000);
+
+    g_free(flash_node);
+    g_free(spi_node);
+    g_free(gpio_node);
 }
 
 static void create_virtio_devices(const VirtMachineState *vms)
@@ -3235,6 +3346,14 @@ static void machvirt_init(MachineState *machine)
         create_gpio_devices(vms, VIRT_SECURE_GPIO, secure_sysmem);
     }
 
+    if (vms->secure_spi) {
+        if (!vms->secure) {
+            error_report("mach-virt: secure-spi=on requires secure=on");
+            exit(1);
+        }
+        create_secure_spi(vms, secure_sysmem);
+    }
+
      /* connect powerdown request */
      vms->powerdown_notifier.notify = virt_powerdown_req;
      qemu_register_powerdown_notifier(&vms->powerdown_notifier);
@@ -3287,6 +3406,20 @@ static void virt_set_secure(Object *obj, bool value, Error **errp)
     VirtMachineState *vms = VIRT_MACHINE(obj);
 
     vms->secure = value;
+}
+
+static bool virt_get_secure_spi(Object *obj, Error **errp)
+{
+    VirtMachineState *vms = VIRT_MACHINE(obj);
+
+    return vms->secure_spi;
+}
+
+static void virt_set_secure_spi(Object *obj, bool value, Error **errp)
+{
+    VirtMachineState *vms = VIRT_MACHINE(obj);
+
+    vms->secure_spi = value;
 }
 
 static bool virt_get_virt(Object *obj, Error **errp)
@@ -4227,6 +4360,13 @@ static void virt_machine_class_init(ObjectClass *oc, const void *data)
     object_class_property_set_description(oc, "secure",
                                                 "Set on/off to enable/disable the ARM "
                                                 "Security Extensions (TrustZone)");
+
+    object_class_property_add_bool(oc, "secure-spi", virt_get_secure_spi,
+                                   virt_set_secure_spi);
+    object_class_property_set_description(oc, "secure-spi",
+                                          "Set on/off to add a Secure-World-only "
+                                          "PL022 SPI controller with a SPI NOR "
+                                          "flash (requires secure=on)");
 
     object_class_property_add_bool(oc, "virtualization", virt_get_virt,
                                    virt_set_virt);

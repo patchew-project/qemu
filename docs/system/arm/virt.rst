@@ -56,6 +56,8 @@ The virt board supports:
   - A second PL061 GPIO controller, with GPIO lines for triggering
     a system reset or system poweroff
   - A secure flash memory
+  - An optional PL022 SPI controller with a SPI NOR flash
+    (see ``secure-spi``)
   - 16MB of secure RAM
 
 The second NonSecure UART only exists if a backend is configured
@@ -111,6 +113,15 @@ The following machine-specific options are supported:
 secure
   Set ``on``/``off`` to enable/disable emulating a guest CPU which implements the
   Arm Security Extensions (TrustZone). The default is ``off``.
+
+secure-spi
+  Set ``on``/``off`` to enable/disable a Secure-World-only PL022 SPI
+  controller with a 32MB Winbond W25Q256 SPI NOR flash. The PL022 has no
+  chip select output, so a dedicated Secure-World-only PL061 GPIO
+  controller drives the flash chip select on its line 0. The flash
+  contents are backed by ``-drive if=mtd,index=0``; without it the flash
+  starts erased and its contents are lost at exit. Requires ``secure=on``.
+  The default is ``off``.
 
 virtualization
   Set ``on``/``off`` to enable/disable emulating a guest CPU which implements the
