@@ -1147,9 +1147,9 @@ static void ati_vga_realize(PCIDevice *dev, Error **errp)
     timer_init_ns(&s->vblank_timer, QEMU_CLOCK_VIRTUAL, ati_vga_vblank_irq, s);
 }
 
-static void ati_vga_reset(DeviceState *dev)
+static void ati_vga_reset_hold(Object *obj, ResetType type)
 {
-    ATIVGAState *s = ATI_VGA(dev);
+    ATIVGAState *s = ATI_VGA(obj);
 
     timer_del(&s->vblank_timer);
     ati_vga_update_irq(s);
@@ -1187,9 +1187,10 @@ static const Property ati_vga_properties[] = {
 static void ati_vga_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
     PCIDeviceClass *k = PCI_DEVICE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, ati_vga_reset);
+    rc->phases.hold = ati_vga_reset_hold;
     device_class_set_props(dc, ati_vga_properties);
     dc->hotpluggable = false;
     set_bit(DEVICE_CATEGORY_DISPLAY, dc->categories);
