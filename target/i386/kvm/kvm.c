@@ -146,7 +146,9 @@ static bool has_msr_feature_control;
 static bool has_msr_misc_enable;
 static bool has_msr_smbase;
 static bool has_msr_bndcfgs;
+#ifdef TARGET_X86_64
 static int lm_capable_kernel;
+#endif
 static bool has_msr_hv_hypercall;
 static bool has_msr_hv_crash;
 static bool has_msr_hv_reset;
@@ -3477,7 +3479,9 @@ static int xen_init(MachineState *ms, KVMState *s)
 int kvm_arch_init(MachineState *ms, KVMState *s)
 {
     int ret;
+#ifdef TARGET_X86_64
     struct utsname utsname;
+#endif
     Error *local_err = NULL;
     static bool first = true;
 
@@ -3524,8 +3528,10 @@ int kvm_arch_init(MachineState *ms, KVMState *s)
         return ret;
     }
 
+#ifdef TARGET_X86_64
     uname(&utsname);
     lm_capable_kernel = strcmp(utsname.machine, "x86_64") == 0;
+#endif
 
     ret = kvm_vm_set_identity_map_addr(s, KVM_IDENTITY_BASE);
     if (ret < 0) {
