@@ -34,9 +34,9 @@
     }                                                                          \
 } while (0)
 
-static void i2c_ddc_reset(DeviceState *ds)
+static void i2c_ddc_reset_hold(Object *obj, ResetType type)
 {
-    I2CDDCState *s = I2CDDC(ds);
+    I2CDDCState *s = I2CDDC(obj);
 
     s->firstbyte = false;
     s->reg = 0;
@@ -102,9 +102,10 @@ static const Property i2c_ddc_properties[] = {
 static void i2c_ddc_class_init(ObjectClass *oc, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(oc);
+    ResettableClass *rc = RESETTABLE_CLASS(oc);
     I2CSlaveClass *isc = I2C_SLAVE_CLASS(oc);
 
-    device_class_set_legacy_reset(dc, i2c_ddc_reset);
+    rc->phases.hold = i2c_ddc_reset_hold;
     dc->vmsd = &vmstate_i2c_ddc;
     device_class_set_props(dc, i2c_ddc_properties);
     isc->event = i2c_ddc_event;
