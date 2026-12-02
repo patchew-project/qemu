@@ -1322,9 +1322,9 @@ static bool exynos4210_fimd_update(void *opaque)
     return true;
 }
 
-static void exynos4210_fimd_reset(DeviceState *d)
+static void exynos4210_fimd_reset_hold(Object *obj, ResetType type)
 {
-    Exynos4210fimdState *s = EXYNOS4210_FIMD(d);
+    Exynos4210fimdState *s = EXYNOS4210_FIMD(obj);
     unsigned w;
 
     DPRINT_TRACE("Display controller reset\n");
@@ -1940,9 +1940,10 @@ static void exynos4210_fimd_realize(DeviceState *dev, Error **errp)
 static void exynos4210_fimd_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->vmsd = &exynos4210_fimd_vmstate;
-    device_class_set_legacy_reset(dc, exynos4210_fimd_reset);
+    rc->phases.hold = exynos4210_fimd_reset_hold;
     dc->realize = exynos4210_fimd_realize;
     device_class_set_props(dc, exynos4210_fimd_properties);
 }
