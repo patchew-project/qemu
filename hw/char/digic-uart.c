@@ -136,9 +136,9 @@ static void uart_event(void *opaque, QEMUChrEvent event)
 {
 }
 
-static void digic_uart_reset(DeviceState *d)
+static void digic_uart_reset_hold(Object *obj, ResetType type)
 {
-    DigicUartState *s = DIGIC_UART(d);
+    DigicUartState *s = DIGIC_UART(obj);
 
     s->reg_rx = 0;
     s->reg_st = ST_TX_RDY;
@@ -179,9 +179,10 @@ static const Property digic_uart_properties[] = {
 static void digic_uart_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = digic_uart_realize;
-    device_class_set_legacy_reset(dc, digic_uart_reset);
+    rc->phases.hold = digic_uart_reset_hold;
     dc->vmsd = &vmstate_digic_uart;
     device_class_set_props(dc, digic_uart_properties);
 }
