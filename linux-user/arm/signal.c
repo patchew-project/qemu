@@ -95,8 +95,6 @@ QEMU_BUILD_BUG_ON(offsetof(struct sigframe, retcode[3])
 QEMU_BUILD_BUG_ON(offsetof(struct rt_sigframe, sig.retcode[3])
                   != RT_SIGFRAME_RC3_OFFSET);
 
-static abi_ptr sigreturn_fdpic_tramp;
-
 /*
  * Up to 3 words of 'retcode' in the sigframe are code,
  * with retcode[3] being used by fdpic for the function descriptor.
@@ -565,7 +563,6 @@ void setup_sigtramp(abi_ulong sigtramp_page)
     write_arm_sigreturn(&tramp[2 * RETCODE_WORDS], TARGET_NR_rt_sigreturn);
     write_thm_sigreturn(&tramp[3 * RETCODE_WORDS], TARGET_NR_rt_sigreturn);
 
-    sigreturn_fdpic_tramp = sigtramp_page + 4 * RETCODE_BYTES;
     write_arm_fdpic_sigreturn(tramp + 4 * RETCODE_WORDS,
                               offsetof(struct sigframe, retcode[3]));
     write_thm_fdpic_sigreturn(tramp + 5 * RETCODE_WORDS,
