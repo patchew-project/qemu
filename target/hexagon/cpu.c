@@ -868,6 +868,21 @@ static bool hexagon_tlb_fill(CPUState *cs, vaddr address, int size,
     do_raise_exception(env, cs->exception_index, env->gpr[HEX_REG_PC], retaddr);
 }
 
+/*
+ * A TLB miss due to icinva reports the faulting page, not the address, and
+ * has its own cause code.
+ */
+G_NORETURN void hexagon_raise_icinva_tlbmiss(CPUHexagonState *env, uint32_t VA,
+                                             uintptr_t retaddr)
+{
+    CPUState *cs = env_cpu(env);
+
+    set_badva_regs(env, VA & TARGET_PAGE_MASK, 0, MMU_INST_FETCH);
+    cs->exception_index = HEX_EVENT_TLB_MISS_X;
+    env->cause_code = HEX_CAUSE_TLBMISSX_CAUSE_ICINVA;
+    do_raise_exception(env, cs->exception_index, env->gpr[HEX_REG_PC], retaddr);
+}
+
 #include "hw/core/sysemu-cpu-ops.h"
 
 static const struct SysemuCPUOps hexagon_sysemu_ops = {

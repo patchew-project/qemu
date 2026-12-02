@@ -914,6 +914,7 @@ void hexagon_cpu_do_interrupt(CPUState *cs)
         switch (env->cause_code) {
         case HEX_CAUSE_TLBMISSX_CAUSE_NORMAL:
         case HEX_CAUSE_TLBMISSX_CAUSE_NEXTPAGE:
+        case HEX_CAUSE_TLBMISSX_CAUSE_ICINVA:
             qemu_log_mask(CPU_LOG_MMU,
                           "TLB miss EX exception (0x%02" PRIx32 ") caught: "
                           "Cause code (0x%" PRIx32 ") "

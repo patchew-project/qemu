@@ -59,6 +59,8 @@ void G_NORETURN do_raise_exception(CPUHexagonState *env,
 })
 
 #ifndef CONFIG_USER_ONLY
+void G_NORETURN hexagon_raise_icinva_tlbmiss(CPUHexagonState *env, uint32_t VA,
+                                             uintptr_t retaddr);
 extern const VMStateDescription vmstate_hexagon_cpu;
 #endif
 

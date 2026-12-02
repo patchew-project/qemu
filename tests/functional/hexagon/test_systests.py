@@ -22,9 +22,9 @@ class SysTestsStandaloneTests(QemuSystemTest):
 
     ASSET_TARBALL = Asset(
         "https://github.com/qualcomm/qemu-hexagon-testing/releases/"
-        "download/v0.3.1/systests_standalone.tar.gz",
-        "40163fa94d67a63e5ef645fc83682e4e"
-        "b56e1d79a9068614055e74f35d4cf70d",
+        "download/v0.3.8/systests_standalone.tar.gz",
+        "b94d391052cdced7a88a9a859da7325e"
+        "d245592976d973e62e10e0d67025a896",
     )
 
     def setUp(self):
@@ -91,6 +91,10 @@ class SysTestsStandaloneTests(QemuSystemTest):
         """allocframe past FRAMELIMIT in user mode raises the stack limit
         exception at the allocframe packet."""
         self.run_exit_zero("framelimit")
+
+    def test_mmu_cacheops(self):
+        """Cache operations raise TLB miss and privilege exceptions."""
+        self.run_exit_zero("mmu_cacheops")
 
     def test_llsc_on_excp(self):
         """An exception between a load-locked and the store-conditional
