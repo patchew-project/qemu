@@ -297,9 +297,9 @@ static void sifive_gpio_set(void *opaque, int line, int value)
     update_state(s);
 }
 
-static void sifive_gpio_reset(DeviceState *dev)
+static void sifive_gpio_reset_hold(Object *obj, ResetType type)
 {
-    SIFIVEGPIOState *s = SIFIVE_GPIO(dev);
+    SIFIVEGPIOState *s = SIFIVE_GPIO(obj);
 
     s->value = 0;
     s->input_en = 0;
@@ -373,11 +373,12 @@ static void sifive_gpio_realize(DeviceState *dev, Error **errp)
 static void sifive_gpio_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     device_class_set_props(dc, sifive_gpio_properties);
     dc->vmsd = &vmstate_sifive_gpio;
     dc->realize = sifive_gpio_realize;
-    device_class_set_legacy_reset(dc, sifive_gpio_reset);
+    rc->phases.hold = sifive_gpio_reset_hold;
     dc->desc = "SiFive GPIO";
 }
 
