@@ -93,6 +93,13 @@ if config_all_devices.has_key('CONFIG_VIRTIO_GPU')
                                if_true: [files('virtio-gpu-rutabaga.c'), pixman])
     hw_display_modules += {'virtio-gpu-rutabaga': virtio_gpu_rutabaga_ss}
   endif
+
+  if drm_accel.found()
+    virtio_accel_ss = ss.source_set()
+    virtio_accel_ss.add(when: ['CONFIG_VIRTIO_GPU'],
+                        if_true: [files('virtio-accel.c'), drm_accel])
+    hw_display_modules += {'virtio-accel': virtio_accel_ss}
+  endif
 endif
 
 if config_all_devices.has_key('CONFIG_VIRTIO_PCI')
@@ -109,11 +116,19 @@ if config_all_devices.has_key('CONFIG_VIRTIO_PCI')
                              if_true: [files('virtio-gpu-pci-gl.c'), pixman])
     hw_display_modules += {'virtio-gpu-pci-gl': virtio_gpu_pci_gl_ss}
   endif
+
   if rutabaga.found()
     virtio_gpu_pci_rutabaga_ss = ss.source_set()
     virtio_gpu_pci_rutabaga_ss.add(when: ['CONFIG_VIRTIO_GPU', 'CONFIG_VIRTIO_PCI', rutabaga],
                                    if_true: [files('virtio-gpu-pci-rutabaga.c'), pixman])
     hw_display_modules += {'virtio-gpu-pci-rutabaga': virtio_gpu_pci_rutabaga_ss}
+  endif
+
+  if drm_accel.found()
+    virtio_accel_pci_ss = ss.source_set()
+    virtio_accel_pci_ss.add(when: ['CONFIG_VIRTIO_GPU', 'CONFIG_VIRTIO_PCI'],
+                            if_true: [files('virtio-accel-pci.c'), drm_accel])
+    hw_display_modules += {'virtio-accel-pci': virtio_accel_pci_ss}
   endif
 endif
 

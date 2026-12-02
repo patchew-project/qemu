@@ -3006,6 +3006,13 @@ F: docs/system/devices/virtio/virtio-gpu.rst
 F: tests/functional/aarch64/test_virt_gpu.py
 F: tests/functional/x86_64/test_virtio_gpu.py
 
+virtio-accel
+M: Wendy Liang <wendy.liang@amd.com>
+M: Lizhi Hou <lizhi.hou@amd.com>
+S: Maintained
+F: hw/display/virtio-accel.c
+F: hw/display/virtio-accel-pci.c
+
 vhost-user-blk
 M: Raphael Norwitz <rnorwitz@nvidia.com>
 S: Maintained
