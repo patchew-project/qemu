@@ -103,9 +103,9 @@ static void kvaser_pci_irq_handler(void *opaque, int irq_num, int level)
     }
 }
 
-static void kvaser_pci_reset(DeviceState *dev)
+static void kvaser_pci_reset_hold(Object *obj, ResetType type)
 {
-    KvaserPCIState *d = KVASER_PCI_DEV(dev);
+    KvaserPCIState *d = KVASER_PCI_DEV(obj);
     CanSJA1000State *s = &d->sja_state;
 
     can_sja_hardware_reset(s);
@@ -285,6 +285,7 @@ static void kvaser_pci_instance_init(Object *obj)
 static void kvaser_pci_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
     PCIDeviceClass *k = PCI_DEVICE_CLASS(klass);
 
     k->realize = kvaser_pci_realize;
@@ -295,7 +296,7 @@ static void kvaser_pci_class_init(ObjectClass *klass, const void *data)
     k->class_id = 0x00ff00;
     dc->desc = "Kvaser PCICANx";
     dc->vmsd = &vmstate_kvaser_pci;
-    device_class_set_legacy_reset(dc, kvaser_pci_reset);
+    rc->phases.hold = kvaser_pci_reset_hold;
     set_bit(DEVICE_CATEGORY_MISC, dc->categories);
 }
 
