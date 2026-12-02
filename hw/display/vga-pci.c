@@ -324,9 +324,9 @@ static void pci_secondary_vga_init(Object *obj)
                              vga_get_big_endian_fb, vga_set_big_endian_fb);
 }
 
-static void pci_secondary_vga_reset(DeviceState *dev)
+static void pci_secondary_vga_reset_hold(Object *obj, ResetType type)
 {
-    PCIVGAState *d = PCI_VGA(PCI_DEVICE(dev));
+    PCIVGAState *d = PCI_VGA(obj);
     vga_common_reset(&d->vga);
 }
 
@@ -394,13 +394,14 @@ static void vga_class_init(ObjectClass *klass, const void *data)
 static void secondary_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
     PCIDeviceClass *k = PCI_DEVICE_CLASS(klass);
 
     k->realize = pci_secondary_vga_realize;
     k->exit = pci_secondary_vga_exit;
     k->class_id = PCI_CLASS_DISPLAY_OTHER;
     device_class_set_props(dc, secondary_pci_properties);
-    device_class_set_legacy_reset(dc, pci_secondary_vga_reset);
+    rc->phases.hold = pci_secondary_vga_reset_hold;
 }
 
 static const TypeInfo vga_info = {
