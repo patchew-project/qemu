@@ -704,9 +704,9 @@ static const VMStateDescription vmstate_pmu = {
     }
 };
 
-static void pmu_reset(DeviceState *dev)
+static void pmu_reset_hold(Object *obj, ResetType type)
 {
-    PMUState *s = VIA_PMU(dev);
+    PMUState *s = VIA_PMU(obj);
 
     /* OpenBIOS needs to do this? MacOS 9 needs it */
     s->intmask = PMU_INT_ADB | PMU_INT_TICK;
@@ -767,9 +767,10 @@ static const Property pmu_properties[] = {
 static void pmu_class_init(ObjectClass *oc, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(oc);
+    ResettableClass *rc = RESETTABLE_CLASS(oc);
 
     dc->realize = pmu_realize;
-    device_class_set_legacy_reset(dc, pmu_reset);
+    rc->phases.hold = pmu_reset_hold;
     dc->vmsd = &vmstate_pmu;
     device_class_set_props(dc, pmu_properties);
     set_bit(DEVICE_CATEGORY_BRIDGE, dc->categories);
