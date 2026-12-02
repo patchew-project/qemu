@@ -269,9 +269,9 @@ static void imx_spi_soft_reset(IMXSPIState *s)
     }
 }
 
-static void imx_spi_reset(DeviceState *dev)
+static void imx_spi_reset_hold(Object *obj, ResetType type)
 {
-    IMXSPIState *s = IMX_SPI(dev);
+    IMXSPIState *s = IMX_SPI(obj);
 
     imx_spi_common_reset(s);
     s->regs[ECSPI_CONREG] = 0;
@@ -478,10 +478,11 @@ static void imx_spi_realize(DeviceState *dev, Error **errp)
 static void imx_spi_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = imx_spi_realize;
     dc->vmsd = &vmstate_imx_spi;
-    device_class_set_legacy_reset(dc, imx_spi_reset);
+    rc->phases.hold = imx_spi_reset_hold;
     dc->desc = "i.MX SPI Controller";
 }
 
