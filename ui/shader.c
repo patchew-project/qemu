@@ -31,6 +31,8 @@
 #include "ui/shader/texture-blit-vert.h"
 #include "ui/shader/texture-blit-flip-vert.h"
 #include "ui/shader/texture-blit-frag.h"
+#include "ui/shader/texture-blit-oes-vert.h"
+#include "ui/shader/texture-blit-oes-frag.h"
 
 struct QemuGLShader {
     GLint texture_blit_prog;
@@ -146,6 +148,28 @@ end:
     glDeleteShader(frag_shader);
 
     return program;
+}
+
+/*
+ * Program which copies the GL_TEXTURE_EXTERNAL_OES texture bound to texture
+ * unit 0 row by row (no flip) into the current framebuffer.  It has no
+ * vertex attributes: bind any vertex array object and draw a 4 vertex
+ * GL_TRIANGLE_STRIP.  Returns 0 if the program cannot be built.
+ */
+uint32_t qemu_gl_create_texture_blit_oes_program(void)
+{
+    /*
+     * GL_OES_EGL_image_external_essl3 is a GLES extension.  Desktop GL
+     * implementations which import external-only dma-bufs (NVIDIA) accept
+     * it in ESSL shaders without listing it, so leave the decision to the
+     * shader compiler there.
+     */
+    if (!epoxy_is_desktop_gl() &&
+        !epoxy_has_gl_extension("GL_OES_EGL_image_external_essl3")) {
+        return 0;
+    }
+    return qemu_gl_create_compile_link_program(texture_blit_oes_vert_src,
+                                               texture_blit_oes_frag_src);
 }
 
 /* ---------------------------------------------------------------------- */

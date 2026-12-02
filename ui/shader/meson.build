@@ -2,6 +2,8 @@ shaders = [
   ['texture-blit', 'frag'],
   ['texture-blit', 'vert'],
   ['texture-blit-flip', 'vert'],
+  ['texture-blit-oes', 'frag'],
+  ['texture-blit-oes', 'vert'],
 ]
 
 foreach e : shaders
