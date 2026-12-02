@@ -366,9 +366,9 @@ static void xlnx_zynqmp_qspips_update_ixr(XlnxZynqMPQSPIPS *s)
     }
 }
 
-static void xilinx_spips_reset(DeviceState *d)
+static void xilinx_spips_reset_hold(Object *obj, ResetType type)
 {
-    XilinxSPIPS *s = XILINX_SPIPS(d);
+    XilinxSPIPS *s = XILINX_SPIPS(obj);
 
     memset(s->regs, 0, sizeof(s->regs));
 
@@ -392,11 +392,14 @@ static void xilinx_spips_reset(DeviceState *d)
     xilinx_spips_update_cs_lines(s);
 }
 
-static void xlnx_zynqmp_qspips_reset(DeviceState *d)
+static void xlnx_zynqmp_qspips_reset_hold(Object *obj, ResetType type)
 {
-    XlnxZynqMPQSPIPS *s = XLNX_ZYNQMP_QSPIPS(d);
+    XlnxZynqMPQSPIPS *s = XLNX_ZYNQMP_QSPIPS(obj);
+    XilinxSPIPSClass *xsc = XILINX_SPIPS_GET_CLASS(obj);
 
-    xilinx_spips_reset(d);
+    if (xsc->parent_phases.hold) {
+        xsc->parent_phases.hold(obj, type);
+    }
 
     memset(s->regs, 0, sizeof(s->regs));
 
@@ -1502,10 +1505,11 @@ static void xilinx_qspips_class_init(ObjectClass *klass, const void *data)
 static void xilinx_spips_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
     XilinxSPIPSClass *xsc = XILINX_SPIPS_CLASS(klass);
 
     dc->realize = xilinx_spips_realize;
-    device_class_set_legacy_reset(dc, xilinx_spips_reset);
+    rc->phases.hold = xilinx_spips_reset_hold;
     device_class_set_props(dc, xilinx_spips_properties);
     dc->vmsd = &vmstate_xilinx_spips;
 
@@ -1518,10 +1522,13 @@ static void xilinx_spips_class_init(ObjectClass *klass, const void *data)
 static void xlnx_zynqmp_qspips_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
     XilinxSPIPSClass *xsc = XILINX_SPIPS_CLASS(klass);
 
     dc->realize = xlnx_zynqmp_qspips_realize;
-    device_class_set_legacy_reset(dc, xlnx_zynqmp_qspips_reset);
+    resettable_class_set_parent_phases(rc, NULL,
+                                       xlnx_zynqmp_qspips_reset_hold,
+                                       NULL, &xsc->parent_phases);
     dc->vmsd = &vmstate_xlnx_zynqmp_qspips;
     device_class_set_props(dc, xilinx_zynqmp_qspips_properties);
     xsc->reg_ops = &xlnx_zynqmp_qspips_ops;

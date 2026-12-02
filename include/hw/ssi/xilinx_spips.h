@@ -125,6 +125,7 @@ struct XlnxZynqMPQSPIPS {
 
 struct XilinxSPIPSClass {
     SysBusDeviceClass parent_class;
+    ResettablePhases parent_phases;
 
     const MemoryRegionOps *reg_ops;
     uint64_t reg_size;
