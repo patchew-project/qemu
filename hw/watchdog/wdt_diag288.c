@@ -30,9 +30,9 @@ static const VMStateDescription vmstate_diag288 = {
     }
 };
 
-static void wdt_diag288_reset(DeviceState *dev)
+static void wdt_diag288_reset_hold(Object *obj, ResetType type)
 {
-    DIAG288State *diag288 = DIAG288(dev);
+    DIAG288State *diag288 = DIAG288(obj);
 
     diag288->enabled = false;
     timer_del(diag288->timer);
@@ -42,7 +42,7 @@ static void diag288_reset(void *opaque)
 {
     DeviceState *diag288 = opaque;
 
-    wdt_diag288_reset(diag288);
+    device_cold_reset(diag288);
 }
 
 static void diag288_timer_expired(void *dev)
@@ -58,7 +58,7 @@ static void diag288_timer_expired(void *dev)
     case WATCHDOG_ACTION_PAUSE:
         break;
     default:
-        wdt_diag288_reset(dev);
+        device_cold_reset(dev);
     }
     watchdog_perform_action();
 }
@@ -111,11 +111,12 @@ static void wdt_diag288_unrealize(DeviceState *dev)
 static void wdt_diag288_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
     DIAG288Class *diag288 = DIAG288_CLASS(klass);
 
     dc->realize = wdt_diag288_realize;
     dc->unrealize = wdt_diag288_unrealize;
-    device_class_set_legacy_reset(dc, wdt_diag288_reset);
+    rc->phases.hold = wdt_diag288_reset_hold;
     dc->hotpluggable = false;
     set_bit(DEVICE_CATEGORY_WATCHDOG, dc->categories);
     dc->vmsd = &vmstate_diag288;
