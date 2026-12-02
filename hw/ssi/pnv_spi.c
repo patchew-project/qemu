@@ -1010,9 +1010,9 @@ static void operation_sequencer(PnvSpi *s)
  * The SPIC engine reset does not have any affect on the attached devices.
  * Reset handling of any attached devices is beyond the scope of the engine.
  */
-static void do_reset(DeviceState *dev)
+static void pnv_spi_reset_hold(Object *obj, ResetType type)
 {
-    PnvSpi *s = PNV_SPI(dev);
+    PnvSpi *s = PNV_SPI(obj);
     DeviceState *ssi_dev;
 
     trace_pnv_spi_reset();
@@ -1240,9 +1240,11 @@ static void pnv_spi_class_init(ObjectClass *klass, const void *data)
     xscomc->dt_xscom = pnv_spi_dt_xscom;
 
     dc->desc = "PowerNV SPI";
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
+
     dc->realize = pnv_spi_realize;
     dc->unrealize = pnv_spi_unrealize;
-    device_class_set_legacy_reset(dc, do_reset);
+    rc->phases.hold = pnv_spi_reset_hold;
     dc->vmsd = &pnv_spi_vmstate;
     device_class_set_props(dc, pnv_spi_properties);
 }
