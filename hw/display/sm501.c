@@ -2121,9 +2121,9 @@ static const Property sm501_sysbus_properties[] = {
     DEFINE_PROP_UINT8("x-pixman", SM501SysBusState, state.use_pixman, DEFAULT_X_PIXMAN),
 };
 
-static void sm501_reset_sysbus(DeviceState *dev)
+static void sm501_reset_sysbus_hold(Object *obj, ResetType type)
 {
-    SM501SysBusState *s = SYSBUS_SM501(dev);
+    SM501SysBusState *s = SYSBUS_SM501(obj);
     sm501_reset(&s->state);
 }
 
@@ -2141,12 +2141,13 @@ static const VMStateDescription vmstate_sm501_sysbus = {
 static void sm501_sysbus_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = sm501_realize_sysbus;
     set_bit(DEVICE_CATEGORY_DISPLAY, dc->categories);
     dc->desc = "SM501 Multimedia Companion";
     device_class_set_props(dc, sm501_sysbus_properties);
-    device_class_set_legacy_reset(dc, sm501_reset_sysbus);
+    rc->phases.hold = sm501_reset_sysbus_hold;
     dc->vmsd = &vmstate_sm501_sysbus;
 }
 
@@ -2208,9 +2209,9 @@ static const Property sm501_pci_properties[] = {
     DEFINE_PROP_UINT8("x-pixman", SM501PCIState, state.use_pixman, DEFAULT_X_PIXMAN),
 };
 
-static void sm501_reset_pci(DeviceState *dev)
+static void sm501_reset_pci_hold(Object *obj, ResetType type)
 {
-    SM501PCIState *s = PCI_SM501(dev);
+    SM501PCIState *s = PCI_SM501(obj);
     sm501_reset(&s->state);
     /* Bits 2:0 of misc_control register is 001 for PCI */
     s->state.misc_control |= 1;
@@ -2231,6 +2232,7 @@ static const VMStateDescription vmstate_sm501_pci = {
 static void sm501_pci_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
     PCIDeviceClass *k = PCI_DEVICE_CLASS(klass);
 
     k->realize = sm501_realize_pci;
@@ -2240,7 +2242,7 @@ static void sm501_pci_class_init(ObjectClass *klass, const void *data)
     set_bit(DEVICE_CATEGORY_DISPLAY, dc->categories);
     dc->desc = "SM501 Display Controller";
     device_class_set_props(dc, sm501_pci_properties);
-    device_class_set_legacy_reset(dc, sm501_reset_pci);
+    rc->phases.hold = sm501_reset_pci_hold;
     dc->hotpluggable = false;
     dc->vmsd = &vmstate_sm501_pci;
 }
