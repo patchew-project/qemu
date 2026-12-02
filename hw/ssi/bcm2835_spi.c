@@ -233,9 +233,9 @@ static void bcm2835_spi_realize(DeviceState *dev, Error **errp)
     fifo8_create(&s->tx_fifo, FIFO_SIZE);
     fifo8_create(&s->rx_fifo, FIFO_SIZE);
 }
-static void bcm2835_spi_reset(DeviceState *dev)
+static void bcm2835_spi_reset_hold(Object *obj, ResetType type)
 {
-    BCM2835SPIState *s = BCM2835_SPI(dev);
+    BCM2835SPIState *s = BCM2835_SPI(obj);
 
     fifo8_reset(&s->tx_fifo);
     fifo8_reset(&s->rx_fifo);
@@ -267,8 +267,9 @@ static const VMStateDescription vmstate_bcm2835_spi = {
 static void bcm2835_spi_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, bcm2835_spi_reset);
+    rc->phases.hold = bcm2835_spi_reset_hold;
     dc->realize = bcm2835_spi_realize;
     dc->vmsd = &vmstate_bcm2835_spi;
 }
