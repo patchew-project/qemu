@@ -309,9 +309,9 @@ static const MemoryRegionOps uart_ops = {
     .endianness = DEVICE_LITTLE_ENDIAN,
 };
 
-static void cmsdk_apb_uart_reset(DeviceState *dev)
+static void cmsdk_apb_uart_reset_hold(Object *obj, ResetType type)
 {
-    CMSDKAPBUART *s = CMSDK_APB_UART(dev);
+    CMSDKAPBUART *s = CMSDK_APB_UART(obj);
 
     trace_cmsdk_apb_uart_reset();
     uart_cancel_transmit(s);
@@ -390,10 +390,11 @@ static const Property cmsdk_apb_uart_properties[] = {
 static void cmsdk_apb_uart_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = cmsdk_apb_uart_realize;
     dc->vmsd = &cmsdk_apb_uart_vmstate;
-    device_class_set_legacy_reset(dc, cmsdk_apb_uart_reset);
+    rc->phases.hold = cmsdk_apb_uart_reset_hold;
     device_class_set_props(dc, cmsdk_apb_uart_properties);
 }
 
