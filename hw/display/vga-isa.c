@@ -47,9 +47,9 @@ struct ISAVGAState {
     PortioList portio_vbe;
 };
 
-static void vga_isa_reset(DeviceState *dev)
+static void vga_isa_reset_hold(Object *obj, ResetType type)
 {
-    ISAVGAState *d = ISA_VGA(dev);
+    ISAVGAState *d = ISA_VGA(obj);
     VGACommonState *s = &d->state;
 
     vga_common_reset(s);
@@ -104,9 +104,10 @@ static const Property vga_isa_properties[] = {
 static void vga_isa_class_initfn(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = vga_isa_realizefn;
-    device_class_set_legacy_reset(dc, vga_isa_reset);
+    rc->phases.hold = vga_isa_reset_hold;
     dc->vmsd = &vmstate_vga_isa;
     device_class_set_props(dc, vga_isa_properties);
     set_bit(DEVICE_CATEGORY_DISPLAY, dc->categories);
