@@ -137,9 +137,9 @@ static void spi_update_irq(MSSSpiState *s)
     qemu_set_irq(s->irq, irq);
 }
 
-static void mss_spi_reset(DeviceState *d)
+static void mss_spi_reset_hold(Object *obj, ResetType type)
 {
-    MSSSpiState *s = MSS_SPI(d);
+    MSSSpiState *s = MSS_SPI(obj);
 
     memset(s->regs, 0, sizeof s->regs);
     s->regs[R_SPI_CONTROL] = 0x80000102;
@@ -301,7 +301,7 @@ static void spi_write(void *opaque, hwaddr addr,
         s->enabled = value & C_ENABLE;
         s->frame_count = (value & FMCOUNT_MASK) >> FMCOUNT_SHIFT;
         if (value & C_RESET) {
-            mss_spi_reset(DEVICE(s));
+            device_cold_reset(DEVICE(s));
         }
         break;
 
@@ -401,9 +401,10 @@ static const VMStateDescription vmstate_mss_spi = {
 static void mss_spi_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = mss_spi_realize;
-    device_class_set_legacy_reset(dc, mss_spi_reset);
+    rc->phases.hold = mss_spi_reset_hold;
     dc->vmsd = &vmstate_mss_spi;
 }
 
