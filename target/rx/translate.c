@@ -65,7 +65,7 @@ const char *rx_crname(uint8_t cr)
 /* global register indexes */
 static TCGv_i32 cpu_regs[16];
 static TCGv_i32 cpu_psw_o, cpu_psw_s, cpu_psw_z, cpu_psw_c;
-static TCGv_i32 cpu_psw_i, cpu_psw_pm, cpu_psw_u, cpu_psw_ipl;
+static TCGv_i32 cpu_psw_i, cpu_psw_u, cpu_psw_ipl;
 static TCGv_i32 cpu_usp, cpu_fpsw, cpu_bpsw, cpu_bpc, cpu_isp;
 static TCGv_i32 cpu_fintv, cpu_intb, cpu_pc;
 static TCGv_i64 cpu_acc;
@@ -2297,7 +2297,6 @@ void rx_translate_init(void)
     ALLOC_REGISTER(psw_c, "PSW(C)");
     ALLOC_REGISTER(psw_u, "PSW(U)");
     ALLOC_REGISTER(psw_i, "PSW(I)");
-    ALLOC_REGISTER(psw_pm, "PSW(PM)");
     ALLOC_REGISTER(psw_ipl, "PSW(IPL)");
     ALLOC_REGISTER(usp, "USP");
     ALLOC_REGISTER(fpsw, "FPSW");
