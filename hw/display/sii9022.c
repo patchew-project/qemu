@@ -148,9 +148,9 @@ static int sii9022_tx(I2CSlave *i2c, uint8_t data)
     return 0;
 }
 
-static void sii9022_reset(DeviceState *dev)
+static void sii9022_reset_hold(Object *obj, ResetType type)
 {
-    sii9022_state *s = SII9022(dev);
+    sii9022_state *s = SII9022(obj);
 
     s->ptr = 0;
     s->addr_byte = false;
@@ -170,12 +170,13 @@ static void sii9022_realize(DeviceState *dev, Error **errp)
 static void sii9022_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
     I2CSlaveClass *k = I2C_SLAVE_CLASS(klass);
 
     k->event = sii9022_event;
     k->recv = sii9022_rx;
     k->send = sii9022_tx;
-    device_class_set_legacy_reset(dc, sii9022_reset);
+    rc->phases.hold = sii9022_reset_hold;
     dc->realize = sii9022_realize;
     dc->vmsd = &vmstate_sii9022;
 }
