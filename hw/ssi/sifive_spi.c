@@ -106,9 +106,9 @@ static void sifive_spi_update_irq(SiFiveSPIState *s)
     qemu_set_irq(s->irq, level);
 }
 
-static void sifive_spi_reset(DeviceState *d)
+static void sifive_spi_reset_hold(Object *obj, ResetType type)
 {
-    SiFiveSPIState *s = SIFIVE_SPI(d);
+    SiFiveSPIState *s = SIFIVE_SPI(obj);
 
     memset(s->regs, 0, sizeof(s->regs));
 
@@ -335,9 +335,10 @@ static const Property sifive_spi_properties[] = {
 static void sifive_spi_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     device_class_set_props(dc, sifive_spi_properties);
-    device_class_set_legacy_reset(dc, sifive_spi_reset);
+    rc->phases.hold = sifive_spi_reset_hold;
     dc->realize = sifive_spi_realize;
 }
 
