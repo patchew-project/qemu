@@ -117,9 +117,9 @@ static const VMStateDescription vmstate_smbus_eeprom = {
  * the contents and restore that on startup, and not do this on reset.
  * But until that time, act as if we had been stopped and restarted.
  */
-static void smbus_eeprom_reset(DeviceState *dev)
+static void smbus_eeprom_reset_hold(Object *obj, ResetType type)
 {
-    SMBusEEPROMDevice *eeprom = SMBUS_EEPROM(dev);
+    SMBusEEPROMDevice *eeprom = SMBUS_EEPROM(obj);
 
     memcpy(eeprom->data, eeprom->init_data, SMBUS_EEPROM_SIZE);
     eeprom->offset = 0;
@@ -129,7 +129,7 @@ static void smbus_eeprom_realize(DeviceState *dev, Error **errp)
 {
     SMBusEEPROMDevice *eeprom = SMBUS_EEPROM(dev);
 
-    smbus_eeprom_reset(dev);
+    device_cold_reset(dev);
     if (eeprom->init_data == NULL) {
         error_setg(errp, "init_data cannot be NULL");
     }
@@ -138,10 +138,11 @@ static void smbus_eeprom_realize(DeviceState *dev, Error **errp)
 static void smbus_eeprom_class_initfn(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
     SMBusDeviceClass *sc = SMBUS_DEVICE_CLASS(klass);
 
     dc->realize = smbus_eeprom_realize;
-    device_class_set_legacy_reset(dc, smbus_eeprom_reset);
+    rc->phases.hold = smbus_eeprom_reset_hold;
     sc->receive_byte = eeprom_receive_byte;
     sc->write_data = eeprom_write_data;
     dc->vmsd = &vmstate_smbus_eeprom;
