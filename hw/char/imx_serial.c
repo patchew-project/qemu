@@ -167,9 +167,9 @@ static void imx_serial_reset(IMXSerialState *s)
     timer_del(&s->ageing_timer);
 }
 
-static void imx_serial_reset_at_boot(DeviceState *dev)
+static void imx_serial_reset_at_boot_hold(Object *obj, ResetType type)
 {
-    IMXSerialState *s = IMX_SERIAL(dev);
+    IMXSerialState *s = IMX_SERIAL(obj);
 
     imx_serial_reset(s);
 
@@ -471,10 +471,11 @@ static const Property imx_serial_properties[] = {
 static void imx_serial_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = imx_serial_realize;
     dc->vmsd = &vmstate_imx_serial;
-    device_class_set_legacy_reset(dc, imx_serial_reset_at_boot);
+    rc->phases.hold = imx_serial_reset_at_boot_hold;
     set_bit(DEVICE_CATEGORY_INPUT, dc->categories);
     dc->desc = "i.MX series UART";
     device_class_set_props(dc, imx_serial_properties);
