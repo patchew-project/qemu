@@ -308,9 +308,9 @@ static void etsec_timer_hit(void *opaque)
     }
 }
 
-static void etsec_reset(DeviceState *d)
+static void etsec_reset_hold(Object *obj, ResetType type)
 {
-    eTSEC *etsec = ETSEC_COMMON(d);
+    eTSEC *etsec = ETSEC_COMMON(obj);
     int i = 0;
     int reg_index = 0;
 
@@ -422,10 +422,11 @@ static const Property etsec_properties[] = {
 static void etsec_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = etsec_realize;
     dc->desc = "Freescale Enhanced Three-Speed Ethernet Controller";
-    device_class_set_legacy_reset(dc, etsec_reset);
+    rc->phases.hold = etsec_reset_hold;
     device_class_set_props(dc, etsec_properties);
     set_bit(DEVICE_CATEGORY_NETWORK, dc->categories);
 }
