@@ -215,9 +215,9 @@ static const VMStateDescription vmstate_a10_pit = {
     }
 };
 
-static void a10_pit_reset(DeviceState *dev)
+static void a10_pit_hold_reset(Object *obj, ResetType type)
 {
-    AwA10PITState *s = AW_A10_PIT(dev);
+    AwA10PITState *s = AW_A10_PIT(obj);
     uint8_t i;
 
     s->irq_enable = 0;
@@ -291,8 +291,9 @@ static void a10_pit_finalize(Object *obj)
 static void a10_pit_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, a10_pit_reset);
+    rc->phases.hold = a10_pit_hold_reset;
     device_class_set_props(dc, a10_pit_properties);
     dc->desc = "allwinner a10 timer";
     dc->vmsd = &vmstate_a10_pit;
