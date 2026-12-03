@@ -47,6 +47,8 @@ static __thread Notifier qemu_log_thread_cleanup_notifier;
 unsigned qemu_loglevel;
 static bool log_per_thread;
 static GArray *debug_regions;
+QMessageFormat *log_format;
+
 
 /* Returns true if qemu_log() will really write somewhere. */
 bool qemu_log_enabled(void)
@@ -145,14 +147,19 @@ FILE *qemu_log_trylock(void)
     return f;
 }
 
+
+static void msg_writefn(void *opaque, const char *str, size_t len)
+{
+    FILE *fp = opaque;
+    ignore_value(fwrite(str, 1, len, fp));
+}
+
+
 FILE *qemu_log_trylock_with_context(void)
 {
     FILE *f = qemu_log_trylock();
-    if (f && log_depth == 1 && message_with_timestamp) {
-        g_autofree const char *timestr = NULL;
-        g_autoptr(GDateTime) dt = g_date_time_new_now_utc();
-        timestr = g_date_time_format_iso8601(dt);
-        fprintf(f, "%s ", timestr);
+    if (f && log_depth == 1) {
+        qmessage_format_emit(log_format, QMESSAGE_LEVEL_DEBUG, msg_writefn, f);
     }
     return f;
 }
@@ -229,6 +236,16 @@ valid_filename_template(const char *filename, bool per_thread, Error **errp)
     return filename ? vft_strdup : vft_stderr;
 }
 
+
+void qemu_log_set_format(QMessageFormat *format)
+{
+    QEMU_LOCK_GUARD(&global_mutex);
+
+    qmessage_format_free(log_format);
+    log_format = format;
+}
+
+
 /* enable or disable low levels log */
 static bool qemu_set_log_internal(const char *filename, bool changed_name,
                                   int log_flags, Error **errp)
@@ -240,6 +257,11 @@ static bool qemu_set_log_internal(const char *filename, bool changed_name,
 
     QEMU_LOCK_GUARD(&global_mutex);
     logfile = global_file;
+
+    if (!log_format) {
+        log_format = qmessage_format_new_from_string(
+            message_with_timestamp ? "{timestamp} " : NULL, errp);
+    }
 
     /* The per-thread flag is immutable. */
     if (log_per_thread) {

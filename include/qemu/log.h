@@ -3,6 +3,7 @@
 
 /* A small part of this API is split into its own header */
 #include "qemu/log-for-trace.h"
+#include "qemu/message-format.h"
 
 /* 
  * The new API:
@@ -136,5 +137,7 @@ int qemu_str_to_log_mask(const char *str);
  * to the specified FILE*.
  */
 void qemu_print_log_usage(FILE *f);
+
+void qemu_log_set_format(QMessageFormat *format);
 
 #endif
