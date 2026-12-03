@@ -76,9 +76,9 @@ static void kvm_openpic_write(void *opaque, hwaddr addr, uint64_t val,
     }
 }
 
-static void kvm_openpic_reset(DeviceState *d)
+static void kvm_openpic_hold_reset(Object *obj, ResetType type)
 {
-    KVMOpenPICState *opp = KVM_OPENPIC(d);
+    KVMOpenPICState *opp = KVM_OPENPIC(obj);
 
     /* Trigger the GCR.RESET bit to reset the PIC */
     kvm_openpic_write(opp, 0x1020, GCR_RESET, sizeof(uint32_t));
@@ -333,10 +333,11 @@ static const Property kvm_openpic_properties[] = {
 static void kvm_openpic_class_init(ObjectClass *oc, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(oc);
+    ResettableClass *rc = RESETTABLE_CLASS(oc);
 
     dc->realize = kvm_openpic_realize;
     device_class_set_props(dc, kvm_openpic_properties);
-    device_class_set_legacy_reset(dc, kvm_openpic_reset);
+    rc->phases.hold = kvm_openpic_hold_reset;
     set_bit(DEVICE_CATEGORY_MISC, dc->categories);
 }
 
