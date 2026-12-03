@@ -1451,8 +1451,7 @@ static CXLRetCode cmd_features_get_supported(const struct cxl_cmd *cmd,
                 .feat_index = index,
                 .get_feat_size = sizeof(CXLMemSoftPPRReadAttrs),
                 .set_feat_size = sizeof(CXLMemSoftPPRWriteAttrs),
-                .attr_flags = CXL_FEAT_ENTRY_ATTR_FLAG_CHANGABLE |
-                              CXL_FEAT_ENTRY_ATTR_FLAG_SUPPORT_DEFAULT_SEL,
+                .attr_flags = CXL_FEAT_ENTRY_ATTR_FLAG_CHANGABLE,
                 .get_feat_version = CXL_MEMDEV_SPPR_GET_FEATURE_VERSION,
                 .set_feat_version = CXL_MEMDEV_SPPR_SET_FEATURE_VERSION,
                 .set_feat_effects = CXL_FEAT_ENTRY_SFE_IMMEDIATE_CONFIG_CHANGE |
@@ -1467,8 +1466,7 @@ static CXLRetCode cmd_features_get_supported(const struct cxl_cmd *cmd,
                 .feat_index = index,
                 .get_feat_size = sizeof(CXLMemHardPPRReadAttrs),
                 .set_feat_size = sizeof(CXLMemHardPPRWriteAttrs),
-                .attr_flags = CXL_FEAT_ENTRY_ATTR_FLAG_CHANGABLE |
-                              CXL_FEAT_ENTRY_ATTR_FLAG_SUPPORT_DEFAULT_SEL,
+                .attr_flags = CXL_FEAT_ENTRY_ATTR_FLAG_CHANGABLE,
                 .get_feat_version = CXL_MEMDEV_HPPR_GET_FEATURE_VERSION,
                 .set_feat_version = CXL_MEMDEV_HPPR_SET_FEATURE_VERSION,
                 .set_feat_effects = CXL_FEAT_ENTRY_SFE_IMMEDIATE_CONFIG_CHANGE |
@@ -1513,8 +1511,7 @@ static CXLRetCode cmd_features_get_supported(const struct cxl_cmd *cmd,
                 .feat_index = index,
                 .get_feat_size = sizeof(CXLMemSparingReadAttrs),
                 .set_feat_size = sizeof(CXLMemSparingWriteAttrs),
-                .attr_flags = CXL_FEAT_ENTRY_ATTR_FLAG_CHANGABLE |
-                            CXL_FEAT_ENTRY_ATTR_FLAG_SUPPORT_DEFAULT_SEL,
+                .attr_flags = CXL_FEAT_ENTRY_ATTR_FLAG_CHANGABLE,
                 .get_feat_version = CXL_MEMDEV_SPARING_GET_FEATURE_VERSION,
                 .set_feat_version = CXL_MEMDEV_SPARING_SET_FEATURE_VERSION,
                 .set_feat_effects = CXL_FEAT_ENTRY_SFE_IMMEDIATE_CONFIG_CHANGE |
@@ -1529,8 +1526,7 @@ static CXLRetCode cmd_features_get_supported(const struct cxl_cmd *cmd,
                 .feat_index = index,
                 .get_feat_size = sizeof(CXLMemSparingReadAttrs),
                 .set_feat_size = sizeof(CXLMemSparingWriteAttrs),
-                .attr_flags = CXL_FEAT_ENTRY_ATTR_FLAG_CHANGABLE |
-                            CXL_FEAT_ENTRY_ATTR_FLAG_SUPPORT_DEFAULT_SEL,
+                .attr_flags = CXL_FEAT_ENTRY_ATTR_FLAG_CHANGABLE,
                 .get_feat_version = CXL_MEMDEV_SPARING_GET_FEATURE_VERSION,
                 .set_feat_version = CXL_MEMDEV_SPARING_SET_FEATURE_VERSION,
                 .set_feat_effects = CXL_FEAT_ENTRY_SFE_IMMEDIATE_CONFIG_CHANGE |
@@ -1545,8 +1541,7 @@ static CXLRetCode cmd_features_get_supported(const struct cxl_cmd *cmd,
                 .feat_index = index,
                 .get_feat_size = sizeof(CXLMemSparingReadAttrs),
                 .set_feat_size = sizeof(CXLMemSparingWriteAttrs),
-                .attr_flags = CXL_FEAT_ENTRY_ATTR_FLAG_CHANGABLE |
-                            CXL_FEAT_ENTRY_ATTR_FLAG_SUPPORT_DEFAULT_SEL,
+                .attr_flags = CXL_FEAT_ENTRY_ATTR_FLAG_CHANGABLE,
                 .get_feat_version = CXL_MEMDEV_SPARING_GET_FEATURE_VERSION,
                 .set_feat_version = CXL_MEMDEV_SPARING_SET_FEATURE_VERSION,
                 .set_feat_effects = CXL_FEAT_ENTRY_SFE_IMMEDIATE_CONFIG_CHANGE |
@@ -1561,8 +1556,7 @@ static CXLRetCode cmd_features_get_supported(const struct cxl_cmd *cmd,
                 .feat_index = index,
                 .get_feat_size = sizeof(CXLMemSparingReadAttrs),
                 .set_feat_size = sizeof(CXLMemSparingWriteAttrs),
-                .attr_flags = CXL_FEAT_ENTRY_ATTR_FLAG_CHANGABLE |
-                            CXL_FEAT_ENTRY_ATTR_FLAG_SUPPORT_DEFAULT_SEL,
+                .attr_flags = CXL_FEAT_ENTRY_ATTR_FLAG_CHANGABLE,
                 .get_feat_version = CXL_MEMDEV_SPARING_GET_FEATURE_VERSION,
                 .set_feat_version = CXL_MEMDEV_SPARING_SET_FEATURE_VERSION,
                 .set_feat_effects = CXL_FEAT_ENTRY_SFE_IMMEDIATE_CONFIG_CHANGE |
