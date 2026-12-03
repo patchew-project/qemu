@@ -383,6 +383,11 @@ static QemuOptsList qemu_msg_opts = {
             .help = "Prepends guest name for error messages but only if "
                     "-name guest is set otherwise option is ignored\n",
         },
+        {
+            .name = "format",
+            .type = QEMU_OPT_STRING,
+            .help = "The message prefix format string for errors and logs",
+        },
         { /* end of list */ }
     },
 };
@@ -819,10 +824,34 @@ static void realtime_init(void)
 }
 
 
-static void configure_msg(QemuOpts *opts)
+static bool configure_msg(QemuOpts *opts)
 {
+    Error *local_err = NULL;
+    const char *formatstr = qemu_opt_get(opts, "format");
     message_with_timestamp = qemu_opt_get_bool(opts, "timestamp", false);
     error_with_guestname = qemu_opt_get_bool(opts, "guest-name", false);
+
+    if (formatstr && (message_with_timestamp || error_with_guestname)) {
+        error_report("-msg 'format' is mutually exclusive with "
+                     "'timestamp' and 'guest-name'");
+        return false;
+    }
+
+    if (formatstr) {
+        QMessageFormat *format =
+            qmessage_format_new_from_string(formatstr, &local_err);
+        if (!format) {
+            error_report_err(local_err);
+            return false;
+        }
+        qemu_log_set_format(format); /* takes ownership of format */
+
+        format =
+            qmessage_format_new_from_string(formatstr, &error_abort);
+        error_set_format(format);
+    }
+
+    return true;
 }
 
 
@@ -3693,7 +3722,9 @@ void qemu_init(int argc, char **argv)
                 if (!opts) {
                     exit(1);
                 }
-                configure_msg(opts);
+                if (!configure_msg(opts)) {
+                    exit(1);
+                }
                 break;
             case QEMU_OPTION_dump_vmstate:
                 if (vmstate_dump_file) {
