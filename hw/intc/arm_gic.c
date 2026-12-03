@@ -1522,6 +1522,21 @@ static void gic_dist_writel(void *opaque, hwaddr offset,
             mask = ALL_CPU_MASK;
             break;
         }
+        if (s->security_extn) {
+            bool nsatt = (value & (1 << 15)) != 0;
+            int filtered = 0;
+
+            for (target_cpu = 0; target_cpu < GIC_NCPU; target_cpu++) {
+                if (!(mask & (1 << target_cpu))) {
+                    continue;
+                }
+                bool is_group1 = GIC_DIST_TEST_GROUP(irq, 1 << target_cpu) != 0;
+                if (attrs.secure ? (nsatt == is_group1) : is_group1) {
+                    filtered |= (1 << target_cpu);
+                }
+            }
+            mask = filtered;
+        }
         GIC_DIST_SET_PENDING(irq, mask);
         target_cpu = ctz32(mask);
         while (target_cpu < GIC_NCPU) {
