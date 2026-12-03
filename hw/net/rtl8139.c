@@ -1217,9 +1217,9 @@ static void rtl8139_reset_phy(RTL8139State *s)
     s->CSCR = CSCR_F_LINK_100 | CSCR_HEART_BIT | CSCR_LD;
 }
 
-static void rtl8139_reset(DeviceState *d)
+static void rtl8139_reset_hold(Object *obj, ResetType type)
 {
-    RTL8139State *s = RTL8139(d);
+    RTL8139State *s = RTL8139(obj);
     int i;
 
     /* restore MAC address */
@@ -1363,7 +1363,7 @@ static void rtl8139_ChipCmd_write(RTL8139State *s, uint32_t val)
     if (val & CmdReset)
     {
         DPRINTF("ChipCmd reset\n");
-        rtl8139_reset(d);
+        device_cold_reset(d);
     }
     if (val & CmdRxEnb)
     {
@@ -1543,7 +1543,7 @@ static void rtl8139_Cfg9346_write(RTL8139State *s, uint32_t val)
     } else if (opmode == 0x40) {
         /* Reset.  */
         val = 0;
-        rtl8139_reset(d);
+        device_cold_reset(d);
     }
 
     s->Cfg9346 = val;
@@ -3451,6 +3451,7 @@ static const Property rtl8139_properties[] = {
 static void rtl8139_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
     PCIDeviceClass *k = PCI_DEVICE_CLASS(klass);
 
     k->realize = pci_rtl8139_realize;
@@ -3460,7 +3461,7 @@ static void rtl8139_class_init(ObjectClass *klass, const void *data)
     k->device_id = PCI_DEVICE_ID_REALTEK_8139;
     k->revision = RTL8139_PCI_REVID; /* >=0x20 is for 8139C+ */
     k->class_id = PCI_CLASS_NETWORK_ETHERNET;
-    device_class_set_legacy_reset(dc, rtl8139_reset);
+    rc->phases.hold = rtl8139_reset_hold;
     dc->vmsd = &vmstate_rtl8139;
     device_class_set_props(dc, rtl8139_properties);
     set_bit(DEVICE_CATEGORY_NETWORK, dc->categories);
