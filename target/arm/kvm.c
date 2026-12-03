@@ -2234,6 +2234,30 @@ static void kvm_arm_vcpu_prepare_init_features(ARMCPU *cpu)
     }
 }
 
+int kvm_arm_create_init_scratch_vcpu(ARMCPU *cpu, int *fdarray, Error **errp)
+{
+    struct kvm_vcpu_init init = {.target = cpu->kvm_target, };
+
+    kvm_arm_vcpu_prepare_init_features(cpu);
+    memcpy(init.features, cpu->kvm_init_features, sizeof(init.features));
+
+    if (!kvm_arm_create_scratch_host_vcpu(fdarray, &init, errp)) {
+        return -1;
+    }
+    CPU(cpu)->kvm_fd = fdarray[2];
+
+    /*
+     * Refresh cpu->isar.idregs from this scratch vCPU (same feature set as
+     * the guest), so callers do not need a separate sync helper.
+     */
+    if (sync_vcpu_idregs_from_kvm(cpu)) {
+        kvm_arm_destroy_scratch_host_vcpu(fdarray);
+        error_setg(errp, "Failed to read ID registers from scratch vCPU");
+        return -1;
+    }
+    return CPU(cpu)->kvm_fd;
+}
+
 int kvm_arch_init_vcpu(CPUState *cs, Error **errp)
 {
     int ret;
