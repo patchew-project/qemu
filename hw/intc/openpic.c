@@ -174,7 +174,6 @@ static uint32_t openpic_cpu_read_internal(void *opaque, hwaddr addr,
                                           int idx);
 static void openpic_cpu_write_internal(void *opaque, hwaddr addr,
                                        uint32_t val, int idx);
-static void openpic_reset(DeviceState *d);
 
 /*
  * Convert between openpic clock ticks and nanosecs.  In the hardware the clock
@@ -544,7 +543,7 @@ static void openpic_gcr_write(OpenPICState *opp, uint64_t val)
     bool mpic_proxy = false;
 
     if (val & GCR_RESET) {
-        openpic_reset(DEVICE(opp));
+        device_cold_reset(DEVICE(opp));
         return;
     }
 
@@ -1253,9 +1252,9 @@ static const MemoryRegionOps openpic_summary_ops_be = {
     },
 };
 
-static void openpic_reset(DeviceState *d)
+static void openpic_hold_reset(Object *obj, ResetType type)
 {
-    OpenPICState *opp = OPENPIC(d);
+    OpenPICState *opp = OPENPIC(obj);
     int i;
 
     opp->gcr = GCR_RESET;
@@ -1616,10 +1615,11 @@ static const Property openpic_properties[] = {
 static void openpic_class_init(ObjectClass *oc, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(oc);
+    ResettableClass *rc = RESETTABLE_CLASS(oc);
 
     dc->realize = openpic_realize;
     device_class_set_props(dc, openpic_properties);
-    device_class_set_legacy_reset(dc, openpic_reset);
+    rc->phases.hold = openpic_hold_reset;
     dc->vmsd = &vmstate_openpic;
     set_bit(DEVICE_CATEGORY_MISC, dc->categories);
 }
