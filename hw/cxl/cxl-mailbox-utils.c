@@ -1608,9 +1608,6 @@ static CXLRetCode cmd_features_get_feature(const struct cxl_cmd *cmd,
     if (get_feature->selection != CXL_GET_FEATURE_SEL_CURRENT_VALUE) {
         return CXL_MBOX_UNSUPPORTED;
     }
-    if (get_feature->offset + get_feature->count > cci->response_payload_max) {
-        return CXL_MBOX_INVALID_INPUT;
-    }
 
     if (qemu_uuid_is_equal(&get_feature->uuid, &patrol_scrub_uuid)) {
         if (get_feature->offset >= sizeof(CXLMemPatrolScrubReadAttrs)) {
@@ -1619,6 +1616,10 @@ static CXLRetCode cmd_features_get_feature(const struct cxl_cmd *cmd,
         bytes_to_copy = sizeof(CXLMemPatrolScrubReadAttrs) -
                                              get_feature->offset;
         bytes_to_copy = MIN(bytes_to_copy, get_feature->count);
+        if (get_feature->offset + bytes_to_copy > cci->response_payload_max) {
+            return CXL_MBOX_INVALID_INPUT;
+        }
+
         memcpy(payload_out,
                (uint8_t *)&ct3d->patrol_scrub_attrs + get_feature->offset,
                bytes_to_copy);
@@ -1628,6 +1629,10 @@ static CXLRetCode cmd_features_get_feature(const struct cxl_cmd *cmd,
         }
         bytes_to_copy = sizeof(CXLMemECSReadAttrs) - get_feature->offset;
         bytes_to_copy = MIN(bytes_to_copy, get_feature->count);
+        if (get_feature->offset + bytes_to_copy > cci->response_payload_max) {
+            return CXL_MBOX_INVALID_INPUT;
+        }
+
         memcpy(payload_out,
                (uint8_t *)&ct3d->ecs_attrs + get_feature->offset,
                bytes_to_copy);
@@ -1638,6 +1643,10 @@ static CXLRetCode cmd_features_get_feature(const struct cxl_cmd *cmd,
         bytes_to_copy = sizeof(CXLMemSoftPPRReadAttrs) -
                         get_feature->offset;
         bytes_to_copy = MIN(bytes_to_copy, get_feature->count);
+        if (get_feature->offset + bytes_to_copy > cci->response_payload_max) {
+            return CXL_MBOX_INVALID_INPUT;
+        }
+
         memcpy(payload_out,
                (uint8_t *)&ct3d->soft_ppr_attrs + get_feature->offset,
                bytes_to_copy);
@@ -1648,6 +1657,10 @@ static CXLRetCode cmd_features_get_feature(const struct cxl_cmd *cmd,
         bytes_to_copy = sizeof(CXLMemHardPPRReadAttrs) -
                         get_feature->offset;
         bytes_to_copy = MIN(bytes_to_copy, get_feature->count);
+        if (get_feature->offset + bytes_to_copy > cci->response_payload_max) {
+            return CXL_MBOX_INVALID_INPUT;
+        }
+
         memcpy(payload_out,
                (uint8_t *)&ct3d->hard_ppr_attrs + get_feature->offset,
                bytes_to_copy);
@@ -1659,6 +1672,10 @@ static CXLRetCode cmd_features_get_feature(const struct cxl_cmd *cmd,
         bytes_to_copy = sizeof(CXLMemSparingReadAttrs) -
                                              get_feature->offset;
         bytes_to_copy = MIN(bytes_to_copy, get_feature->count);
+        if (get_feature->offset + bytes_to_copy > cci->response_payload_max) {
+            return CXL_MBOX_INVALID_INPUT;
+        }
+
         memcpy(payload_out,
                (uint8_t *)&ct3d->cacheline_sparing_attrs + get_feature->offset,
                bytes_to_copy);
@@ -1669,6 +1686,10 @@ static CXLRetCode cmd_features_get_feature(const struct cxl_cmd *cmd,
         bytes_to_copy = sizeof(CXLMemSparingReadAttrs) -
                                              get_feature->offset;
         bytes_to_copy = MIN(bytes_to_copy, get_feature->count);
+        if (get_feature->offset + bytes_to_copy > cci->response_payload_max) {
+            return CXL_MBOX_INVALID_INPUT;
+        }
+
         memcpy(payload_out,
                (uint8_t *)&ct3d->row_sparing_attrs + get_feature->offset,
                bytes_to_copy);
@@ -1679,6 +1700,10 @@ static CXLRetCode cmd_features_get_feature(const struct cxl_cmd *cmd,
         bytes_to_copy = sizeof(CXLMemSparingReadAttrs) -
                                              get_feature->offset;
         bytes_to_copy = MIN(bytes_to_copy, get_feature->count);
+        if (get_feature->offset + bytes_to_copy > cci->response_payload_max) {
+            return CXL_MBOX_INVALID_INPUT;
+        }
+
         memcpy(payload_out,
                (uint8_t *)&ct3d->bank_sparing_attrs + get_feature->offset,
                bytes_to_copy);
@@ -1689,6 +1714,10 @@ static CXLRetCode cmd_features_get_feature(const struct cxl_cmd *cmd,
         bytes_to_copy = sizeof(CXLMemSparingReadAttrs) -
                                              get_feature->offset;
         bytes_to_copy = MIN(bytes_to_copy, get_feature->count);
+        if (get_feature->offset + bytes_to_copy > cci->response_payload_max) {
+            return CXL_MBOX_INVALID_INPUT;
+        }
+
         memcpy(payload_out,
                (uint8_t *)&ct3d->rank_sparing_attrs + get_feature->offset,
                bytes_to_copy);
