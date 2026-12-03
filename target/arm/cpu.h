@@ -1511,10 +1511,6 @@ void pmu_init(ARMCPU *cpu);
 #define SCTLR_DSSBS_64 (1ULL << 44) /* v8.5, AArch64 only */
 #define SCTLR_TWEDEn  (1ULL << 45)  /* FEAT_TWED */
 #define SCTLR_TWEDEL  MAKE_64_MASK(46, 4)  /* FEAT_TWED */
-#define SCTLR_TMT0    (1ULL << 50) /* FEAT_TME */
-#define SCTLR_TMT     (1ULL << 51) /* FEAT_TME */
-#define SCTLR_TME0    (1ULL << 52) /* FEAT_TME */
-#define SCTLR_TME     (1ULL << 53) /* FEAT_TME */
 #define SCTLR_EnASR   (1ULL << 54) /* FEAT_LS64_V */
 #define SCTLR_EnAS0   (1ULL << 55) /* FEAT_LS64_ACCDATA */
 #define SCTLR_EnALS   (1ULL << 56) /* FEAT_LS64 */
@@ -1828,7 +1824,6 @@ static inline void xpsr_write(CPUARMState *env, uint32_t val, uint32_t mask)
 #define SCR_ECVEN             (1ULL << 28)
 #define SCR_TWEDEN            (1ULL << 29)
 #define SCR_TWEDEL            MAKE_64BIT_MASK(30, 4)
-#define SCR_TME               (1ULL << 34)
 #define SCR_AMVOFFEN          (1ULL << 35)
 #define SCR_ENAS0             (1ULL << 36)
 #define SCR_ADEN              (1ULL << 37)
