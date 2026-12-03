@@ -648,10 +648,10 @@ static const MemoryRegionOps hpet_ram_ops = {
     .endianness = DEVICE_LITTLE_ENDIAN,
 };
 
-static void hpet_reset(DeviceState *d)
+static void hpet_hold_reset(Object *obj, ResetType type)
 {
-    HPETState *s = HPET(d);
-    SysBusDevice *sbd = SYS_BUS_DEVICE(d);
+    HPETState *s = HPET(obj);
+    SysBusDevice *sbd = SYS_BUS_DEVICE(obj);
     int i;
 
     for (i = 0; i < s->num_timers; i++) {
@@ -768,9 +768,10 @@ static const Property hpet_device_properties[] = {
 static void hpet_device_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = hpet_realize;
-    device_class_set_legacy_reset(dc, hpet_reset);
+    rc->phases.hold = hpet_hold_reset;
     dc->vmsd = &vmstate_hpet;
     device_class_set_props(dc, hpet_device_properties);
 }
