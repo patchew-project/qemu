@@ -44,6 +44,7 @@
 #include "hw/acpi/ghes.h"
 #include "target/arm/gtimer.h"
 #include "migration/blocker.h"
+#include "cpu-idregs.h"
 
 const KVMCapabilityInfo kvm_arch_required_capabilities[] = {
     KVM_CAP_INFO(DEVICE_CTRL),
@@ -336,6 +337,41 @@ static int kvm_feature_idx_to_idregs_idx(int kidx)
     op2 = kidx % 8;
     sysreg = ENCODE_ID_REG(3, op1, 0, crm, op2);
     return get_sysreg_idx(sysreg);
+}
+
+/*
+ * sync_vcpu_idregs_from_kvm: Read all writable ID register values
+ * from KVM vcpu and populate @vcpu->isar.idregs[] with those values
+ *
+ * Need to be called once the writable mask has been populated
+ *
+ * @cpu: vcpu
+ */
+static int sync_vcpu_idregs_from_kvm(ARMCPU *cpu)
+{
+    int fd = CPU(cpu)->kvm_fd;
+
+    for (int i = 0; i < NUM_ID_IDX; i++) {
+        ARM64SysReg *sysregdesc = &arm64_id_regs[i];
+        ARMSysRegs sysreg = id_register_sysreg[i];
+        uint64_t *reg;
+        int ret;
+
+        if (!sysregdesc->writable_mask) {
+            continue;
+        }
+
+        reg = &cpu->isar.idregs[i];
+        ret = read_sys_reg64(fd, reg, idregs_sysreg_to_kvm_reg(sysreg));
+        if (ret) {
+            error_report("%s error reading value of host %s register (%m)",
+                         __func__, sysregdesc->name);
+
+            return ret;
+        }
+        trace_get_host_cpu_idregs(sysregdesc->name, *reg);
+    }
+    return 0;
 }
 
 /**
@@ -2197,6 +2233,12 @@ int kvm_arch_init_vcpu(CPUState *cs, Error **errp)
     }
     SET_IDREG(&cpu->isar, MPIDR, mpidr);
     cpu->mp_affinity = mpidr & ARM64_AFFINITY_MASK;
+
+    ret = sync_vcpu_idregs_from_kvm(cpu);
+    if (ret) {
+        error_setg(errp, "failed to sync ID registers");
+        return ret;
+    }
 
     return kvm_arm_init_cpreg_list(cpu, errp);
 }
