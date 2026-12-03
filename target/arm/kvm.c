@@ -1259,7 +1259,7 @@ bool kvm_arm_cpu_post_load(ARMCPU *cpu)
     return true;
 }
 
-static int G_GNUC_UNUSED
+static int
 kvm_arm_set_idreg_field(ARMCPU *cpu, ARM64SysRegField *field,
                         uint64_t newfv, uint64_t *appliedfv, Error **errp)
 {
@@ -1325,6 +1325,9 @@ void kvm_arm_reset_vcpu(ARMCPU *cpu)
         fprintf(stderr, "kvm_arm_vcpu_init failed: %s\n", strerror(-ret));
         abort();
     }
+
+    arm_cpu_apply_sysreg_props(cpu, kvm_arm_set_idreg_field, &error_abort);
+
     if (!write_kvmstate_to_list(cpu)) {
         fprintf(stderr, "write_kvmstate_to_list failed\n");
         abort();
@@ -2286,7 +2289,12 @@ int kvm_arch_init_vcpu(CPUState *cs, Error **errp)
         return ret;
     }
     SET_IDREG(&cpu->isar, MPIDR, mpidr);
-    cpu->mp_affinity = mpidr & ARM64_AFFINITY_MASK;
+
+    ret = arm_cpu_apply_sysreg_props(cpu, kvm_arm_set_idreg_field, errp);
+    if (ret) {
+        return ret;
+    }
+    cpu->mp_affinity = GET_IDREG(&cpu->isar, MPIDR) & ARM64_AFFINITY_MASK;
 
     ret = sync_vcpu_idregs_from_kvm(cpu);
     if (ret) {
