@@ -741,9 +741,9 @@ static void sysbus_open_eth_realize(DeviceState *dev, Error **errp)
                           &dev->mem_reentrancy_guard, s);
 }
 
-static void qdev_open_eth_reset(DeviceState *dev)
+static void qdev_open_eth_reset_hold(Object *obj, ResetType type)
 {
-    OpenEthState *d = OPEN_ETH(dev);
+    OpenEthState *d = OPEN_ETH(obj);
 
     open_eth_reset(d);
 }
@@ -755,11 +755,12 @@ static const Property open_eth_properties[] = {
 static void open_eth_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = sysbus_open_eth_realize;
     set_bit(DEVICE_CATEGORY_NETWORK, dc->categories);
     dc->desc = "Opencores 10/100 Mbit Ethernet";
-    device_class_set_legacy_reset(dc, qdev_open_eth_reset);
+    rc->phases.hold = qdev_open_eth_reset_hold;
     device_class_set_props(dc, open_eth_properties);
 }
 
