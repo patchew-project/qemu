@@ -1020,9 +1020,9 @@ static void exynos4210_mct_update_freq(Exynos4210MCTState *s)
 }
 
 /* set defaul_timer values for all fields */
-static void exynos4210_mct_reset(DeviceState *d)
+static void exynos4210_mct_hold_reset(Object *obj, ResetType type)
 {
-    Exynos4210MCTState *s = EXYNOS4210_MCT(d);
+    Exynos4210MCTState *s = EXYNOS4210_MCT(obj);
     uint32_t i;
 
     s->reg_mct_cfg = 0;
@@ -1549,8 +1549,9 @@ static void exynos4210_mct_finalize(Object *obj)
 static void exynos4210_mct_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, exynos4210_mct_reset);
+    rc->phases.hold = exynos4210_mct_hold_reset;
     dc->vmsd = &vmstate_exynos4210_mct_state;
 }
 
