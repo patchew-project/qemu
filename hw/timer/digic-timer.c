@@ -47,9 +47,9 @@ static const VMStateDescription vmstate_digic_timer = {
     }
 };
 
-static void digic_timer_reset(DeviceState *dev)
+static void digic_timer_hold_reset(Object *obj, ResetType type)
 {
-    DigicTimerState *s = DIGIC_TIMER(dev);
+    DigicTimerState *s = DIGIC_TIMER(obj);
 
     ptimer_transaction_begin(s->ptimer);
     ptimer_stop(s->ptimer);
@@ -90,7 +90,7 @@ static void digic_timer_write(void *opaque, hwaddr offset,
     switch (offset) {
     case DIGIC_TIMER_CONTROL:
         if (value & DIGIC_TIMER_CONTROL_RST) {
-            digic_timer_reset((DeviceState *)s);
+            device_cold_reset(DEVICE(s));
             break;
         }
 
@@ -164,8 +164,9 @@ static void digic_timer_finalize(Object *obj)
 static void digic_timer_class_init(ObjectClass *klass, const void *class_data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, digic_timer_reset);
+    rc->phases.hold = digic_timer_hold_reset;
     dc->vmsd = &vmstate_digic_timer;
 }
 
