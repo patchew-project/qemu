@@ -118,9 +118,9 @@ static const MemoryRegionOps bcm2835_systmr_ops = {
     },
 };
 
-static void bcm2835_systmr_reset(DeviceState *dev)
+static void bcm2835_systmr_hold_reset(Object *obj, ResetType type)
 {
-    BCM2835SystemTimerState *s = BCM2835_SYSTIMER(dev);
+    BCM2835SystemTimerState *s = BCM2835_SYSTIMER(obj);
 
     memset(&s->reg, 0, sizeof(s->reg));
 }
@@ -157,9 +157,10 @@ static const VMStateDescription bcm2835_systmr_vmstate = {
 static void bcm2835_systmr_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = bcm2835_systmr_realize;
-    device_class_set_legacy_reset(dc, bcm2835_systmr_reset);
+    rc->phases.hold = bcm2835_systmr_hold_reset;
     dc->vmsd = &bcm2835_systmr_vmstate;
 }
 
