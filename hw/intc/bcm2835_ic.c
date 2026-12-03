@@ -186,9 +186,9 @@ static const MemoryRegionOps bcm2835_ic_ops = {
     .valid.max_access_size = 4,
 };
 
-static void bcm2835_ic_reset(DeviceState *d)
+static void bcm2835_ic_hold_reset(Object *obj, ResetType type)
 {
-    BCM2835ICState *s = BCM2835_IC(d);
+    BCM2835ICState *s = BCM2835_IC(obj);
 
     s->gpu_irq_enable = 0;
     s->arm_irq_enable = 0;
@@ -231,8 +231,9 @@ static const VMStateDescription vmstate_bcm2835_ic = {
 static void bcm2835_ic_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, bcm2835_ic_reset);
+    rc->phases.hold = bcm2835_ic_hold_reset;
     dc->vmsd = &vmstate_bcm2835_ic;
 }
 
