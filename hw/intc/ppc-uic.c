@@ -227,9 +227,9 @@ static void dcr_write_uic(void *opaque, int dcrn, uint32_t val)
     }
 }
 
-static void ppc_uic_reset(DeviceState *dev)
+static void ppc_uic_hold_reset(Object *obj, ResetType type)
 {
-    PPCUIC *uic = PPC_UIC(dev);
+    PPCUIC *uic = PPC_UIC(obj);
 
     uic->uiccr = 0x00000000;
     uic->uicer = 0x00000000;
@@ -284,8 +284,9 @@ static const VMStateDescription ppc_uic_vmstate = {
 static void ppc_uic_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, ppc_uic_reset);
+    rc->phases.hold = ppc_uic_hold_reset;
     dc->realize = ppc_uic_realize;
     dc->vmsd = &ppc_uic_vmstate;
     device_class_set_props(dc, ppc_uic_properties);
