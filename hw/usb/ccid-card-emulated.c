@@ -438,12 +438,13 @@ static int wrap_vcard_emul_init(VCardEmulOptions *options)
 
 static int emulated_initialize_vcard_from_certificates(EmulatedState *card)
 {
-    char emul_args[200];
+    g_autofree char *emul_args = NULL;
     VCardEmulOptions *options = NULL;
 
-    snprintf(emul_args, sizeof(emul_args) - 1, CERTIFICATES_ARGS_TEMPLATE,
-        card->db ? card->db : CERTIFICATES_DEFAULT_DB,
-        card->cert1, card->cert2, card->cert3);
+    emul_args = g_strdup_printf(CERTIFICATES_ARGS_TEMPLATE,
+                                card->db ? card->db : CERTIFICATES_DEFAULT_DB,
+                                card->cert1, card->cert2, card->cert3);
+
     options = vcard_emul_options(emul_args);
     if (options == NULL) {
         printf("%s: warning: not using certificates due to"
