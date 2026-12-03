@@ -3590,10 +3590,23 @@ virtio_load(VirtIODevice *vdev, QEMUFile *f, int version_id)
     for (i = 0; i < num; i++) {
         vdev->vq[i].vring.num = qemu_get_be32(f);
         if (vdev->vq[i].vring.num > vdev->vq[i].vring.num_default) {
-            error_report("VQ %d vring.num %u exceeds allocated max %u",
-                         i, vdev->vq[i].vring.num,
-                         vdev->vq[i].vring.num_default);
-            return -1;
+            /*
+             * Some older stable releases (10.0.13+, 11.0.5+) always allocated
+             * queue of size 1024 for all virtio devices, due to incorrect
+             * back-port of v11.1.0-rc1-50-ga5cff318f06c "virtio-mmio: fix
+             * QUEUE_NUM_MAX". Compensate for this by reallocating queue on
+             * load, but only for initially non-empty destination queues and
+             * only for queue of source size 1024 as used by these versions.
+             */
+            if (!vdev->vq[i].vring.num_default || vdev->vq[i].vring.num != 1024) {
+                error_report("VQ %d vring.num %u exceeds allocated max %u",
+                             i, vdev->vq[i].vring.num,
+                             vdev->vq[i].vring.num_default);
+                return -1;
+            }
+            g_free(vdev->vq[i].used_elems);
+            vdev->vq[i].used_elems = g_new0(VirtQueueElement, vdev->vq[i].vring.num);
+            vdev->vq[i].vring.num_default = vdev->vq[i].vring.num;
         }
         if (k->has_variable_vring_alignment) {
             vdev->vq[i].vring.align = qemu_get_be32(f);
