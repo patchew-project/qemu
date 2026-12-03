@@ -738,9 +738,9 @@ static void tulip_reset(TULIPState *s)
     s->csr[15] = 0x8ff00000;
 }
 
-static void tulip_qdev_reset(DeviceState *dev)
+static void tulip_qdev_reset_hold(Object *obj, ResetType type)
 {
-    PCIDevice *d = PCI_DEVICE(dev);
+    PCIDevice *d = PCI_DEVICE(obj);
     TULIPState *s = TULIP(d);
 
     tulip_reset(s);
@@ -1014,6 +1014,7 @@ static const Property tulip_properties[] = {
 static void tulip_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
     PCIDeviceClass *k = PCI_DEVICE_CLASS(klass);
 
     k->realize = pci_tulip_realize;
@@ -1025,7 +1026,7 @@ static void tulip_class_init(ObjectClass *klass, const void *data)
     k->class_id = PCI_CLASS_NETWORK_ETHERNET;
     dc->vmsd = &vmstate_pci_tulip;
     device_class_set_props(dc, tulip_properties);
-    device_class_set_legacy_reset(dc, tulip_qdev_reset);
+    rc->phases.hold = tulip_qdev_reset_hold;
     set_bit(DEVICE_CATEGORY_NETWORK, dc->categories);
 }
 
