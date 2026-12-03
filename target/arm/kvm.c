@@ -1313,6 +1313,29 @@ kvm_arm_set_idreg_field(ARMCPU *cpu, ARM64SysRegField *field,
     return 0;
 }
 
+bool kvm_idreg_write_scratch_vcpu(ARMCPU *cpu, ARM64SysRegField *field,
+                                  uint64_t newfv, Error **errp)
+{
+    uint64_t appliedfv;
+    int ret;
+
+    assert(CPU(cpu)->kvm_fd);
+
+    if (!arm_cpu_validate_sysreg_prop(cpu, field, newfv, errp)) {
+        return false;
+    }
+
+    ret = kvm_arm_set_idreg_field(cpu, field, newfv, &appliedfv, errp);
+    if (ret) {
+        return false;
+    }
+
+    cpu->isar.idregs[field->index] =
+        deposit64(cpu->isar.idregs[field->index],
+                  field->shift, field->length, appliedfv);
+    return true;
+}
+
 void kvm_arm_reset_vcpu(ARMCPU *cpu)
 {
     int ret;
