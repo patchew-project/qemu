@@ -208,6 +208,18 @@ CXLRetCode cxl_event_clear_records(CXLDeviceState *cxlds,
     log = &cxlds->event_logs[log_type];
 
     QEMU_LOCK_GUARD(&log->lock);
+
+    if (pl->clear_flags & CXL_CLEAR_EVENT_FLAG_ALL) {
+        if (!log->overflow_err_count) {
+            return CXL_MBOX_INVALID_INPUT;
+        }
+        entry = cxl_event_get_head(log);
+        for (nr = 0; entry; nr++) {
+            cxl_event_delete_head(cxlds, log_type, log);
+            entry = cxl_event_get_head(log);
+        }
+        return CXL_MBOX_SUCCESS;
+    }
     /*
      * Must iterate the queue twice.
      * "The device shall verify the event record handles specified in the input

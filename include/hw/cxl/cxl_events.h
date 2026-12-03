@@ -81,6 +81,7 @@ typedef struct CXLGetEventPayload {
  * Clear Event Records input payload
  * CXL r3.1 section 8.2.9.2.3; Table 8-54
  */
+#define CXL_CLEAR_EVENT_FLAG_ALL BIT(0)
 typedef struct CXLClearEventPayload {
     uint8_t event_log;      /* CXLEventLogType */
     uint8_t clear_flags;
