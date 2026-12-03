@@ -853,9 +853,9 @@ static void npcm_gmac_write(void *opaque, hwaddr offset,
     gmac_update_irq(gmac);
 }
 
-static void npcm_gmac_reset(DeviceState *dev)
+static void npcm_gmac_reset_hold(Object *obj, ResetType type)
 {
-    NPCMGMACState *gmac = NPCM_GMAC(dev);
+    NPCMGMACState *gmac = NPCM_GMAC(obj);
 
     npcm_gmac_soft_reset(gmac);
     memcpy(gmac->phy_regs[0], phy_reg_init, sizeof(phy_reg_init));
@@ -931,12 +931,13 @@ static const Property npcm_gmac_properties[] = {
 static void npcm_gmac_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     set_bit(DEVICE_CATEGORY_NETWORK, dc->categories);
     dc->desc = "NPCM GMAC Controller";
     dc->realize = npcm_gmac_realize;
     dc->unrealize = npcm_gmac_unrealize;
-    device_class_set_legacy_reset(dc, npcm_gmac_reset);
+    rc->phases.hold = npcm_gmac_reset_hold;
     dc->vmsd = &vmstate_npcm_gmac;
     device_class_set_props(dc, npcm_gmac_properties);
 }
