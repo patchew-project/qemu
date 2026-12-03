@@ -462,9 +462,9 @@ static const MemoryRegionOps stellaris_enet_ops = {
     .endianness = DEVICE_NATIVE_ENDIAN,
 };
 
-static void stellaris_enet_reset(DeviceState *dev)
+static void stellaris_enet_reset_hold(Object *obj, ResetType type)
 {
-    stellaris_enet_state *s =  STELLARIS_ENET(dev);
+    stellaris_enet_state *s = STELLARIS_ENET(obj);
 
     s->mdv = 0x80;
     s->rctl = SE_RCTL_BADCRC;
@@ -504,9 +504,10 @@ static const Property stellaris_enet_properties[] = {
 static void stellaris_enet_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = stellaris_enet_realize;
-    device_class_set_legacy_reset(dc, stellaris_enet_reset);
+    rc->phases.hold = stellaris_enet_reset_hold;
     device_class_set_props(dc, stellaris_enet_properties);
     dc->vmsd = &vmstate_stellaris_enet;
 }
