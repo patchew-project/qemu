@@ -2267,9 +2267,9 @@ static void vmxnet3_pci_uninit(PCIDevice *pci_dev)
     vmxnet3_cleanup_msi(s);
 }
 
-static void vmxnet3_qdev_reset(DeviceState *dev)
+static void vmxnet3_qdev_reset_hold(Object *obj, ResetType type)
 {
-    PCIDevice *d = PCI_DEVICE(dev);
+    PCIDevice *d = PCI_DEVICE(obj);
     VMXNET3State *s = VMXNET3(d);
 
     VMW_CBPRN("Starting QDEV reset...");
@@ -2492,6 +2492,7 @@ static const Property vmxnet3_properties[] = {
 static void vmxnet3_class_init(ObjectClass *class, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(class);
+    ResettableClass *rc = RESETTABLE_CLASS(class);
     PCIDeviceClass *c = PCI_DEVICE_CLASS(class);
 
     c->realize = vmxnet3_pci_realize;
@@ -2504,7 +2505,7 @@ static void vmxnet3_class_init(ObjectClass *class, const void *data)
     c->subsystem_vendor_id = PCI_VENDOR_ID_VMWARE;
     c->subsystem_id = PCI_DEVICE_ID_VMWARE_VMXNET3;
     dc->desc = "VMWare Paravirtualized Ethernet v3";
-    device_class_set_legacy_reset(dc, vmxnet3_qdev_reset);
+    rc->phases.hold = vmxnet3_qdev_reset_hold;
     dc->vmsd = &vmstate_vmxnet3;
     device_class_set_props(dc, vmxnet3_properties);
     set_bit(DEVICE_CATEGORY_NETWORK, dc->categories);
