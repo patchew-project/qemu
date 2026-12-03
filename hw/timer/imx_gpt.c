@@ -386,9 +386,9 @@ static void imx_gpt_soft_reset(DeviceState *dev)
     imx_gpt_reset_common(s, true);
 }
 
-static void imx_gpt_reset(DeviceState *dev)
+static void imx_gpt_hold_reset(Object *obj, ResetType type)
 {
-    IMXGPTState *s = IMX_GPT(dev);
+    IMXGPTState *s = IMX_GPT(obj);
     imx_gpt_reset_common(s, false);
 }
 
@@ -546,9 +546,10 @@ static const Property imx_timer_gpt_properties[] = {
 static void imx_gpt_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = imx_gpt_realize;
-    device_class_set_legacy_reset(dc, imx_gpt_reset);
+    rc->phases.hold = imx_gpt_hold_reset;
     device_class_set_props(dc, imx_timer_gpt_properties);
     dc->vmsd = &vmstate_imx_timer_gpt;
     dc->desc = "i.MX general timer";
