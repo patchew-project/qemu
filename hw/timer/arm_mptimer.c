@@ -227,9 +227,9 @@ static void timerblock_reset(TimerBlock *tb)
     }
 }
 
-static void arm_mptimer_reset(DeviceState *dev)
+static void arm_mptimer_hold_reset(Object *obj, ResetType type)
 {
-    ARMMPTimerState *s = ARM_MPTIMER(dev);
+    ARMMPTimerState *s = ARM_MPTIMER(obj);
     int i;
 
     for (i = 0; i < ARRAY_SIZE(s->timerblock); i++) {
@@ -307,10 +307,11 @@ static const Property arm_mptimer_properties[] = {
 static void arm_mptimer_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = arm_mptimer_realize;
     dc->vmsd = &vmstate_arm_mptimer;
-    device_class_set_legacy_reset(dc, arm_mptimer_reset);
+    rc->phases.hold = arm_mptimer_hold_reset;
     device_class_set_props(dc, arm_mptimer_properties);
 }
 
