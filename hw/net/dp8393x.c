@@ -861,9 +861,9 @@ done:
     return pkt_size;
 }
 
-static void dp8393x_reset(DeviceState *dev)
+static void dp8393x_reset_hold(Object *obj, ResetType type)
 {
-    dp8393xState *s = DP8393X(dev);
+    dp8393xState *s = DP8393X(obj);
     timer_del(s->watchdog);
 
     memset(s->regs, 0, sizeof(s->regs));
@@ -942,10 +942,11 @@ static const Property dp8393x_properties[] = {
 static void dp8393x_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     set_bit(DEVICE_CATEGORY_NETWORK, dc->categories);
     dc->realize = dp8393x_realize;
-    device_class_set_legacy_reset(dc, dp8393x_reset);
+    rc->phases.hold = dp8393x_reset_hold;
     dc->vmsd = &vmstate_dp8393x;
     device_class_set_props(dc, dp8393x_properties);
 }
