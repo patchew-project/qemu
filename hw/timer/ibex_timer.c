@@ -114,9 +114,9 @@ static void ibex_timer_cb(void *opaque)
     }
 }
 
-static void ibex_timer_reset(DeviceState *dev)
+static void ibex_timer_hold_reset(Object *obj, ResetType type)
 {
-    IbexTimerState *s = IBEX_TIMER(dev);
+    IbexTimerState *s = IBEX_TIMER(obj);
 
     s->mtimer = timer_new_ns(QEMU_CLOCK_VIRTUAL,
                               &ibex_timer_cb, s);
@@ -290,8 +290,9 @@ static void ibex_timer_realize(DeviceState *dev, Error **errp)
 static void ibex_timer_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, ibex_timer_reset);
+    rc->phases.hold = ibex_timer_hold_reset;
     dc->vmsd = &vmstate_ibex_timer;
     dc->realize = ibex_timer_realize;
     device_class_set_props(dc, ibex_timer_properties);
