@@ -225,9 +225,9 @@ static ssize_t aw_emac_receive(NetClientState *nc, const uint8_t *buf,
     return size;
 }
 
-static void aw_emac_reset(DeviceState *dev)
+static void aw_emac_reset_hold(Object *obj, ResetType type)
 {
-    AwEmacState *s = AW_EMAC(dev);
+    AwEmacState *s = AW_EMAC(obj);
     NetClientState *nc = qemu_get_queue(s->nic);
 
     s->ctl = 0;
@@ -322,7 +322,7 @@ static void aw_emac_write(void *opaque, hwaddr offset, uint64_t value,
     switch (offset) {
     case EMAC_CTL_REG:
         if (value & EMAC_CTL_RESET) {
-            aw_emac_reset(DEVICE(s));
+            device_cold_reset(DEVICE(s));
             value &= ~EMAC_CTL_RESET;
         }
         s->ctl = value;
@@ -517,10 +517,11 @@ static const VMStateDescription vmstate_aw_emac = {
 static void aw_emac_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = aw_emac_realize;
     device_class_set_props(dc, aw_emac_properties);
-    device_class_set_legacy_reset(dc, aw_emac_reset);
+    rc->phases.hold = aw_emac_reset_hold;
     dc->vmsd = &vmstate_aw_emac;
 }
 
