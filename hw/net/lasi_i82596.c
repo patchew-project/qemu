@@ -127,9 +127,9 @@ static void lasi_82596_realize(DeviceState *dev, Error **errp)
     i82596_common_init(dev, s, &net_lasi_82596_info);
 }
 
-static void lasi_82596_reset(DeviceState *dev)
+static void lasi_82596_reset_hold(Object *obj, ResetType type)
 {
-    SysBusI82596State *d = SYSBUS_I82596(dev);
+    SysBusI82596State *d = SYSBUS_I82596(obj);
 
     i82596_h_reset(&d->state);
 }
@@ -155,11 +155,12 @@ static const Property lasi_82596_properties[] = {
 static void lasi_82596_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = lasi_82596_realize;
     set_bit(DEVICE_CATEGORY_NETWORK, dc->categories);
     dc->fw_name = "ethernet";
-    device_class_set_legacy_reset(dc, lasi_82596_reset);
+    rc->phases.hold = lasi_82596_reset_hold;
     dc->vmsd = &vmstate_lasi_82596;
     dc->user_creatable = false;
     device_class_set_props(dc, lasi_82596_properties);
