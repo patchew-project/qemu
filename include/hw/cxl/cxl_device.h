@@ -208,6 +208,7 @@ typedef struct CXLCCI {
     } fw;
 
     size_t payload_max;
+    size_t response_payload_max;
     /* Pointer to device hosting the CCI */
     DeviceState *d;
     /* Pointer to the device hosting the protocol conversion */

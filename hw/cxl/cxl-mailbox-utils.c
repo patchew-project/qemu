@@ -457,7 +457,7 @@ static CXLRetCode cmd_get_response_msg_limit(const struct cxl_cmd *cmd,
     } QEMU_PACKED *get_rsp_msg_limit = (void *)payload_out;
     QEMU_BUILD_BUG_ON(sizeof(*get_rsp_msg_limit) != 1);
 
-    get_rsp_msg_limit->rsp_limit = (uint8_t)log2(cci->payload_max);
+    get_rsp_msg_limit->rsp_limit = (uint8_t)log2(cci->response_payload_max);
 
     *len_out = sizeof(*get_rsp_msg_limit);
     return CXL_MBOX_SUCCESS;
@@ -471,6 +471,7 @@ static CXLRetCode cmd_set_response_msg_limit(const struct cxl_cmd *cmd,
                                              size_t *len_out,
                                              CXLCCI *cci)
 {
+    size_t new_size;
     struct {
         uint8_t rsp_limit;
     } QEMU_PACKED *in = (void *)payload_in;
@@ -484,7 +485,11 @@ static CXLRetCode cmd_set_response_msg_limit(const struct cxl_cmd *cmd,
         return CXL_MBOX_INVALID_INPUT;
     }
 
-    cci->payload_max = 1 << in->rsp_limit;
+    new_size = 1 << in->rsp_limit;
+    if (new_size > cci->payload_max) {
+        return CXL_MBOX_INVALID_INPUT;
+    }
+    cci->response_payload_max = 1 << in->rsp_limit;
     out->rsp_limit = in->rsp_limit;
 
     *len_out = sizeof(*out);
@@ -607,7 +612,7 @@ static CXLRetCode cmd_get_physical_port_state(const struct cxl_cmd *cmd,
         return CXL_MBOX_INVALID_PAYLOAD_LENGTH;
     }
     /* Check if what was requested can fit */
-    if (sizeof(*out) + sizeof(*out->ports) * in->num_ports > cci->payload_max) {
+    if (sizeof(*out) + sizeof(*out->ports) * in->num_ports > cci->response_payload_max) {
         return CXL_MBOX_INVALID_INPUT;
     }
 
@@ -1192,7 +1197,7 @@ static CXLRetCode cmd_logs_get_log(const struct cxl_cmd *cmd,
 
     get_log = (void *)payload_in;
 
-    if (get_log->length > cci->payload_max) {
+    if (get_log->length > cci->response_payload_max) {
         return CXL_MBOX_INVALID_INPUT;
     }
 
@@ -1609,7 +1614,7 @@ static CXLRetCode cmd_features_get_feature(const struct cxl_cmd *cmd,
     if (get_feature->selection != CXL_GET_FEATURE_SEL_CURRENT_VALUE) {
         return CXL_MBOX_UNSUPPORTED;
     }
-    if (get_feature->offset + get_feature->count > cci->payload_max) {
+    if (get_feature->offset + get_feature->count > cci->response_payload_max) {
         return CXL_MBOX_INVALID_INPUT;
     }
 
@@ -4622,6 +4627,9 @@ int cxl_process_cci_message(CXLCCI *cci, uint8_t set, uint8_t cmd,
     if (len_in != cxl_cmd->in && cxl_cmd->in != ~0) {
         return CXL_MBOX_INVALID_PAYLOAD_LENGTH;
     }
+    if (len_in > cci->payload_max) {
+        return CXL_MBOX_INVALID_PAYLOAD_LENGTH;
+    }
 
     /* Only one bg command at a time */
     if ((cxl_cmd->effect & CXL_MBOX_BACKGROUND_OPERATION) &&
@@ -4781,6 +4789,7 @@ void cxl_init_physical_port_control(CXLPhyPortPerst *perst)
 void cxl_init_cci(CXLCCI *cci, size_t payload_max)
 {
     cci->payload_max = payload_max;
+    cci->response_payload_max = payload_max;
     cxl_rebuild_cel(cci);
 
     cci->bg.complete_pct = 0;
