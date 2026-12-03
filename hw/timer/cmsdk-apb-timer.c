@@ -190,9 +190,9 @@ static void cmsdk_apb_timer_tick(void *opaque)
     }
 }
 
-static void cmsdk_apb_timer_reset(DeviceState *dev)
+static void cmsdk_apb_timer_hold_reset(Object *obj, ResetType type)
 {
-    CMSDKAPBTimer *s = CMSDK_APB_TIMER(dev);
+    CMSDKAPBTimer *s = CMSDK_APB_TIMER(obj);
 
     trace_cmsdk_apb_timer_reset();
     s->ctrl = 0;
@@ -264,10 +264,11 @@ static const VMStateDescription cmsdk_apb_timer_vmstate = {
 static void cmsdk_apb_timer_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = cmsdk_apb_timer_realize;
     dc->vmsd = &cmsdk_apb_timer_vmstate;
-    device_class_set_legacy_reset(dc, cmsdk_apb_timer_reset);
+    rc->phases.hold = cmsdk_apb_timer_hold_reset;
 }
 
 static const TypeInfo cmsdk_apb_timer_info = {
