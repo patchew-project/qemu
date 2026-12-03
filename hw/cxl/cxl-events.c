@@ -223,7 +223,7 @@ CXLRetCode cxl_event_clear_records(CXLDeviceState *cxlds,
 
         /* NOTE: Both handles are little endian. */
         if (handle == 0 || entry->data.hdr.handle != handle) {
-            return CXL_MBOX_INVALID_INPUT;
+            return CXL_MBOX_INVALID_HANDLE;
         }
         entry = cxl_event_get_next(entry);
     }
