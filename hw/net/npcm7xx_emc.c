@@ -125,9 +125,9 @@ static void emc_reset(NPCM7xxEMCState *emc)
     emc->regs[REG_CAML_BASE] = value;
 }
 
-static void npcm7xx_emc_reset(DeviceState *dev)
+static void npcm7xx_emc_reset_hold(Object *obj, ResetType type)
 {
-    NPCM7xxEMCState *emc = NPCM7XX_EMC(dev);
+    NPCM7xxEMCState *emc = NPCM7XX_EMC(obj);
     emc_reset(emc);
 }
 
@@ -852,12 +852,13 @@ static const Property npcm7xx_emc_properties[] = {
 static void npcm7xx_emc_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     set_bit(DEVICE_CATEGORY_NETWORK, dc->categories);
     dc->desc = "NPCM7xx EMC Controller";
     dc->realize = npcm7xx_emc_realize;
     dc->unrealize = npcm7xx_emc_unrealize;
-    device_class_set_legacy_reset(dc, npcm7xx_emc_reset);
+    rc->phases.hold = npcm7xx_emc_reset_hold;
     dc->vmsd = &vmstate_npcm7xx_emc;
     device_class_set_props(dc, npcm7xx_emc_properties);
 }
