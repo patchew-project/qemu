@@ -235,9 +235,9 @@ static void pci_pcnet_realize(PCIDevice *pci_dev, Error **errp)
     pcnet_common_init(DEVICE(pci_dev), s, &net_pci_pcnet_info);
 }
 
-static void pci_reset(DeviceState *dev)
+static void pci_reset_hold(Object *obj, ResetType type)
 {
-    PCIPCNetState *d = PCI_PCNET(dev);
+    PCIPCNetState *d = PCI_PCNET(obj);
 
     pcnet_h_reset(&d->state);
 }
@@ -259,6 +259,7 @@ static const Property pcnet_properties[] = {
 static void pcnet_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
     PCIDeviceClass *k = PCI_DEVICE_CLASS(klass);
 
     k->realize = pci_pcnet_realize;
@@ -268,7 +269,7 @@ static void pcnet_class_init(ObjectClass *klass, const void *data)
     k->device_id = PCI_DEVICE_ID_AMD_LANCE;
     k->revision = 0x10;
     k->class_id = PCI_CLASS_NETWORK_ETHERNET;
-    device_class_set_legacy_reset(dc, pci_reset);
+    rc->phases.hold = pci_reset_hold;
     dc->vmsd = &vmstate_pci_pcnet;
     device_class_set_props(dc, pcnet_properties);
     set_bit(DEVICE_CATEGORY_NETWORK, dc->categories);
