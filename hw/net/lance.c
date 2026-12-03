@@ -120,9 +120,9 @@ static void lance_realize(DeviceState *dev, Error **errp)
     pcnet_common_init(dev, s, &net_lance_info);
 }
 
-static void lance_reset(DeviceState *dev)
+static void lance_reset_hold(Object *obj, ResetType type)
 {
-    SysBusPCNetState *d = SYSBUS_PCNET(dev);
+    SysBusPCNetState *d = SYSBUS_PCNET(obj);
 
     pcnet_h_reset(&d->state);
 }
@@ -146,11 +146,12 @@ static const Property lance_properties[] = {
 static void lance_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = lance_realize;
     set_bit(DEVICE_CATEGORY_NETWORK, dc->categories);
     dc->fw_name = "ethernet";
-    device_class_set_legacy_reset(dc, lance_reset);
+    rc->phases.hold = lance_reset_hold;
     dc->vmsd = &vmstate_lance;
     device_class_set_props(dc, lance_properties);
 }
