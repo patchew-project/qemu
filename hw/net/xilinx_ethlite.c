@@ -297,9 +297,9 @@ static ssize_t eth_rx(NetClientState *nc, const uint8_t *buf, size_t size)
     return size;
 }
 
-static void xilinx_ethlite_reset(DeviceState *dev)
+static void xilinx_ethlite_reset_hold(Object *obj, ResetType type)
 {
-    XlnxXpsEthLite *s = XILINX_ETHLITE(dev);
+    XlnxXpsEthLite *s = XILINX_ETHLITE(obj);
 
     s->port_index = 0;
 }
@@ -394,9 +394,10 @@ static const Property xilinx_ethlite_properties[] = {
 static void xilinx_ethlite_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = xilinx_ethlite_realize;
-    device_class_set_legacy_reset(dc, xilinx_ethlite_reset);
+    rc->phases.hold = xilinx_ethlite_reset_hold;
     device_class_set_props(dc, xilinx_ethlite_properties);
 }
 
