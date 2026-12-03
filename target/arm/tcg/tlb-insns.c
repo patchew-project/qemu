@@ -437,9 +437,12 @@ static void tlbi_aa64_vae1is_write(CPUARMState *env, const ARMCPRegInfo *ri,
     CPUState *cs = env_cpu(env);
     int mask = vae1_tlbmask(env);
     uint64_t pageaddr = sextract64(value << 12, 0, 56);
-    int bits = vae1_tlbbits(env, pageaddr);
 
-    tlb_flush_page_bits_by_mmuidx_all_cpus_synced(cs, pageaddr, mask, bits);
+    /*
+     * Remote PEs in the shareability domain may have TBI enabled even when
+     * the issuing PE does not, so match on the low 56 VA bits.
+     */
+    tlb_flush_page_bits_by_mmuidx_all_cpus_synced(cs, pageaddr, mask, 56);
 }
 
 static void tlbi_aa64_vae1_write(CPUARMState *env, const ARMCPRegInfo *ri,
@@ -454,11 +457,11 @@ static void tlbi_aa64_vae1_write(CPUARMState *env, const ARMCPRegInfo *ri,
     CPUState *cs = env_cpu(env);
     int mask = vae1_tlbmask(env);
     uint64_t pageaddr = sextract64(value << 12, 0, 56);
-    int bits = vae1_tlbbits(env, pageaddr);
 
     if (tlb_force_broadcast(env)) {
-        tlb_flush_page_bits_by_mmuidx_all_cpus_synced(cs, pageaddr, mask, bits);
+        tlb_flush_page_bits_by_mmuidx_all_cpus_synced(cs, pageaddr, mask, 56);
     } else {
+        int bits = vae1_tlbbits(env, pageaddr);
         tlb_flush_page_bits_by_mmuidx(cs, pageaddr, mask, bits);
     }
 }
@@ -469,9 +472,8 @@ static void tlbi_aa64_vae2is_write(CPUARMState *env, const ARMCPRegInfo *ri,
     CPUState *cs = env_cpu(env);
     int mask = vae2_tlbmask(env);
     uint64_t pageaddr = sextract64(value << 12, 0, 56);
-    int bits = vae2_tlbbits(env, pageaddr);
 
-    tlb_flush_page_bits_by_mmuidx_all_cpus_synced(cs, pageaddr, mask, bits);
+    tlb_flush_page_bits_by_mmuidx_all_cpus_synced(cs, pageaddr, mask, 56);
 }
 
 static void tlbi_aa64_vae3is_write(CPUARMState *env, const ARMCPRegInfo *ri,
@@ -479,10 +481,9 @@ static void tlbi_aa64_vae3is_write(CPUARMState *env, const ARMCPRegInfo *ri,
 {
     CPUState *cs = env_cpu(env);
     uint64_t pageaddr = sextract64(value << 12, 0, 56);
-    int bits = tlbbits_for_regime(env, ARMMMUIdx_E3, pageaddr);
 
     tlb_flush_page_bits_by_mmuidx_all_cpus_synced(cs, pageaddr,
-                                                  vae3_tlbmask(), bits);
+                                                  vae3_tlbmask(), 56);
 }
 
 static int ipas2e1_tlbmask(CPUARMState *env, int64_t value)
@@ -893,15 +894,15 @@ static void do_rvae_write(CPUARMState *env, uint64_t value,
     int bits;
 
     range = tlbi_aa64_get_range(env, one_idx, value);
-    bits = tlbbits_for_regime(env, one_idx, range.base);
 
     if (synced) {
         tlb_flush_range_by_mmuidx_all_cpus_synced(env_cpu(env),
                                                   range.base,
                                                   range.length,
                                                   idxmap,
-                                                  bits);
+                                                  56);
     } else {
+        bits = tlbbits_for_regime(env, one_idx, range.base);
         tlb_flush_range_by_mmuidx(env_cpu(env), range.base,
                                   range.length, idxmap, bits);
     }
