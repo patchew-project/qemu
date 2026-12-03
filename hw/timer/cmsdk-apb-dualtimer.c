@@ -435,9 +435,9 @@ static void cmsdk_dualtimermod_reset(CMSDKAPBDualTimerModule *m)
     ptimer_transaction_commit(m->timer);
 }
 
-static void cmsdk_apb_dualtimer_reset(DeviceState *dev)
+static void cmsdk_apb_dualtimer_hold_reset(Object *obj, ResetType type)
 {
-    CMSDKAPBDualTimer *s = CMSDK_APB_DUALTIMER(dev);
+    CMSDKAPBDualTimer *s = CMSDK_APB_DUALTIMER(obj);
     int i;
 
     trace_cmsdk_apb_dualtimer_reset();
@@ -537,10 +537,11 @@ static const VMStateDescription cmsdk_apb_dualtimer_vmstate = {
 static void cmsdk_apb_dualtimer_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = cmsdk_apb_dualtimer_realize;
     dc->vmsd = &cmsdk_apb_dualtimer_vmstate;
-    device_class_set_legacy_reset(dc, cmsdk_apb_dualtimer_reset);
+    rc->phases.hold = cmsdk_apb_dualtimer_hold_reset;
 }
 
 static const TypeInfo cmsdk_apb_dualtimer_info = {
