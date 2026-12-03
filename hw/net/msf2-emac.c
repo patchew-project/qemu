@@ -495,9 +495,9 @@ static ssize_t emac_rx(NetClientState *nc, const uint8_t *buf, size_t size)
     return size;
 }
 
-static void msf2_emac_reset(DeviceState *dev)
+static void msf2_emac_reset_hold(Object *obj, ResetType type)
 {
-    MSF2EmacState *s = MSS_EMAC(dev);
+    MSF2EmacState *s = MSS_EMAC(obj);
 
     msf2_emac_do_reset(s);
 }
@@ -568,9 +568,10 @@ static const VMStateDescription vmstate_msf2_emac = {
 static void msf2_emac_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = msf2_emac_realize;
-    device_class_set_legacy_reset(dc, msf2_emac_reset);
+    rc->phases.hold = msf2_emac_reset_hold;
     dc->vmsd = &vmstate_msf2_emac;
     device_class_set_props(dc, msf2_emac_properties);
 }
