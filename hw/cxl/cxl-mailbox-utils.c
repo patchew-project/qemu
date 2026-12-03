@@ -1430,7 +1430,7 @@ static CXLRetCode cmd_features_get_supported(const struct cxl_cmd *cmd,
         return CXL_MBOX_UNSUPPORTED;
     }
     if (get_feats_in->count < sizeof(CXLSupportedFeatureHeader) ||
-        get_feats_in->start_index >= CXL_FEATURE_MAX) {
+        get_feats_in->start_index > CXL_FEATURE_MAX) {
         return CXL_MBOX_INVALID_INPUT;
     }
 
