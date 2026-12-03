@@ -478,7 +478,7 @@ typedef struct CXLPoison {
 } CXLPoison;
 
 typedef QLIST_HEAD(, CXLPoison) CXLPoisonList;
-#define CXL_POISON_LIST_LIMIT 256
+#define CXL_POISON_LIST_LIMIT 32
 
 /* CXL memory maintenance operation */
 /*
