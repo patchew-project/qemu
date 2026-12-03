@@ -276,9 +276,9 @@ static const MemoryRegionOps a9_gtimer_ops = {
     .endianness = DEVICE_NATIVE_ENDIAN,
 };
 
-static void a9_gtimer_reset(DeviceState *dev)
+static void a9_gtimer_hold_reset(Object *obj, ResetType type)
 {
-    A9GTimerState *s = A9_GTIMER(dev);
+    A9GTimerState *s = A9_GTIMER(obj);
     int i;
 
     s->counter = 0;
@@ -380,10 +380,11 @@ static const Property a9_gtimer_properties[] = {
 static void a9_gtimer_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = a9_gtimer_realize;
     dc->vmsd = &vmstate_a9_gtimer;
-    device_class_set_legacy_reset(dc, a9_gtimer_reset);
+    rc->phases.hold = a9_gtimer_hold_reset;
     device_class_set_props(dc, a9_gtimer_properties);
 }
 
