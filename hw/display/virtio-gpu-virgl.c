@@ -866,6 +866,13 @@ static void virgl_cmd_resource_create_blob(VirtIOGPU *g,
     virtio_gpu_create_blob_bswap(&cblob);
     trace_virtio_gpu_cmd_res_create_blob(cblob.resource_id, cblob.size);
 
+    if ((cblob.blob_flags & VIRTIO_GPU_BLOB_FLAG_USE_READONLY) &&
+        !virtio_vdev_has_feature(VIRTIO_DEVICE(g),
+                                VIRTIO_GPU_F_BLOB_READONLY)) {
+        cmd->error = VIRTIO_GPU_RESP_ERR_INVALID_PARAMETER;
+        return;
+    }
+
     if (cblob.resource_id == 0) {
         qemu_log_mask(LOG_GUEST_ERROR, "%s: resource id 0 is not allowed\n",
                       __func__);
