@@ -161,9 +161,9 @@ static const VMStateDescription vmstate_heathrow = {
     }
 };
 
-static void heathrow_reset(DeviceState *d)
+static void heathrow_hold_reset(Object *obj, ResetType type)
 {
-    HeathrowState *s = HEATHROW(d);
+    HeathrowState *s = HEATHROW(obj);
 
     s->pics[0].level_triggered = 0;
     s->pics[1].level_triggered = 0x1ff00000;
@@ -187,8 +187,9 @@ static void heathrow_init(Object *obj)
 static void heathrow_class_init(ObjectClass *oc, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(oc);
+    ResettableClass *rc = RESETTABLE_CLASS(oc);
 
-    device_class_set_legacy_reset(dc, heathrow_reset);
+    rc->phases.hold = heathrow_hold_reset;
     dc->vmsd = &vmstate_heathrow;
     set_bit(DEVICE_CATEGORY_MISC, dc->categories);
 }
