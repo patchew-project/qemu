@@ -894,9 +894,9 @@ static void sunhme_instance_init(Object *obj)
                                   DEVICE(obj));
 }
 
-static void sunhme_reset(DeviceState *ds)
+static void sunhme_reset_hold(Object *obj, ResetType type)
 {
-    SunHMEState *s = SUNHME(ds);
+    SunHMEState *s = SUNHME(obj);
 
     /* Configure internal transceiver */
     s->mifregs[HME_MIFI_CFG >> 2] |= HME_MIF_CFG_MDI0;
@@ -940,6 +940,7 @@ static const VMStateDescription vmstate_hme = {
 static void sunhme_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
     PCIDeviceClass *k = PCI_DEVICE_CLASS(klass);
 
     k->realize = sunhme_realize;
@@ -947,7 +948,7 @@ static void sunhme_class_init(ObjectClass *klass, const void *data)
     k->device_id = PCI_DEVICE_ID_SUN_HME;
     k->class_id = PCI_CLASS_NETWORK_ETHERNET;
     dc->vmsd = &vmstate_hme;
-    device_class_set_legacy_reset(dc, sunhme_reset);
+    rc->phases.hold = sunhme_reset_hold;
     device_class_set_props(dc, sunhme_properties);
     set_bit(DEVICE_CATEGORY_NETWORK, dc->categories);
 }
