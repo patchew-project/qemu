@@ -84,6 +84,8 @@ enum {
     LOGS        = 0x04,
         #define GET_SUPPORTED 0x0
         #define GET_LOG       0x1
+        #define GET_LOG_CAPABILITIES 0x2
+        #define POPULATE_LOG  0x4
     FEATURES    = 0x05,
         #define GET_SUPPORTED 0x0
         #define GET_FEATURE   0x1
@@ -1150,6 +1152,53 @@ static const QemuUUID cel_uuid = {
                  0x96, 0xb1, 0x62, 0x3b, 0x3f, 0x17)
 };
 
+/* CXL r4.0 Section 8.2.10.5.2.3: Component State Dump Log */
+static const QemuUUID csdl_uuid = {
+    .data = UUID(0xb3fab4cf, 0x01b6, 0x4332, 0x94, 0x3e,
+                 0x5e, 0x99, 0x62, 0xf2, 0x35, 0x67)
+};
+
+/* Long enough to be seen running, and to be aborted at any point */
+#define CXL_CSDL_POPULATE_MS 4000UL
+
+/* CXL r4.0 Section 8.2.10.5.3: Table 8-269: Parameter Flags */
+#define CXL_LOG_CAP_CLEAR BIT(0)
+#define CXL_LOG_CAP_POPULATE BIT(1)
+#define CXL_LOG_CAP_AUTO_POPULATE BIT(2)
+#define CXL_LOG_CAP_PERSISTENT_COLD_RESET BIT(3)
+
+/*
+ * The Component State Dump Log shall support at least one population method,
+ * and the only one here is Populate Log.
+ */
+static bool cxl_cci_has_csdl(CXLCCI *cci)
+{
+    return cci->cxl_cmd_set[LOGS][POPULATE_LOG].handler != NULL;
+}
+
+static bool cxl_csdl_populating(CXLCCI *cci)
+{
+    return cci->bg.runtime > 0 &&
+           cci->bg.opcode == ((LOGS << 8) | POPULATE_LOG);
+}
+
+/* Returns false if the log is not supported by the CCI */
+static bool cxl_log_capabilities(CXLCCI *cci, const QemuUUID *uuid,
+                                 uint32_t *flags)
+{
+    if (qemu_uuid_is_equal(uuid, &cel_uuid)) {
+        *flags = 0;
+        return true;
+    }
+
+    if (cxl_cci_has_csdl(cci) && qemu_uuid_is_equal(uuid, &csdl_uuid)) {
+        *flags = CXL_LOG_CAP_POPULATE;
+        return true;
+    }
+
+    return false;
+}
+
 /* CXL r3.1 Section 8.2.9.5.1: Get Supported Logs (Opcode 0400h) */
 static CXLRetCode cmd_logs_get_supported(const struct cxl_cmd *cmd,
                                          uint8_t *payload_in,
@@ -1164,15 +1213,64 @@ static CXLRetCode cmd_logs_get_supported(const struct cxl_cmd *cmd,
         struct {
             QemuUUID uuid;
             uint32_t size;
-        } log_entries[1];
+        } QEMU_PACKED log_entries[];
     } QEMU_PACKED *supported_logs = (void *)payload_out;
-    QEMU_BUILD_BUG_ON(sizeof(*supported_logs) != 0x1c);
+    int n = 0;
 
-    supported_logs->entries = 1;
-    supported_logs->log_entries[0].uuid = cel_uuid;
-    supported_logs->log_entries[0].size = 4 * cci->cel_size;
+    QEMU_BUILD_BUG_ON(sizeof(*supported_logs) != 0x8);
+    QEMU_BUILD_BUG_ON(sizeof(supported_logs->log_entries[0]) != 0x14);
 
-    *len_out = sizeof(*supported_logs);
+    supported_logs->log_entries[n].uuid = cel_uuid;
+    supported_logs->log_entries[n].size = 4 * cci->cel_size;
+    n++;
+
+    if (cxl_cci_has_csdl(cci)) {
+        supported_logs->log_entries[n].uuid = csdl_uuid;
+        supported_logs->log_entries[n].size = sizeof(cci->csdl.log);
+        n++;
+    }
+
+    supported_logs->entries = n;
+
+    *len_out = sizeof(*supported_logs) +
+               n * sizeof(supported_logs->log_entries[0]);
+    return CXL_MBOX_SUCCESS;
+}
+
+/*
+ * CXL r4.0 Section 8.2.10.5.2.3: Component State Dump Log
+ *
+ * The log only changes through Populate Log, which leaves it empty until
+ * the background operation completes. A fetch sequence therefore always
+ * reads the log as it was at offset 0, or is told that it changed.
+ */
+static CXLRetCode cxl_get_csdl(CXLCCI *cci, uint32_t offset, uint32_t length,
+                               uint8_t *payload_out, size_t *len_out)
+{
+    QEMU_BUILD_BUG_ON(offsetof(CXLCompStateDumpLog, data) != 0x40);
+
+    if ((uint64_t)offset + length > sizeof(cci->csdl.log)) {
+        return CXL_MBOX_INVALID_INPUT;
+    }
+
+    if (offset == 0) {
+        if (cxl_csdl_populating(cci)) {
+            return CXL_MBOX_RETRY_REQUIRED;
+        }
+        cci->csdl.fetching = true;
+        cci->csdl.changed = false;
+    } else {
+        if (!cci->csdl.fetching) {
+            return CXL_MBOX_INVALID_INPUT;
+        }
+        if (cci->csdl.changed) {
+            return CXL_MBOX_INTERRUPTED;
+        }
+    }
+
+    *len_out = length;
+    memcpy(payload_out, (uint8_t *)&cci->csdl.log + offset, length);
+
     return CXL_MBOX_SUCCESS;
 }
 
@@ -1194,6 +1292,12 @@ static CXLRetCode cmd_logs_get_log(const struct cxl_cmd *cmd,
 
     if (get_log->length > cci->payload_max) {
         return CXL_MBOX_INVALID_INPUT;
+    }
+
+    if (cxl_cci_has_csdl(cci) &&
+        qemu_uuid_is_equal(&get_log->uuid, &csdl_uuid)) {
+        return cxl_get_csdl(cci, get_log->offset, get_log->length,
+                            payload_out, len_out);
     }
 
     if (!qemu_uuid_is_equal(&get_log->uuid, &cel_uuid)) {
@@ -1220,6 +1324,74 @@ static CXLRetCode cmd_logs_get_log(const struct cxl_cmd *cmd,
     memmove(payload_out, cci->cel_log + get_log->offset, get_log->length);
 
     return CXL_MBOX_SUCCESS;
+}
+
+/* CXL r4.0 Section 8.2.10.5.3: Get Log Capabilities (Opcode 0402h) */
+static CXLRetCode cmd_logs_get_log_capabilities(const struct cxl_cmd *cmd,
+                                                uint8_t *payload_in,
+                                                size_t len_in,
+                                                uint8_t *payload_out,
+                                                size_t *len_out,
+                                                CXLCCI *cci)
+{
+    QemuUUID *uuid = (void *)payload_in;
+    uint32_t flags;
+
+    if (!cxl_log_capabilities(cci, uuid, &flags)) {
+        return CXL_MBOX_INVALID_LOG;
+    }
+
+    stl_le_p(payload_out, flags);
+    *len_out = sizeof(flags);
+
+    return CXL_MBOX_SUCCESS;
+}
+
+/* The log was cleared when the command was accepted */
+static void __do_populate_log(CXLCCI *cci)
+{
+    CXLDeviceState *cxl_dstate = &CXL_TYPE3(cci->d)->cxl_dstate;
+    CXLCompStateDumpLog *log = &cci->csdl.log;
+    int i;
+
+    stl_le_p(&log->data_len, sizeof(log->data));
+    stq_le_p(&log->timestamp, cxl_device_get_timestamp(cxl_dstate));
+    /* The data is vendor specific and its format is not indicated */
+    for (i = 0; i < sizeof(log->data); i++) {
+        log->data[i] = i;
+    }
+}
+
+/* CXL r4.0 Section 8.2.10.5.5: Populate Log (Opcode 0404h) */
+static CXLRetCode cmd_logs_populate_log(const struct cxl_cmd *cmd,
+                                        uint8_t *payload_in,
+                                        size_t len_in,
+                                        uint8_t *payload_out,
+                                        size_t *len_out,
+                                        CXLCCI *cci)
+{
+    QemuUUID *uuid = (void *)payload_in;
+    uint32_t flags;
+
+    if (!cxl_log_capabilities(cci, uuid, &flags)) {
+        return CXL_MBOX_INVALID_LOG;
+    }
+
+    if (!(flags & CXL_LOG_CAP_POPULATE)) {
+        return CXL_MBOX_INVALID_INPUT;
+    }
+
+    /*
+     * Only the Component State Dump Log gets here: any existing data is
+     * cleared before populating the new log contents.
+     */
+    memset(&cci->csdl.log, 0, sizeof(cci->csdl.log));
+    cci->csdl.changed = true;
+
+    cci->bg.runtime = CXL_CSDL_POPULATE_MS;
+    *len_out = 0;
+
+    return CXL_MBOX_BG_STARTED;
 }
 
 /* CXL r3.1 section 8.2.9.6: Features */
@@ -4468,6 +4640,12 @@ static const struct cxl_cmd cxl_cmd_set[256][256] = {
     [LOGS][GET_SUPPORTED] = { "LOGS_GET_SUPPORTED", cmd_logs_get_supported,
                               0, 0 },
     [LOGS][GET_LOG] = { "LOGS_GET_LOG", cmd_logs_get_log, 0x18, 0 },
+    [LOGS][GET_LOG_CAPABILITIES] = { "LOGS_GET_LOG_CAPABILITIES",
+                                     cmd_logs_get_log_capabilities, 0x10, 0 },
+    [LOGS][POPULATE_LOG] = { "LOGS_POPULATE_LOG", cmd_logs_populate_log, 0x10,
+                             (CXL_MBOX_IMMEDIATE_LOG_CHANGE |
+                              CXL_MBOX_BACKGROUND_OPERATION |
+                              CXL_MBOX_BACKGROUND_OPERATION_ABORT)},
     [FEATURES][GET_SUPPORTED] = { "FEATURES_GET_SUPPORTED",
                                   cmd_features_get_supported, 0x8, 0 },
     [FEATURES][GET_FEATURE] = { "FEATURES_GET_FEATURE",
@@ -4695,6 +4873,9 @@ static void bg_timercb(void *opaque)
         case 0x0201: /* fw transfer */
             __do_firmware_xfer(cci);
             break;
+        case 0x0404: /* populate log */
+            __do_populate_log(cci);
+            break;
         case 0x4400: /* sanitize */
         {
             CXLType3Dev *ct3d = CXL_TYPE3(cci->d);
@@ -4791,6 +4972,7 @@ void cxl_init_cci(CXLCCI *cci, size_t payload_max)
                                  bg_timercb, cci);
     qemu_mutex_init(&cci->bg.lock);
 
+    memset(&cci->csdl, 0, sizeof(cci->csdl));
     memset(&cci->fw, 0, sizeof(cci->fw));
     cci->fw.active_slot = 1;
     cci->fw.slot[cci->fw.active_slot - 1] = true;

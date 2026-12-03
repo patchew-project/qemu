@@ -172,6 +172,20 @@ typedef struct CXLEventLog {
     QSIMPLEQ_HEAD(, CXLEvent) events;
 } CXLEventLog;
 
+/* CXL r4.0 Table 8-256: Component State Dump Log Format */
+#define CXL_CSDL_DATA_SIZE 0x100
+typedef struct CXLCompStateDumpLog {
+    uint32_t data_len;
+    uint8_t auto_populate_trigger_count;
+    uint8_t event_log;
+    uint16_t event_record_handle;
+    uint64_t timestamp;
+    QemuUUID format_uuid;
+    uint32_t flags;
+    uint8_t rsvd[0x1c];
+    uint8_t data[CXL_CSDL_DATA_SIZE];
+} QEMU_PACKED CXLCompStateDumpLog;
+
 typedef struct CXLCCI {
     struct cxl_cmd cxl_cmd_set[256][256];
     struct cel_log {
@@ -206,6 +220,15 @@ typedef struct CXLCCI {
         size_t prev_len;
         time_t last_partxfer;
     } fw;
+
+    /* Component State Dump Log */
+    struct {
+        CXLCompStateDumpLog log;
+        /* a Get Log at offset 0 succeeded, a fetch sequence can go on */
+        bool fetching;
+        /* the log changed since then */
+        bool changed;
+    } csdl;
 
     size_t payload_max;
     /* Pointer to device hosting the CCI */
