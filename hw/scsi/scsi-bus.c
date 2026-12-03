@@ -1169,6 +1169,12 @@ static int scsi_req_xfer(SCSICommand *cmd, SCSIDevice *dev, uint8_t *buf)
     case PRE_FETCH:
     case PRE_FETCH_16:
     case ALLOW_OVERWRITE:
+    case PLAY_AUDIO_10:
+    case PLAY_AUDIO_12:
+    case PLAY_AUDIO_MSF:
+    case PLAY_AUDIO_TRACK_INDEX:
+    case PLAY_TRACK_RELATIVE_10:
+    case PAUSE_RESUME:
         cmd->xfer = 0;
         break;
     case VERIFY_10:
@@ -1241,12 +1247,67 @@ static int scsi_req_xfer(SCSICommand *cmd, SCSIDevice *dev, uint8_t *buf)
     case SEND_DIAGNOSTIC:
         cmd->xfer = buf[4] | (buf[3] << 8);
         break;
-    case READ_CD:
+    case READ_TOC:
+    case READ_SUBCHANNEL:
+    case READ_HEADER:
+    case GET_CONFIGURATION:
+        cmd->xfer = buf[8] | (buf[7] << 8);
+        break;
     case READ_BUFFER:
     case WRITE_BUFFER:
     case SEND_CUE_SHEET:
         cmd->xfer = buf[8] | (buf[7] << 8) | (buf[6] << 16);
         break;
+    case READ_CD: {
+        uint32_t sector_count = buf[8] | (buf[7] << 8) | (buf[6] << 16);
+        uint32_t sector_size = 0;
+
+        /*
+         * User Data Payload size of:
+         *     2048: Mode 1, Mode 2 / XA Form 1,
+         *     2324: Mode 2 / XA Form 2
+         *     2336: Mode 2 / Formless
+         *     2352: Raw Audio / CDDA
+         */
+        if ((buf[1] & 0x1c) == 0x00 || (buf[1] & 0x1c) == 0x04
+            || (buf[9] & 0xf8) == 0xf8) {
+            sector_size = 2352;
+        } else {
+            if (buf[9] & 0x08) { /* EDC/ECC */
+                sector_size += 288;
+            }
+            if (buf[9] & 0x10) { /* User data */
+                if ((buf[1] & 0x1c) == 0x0c) {
+                    sector_size += 2336; /* Mode 2 / XA Formless */
+                } else if ((buf[1] & 0x1c) == 0x14) {
+                    sector_size += 2324; /* Mode 2 / XA Form 2  */
+                } else {
+                    sector_size += 2048; /* Mode 1 / Mode 2 / XA Form 1 */
+                }
+            }
+            if (buf[9] & 0x20) { /* Header */
+                sector_size += 4;
+            }
+            if (buf[9] & 0x40) { /* Sub-header */
+                sector_size += 8;
+            }
+            if (buf[9] & 0x80) { /* Sync */
+                sector_size += 12;
+            }
+        }
+        /* Sub-channel data selection (buf[10]) */
+        switch (buf[10] & 0x07) {
+        case 1: /* Raw P-W */
+        case 4: /* Formatted P-W */
+            sector_size += 96;
+            break;
+        case 2: /* Formatted Q */
+            sector_size += 16;
+            break;
+        }
+        cmd->xfer = sector_count * sector_size;
+        break;
+    }
     case PERSISTENT_RESERVE_OUT:
         cmd->xfer = ldl_be_p(&buf[5]) & 0xffffffffULL;
         break;
@@ -1388,7 +1449,7 @@ static int scsi_req_scanner_length(SCSICommand *cmd, SCSIDevice *dev, uint8_t *b
     return 0;
 }
 
-static void scsi_cmd_xfer_mode(SCSICommand *cmd)
+static void scsi_cmd_xfer_mode(SCSIDevice *dev, SCSICommand *cmd)
 {
     if (!cmd->xfer) {
         cmd->mode = SCSI_XFER_NONE;
@@ -1423,7 +1484,6 @@ static void scsi_cmd_xfer_mode(SCSICommand *cmd)
     case WRITE_LONG_10:
     case WRITE_SAME_10:
     case WRITE_SAME_16:
-    case UNMAP:
     case SEARCH_HIGH_12:
     case SEARCH_EQUAL_12:
     case SEARCH_LOW_12:
@@ -1439,6 +1499,10 @@ static void scsi_cmd_xfer_mode(SCSICommand *cmd)
          * non-scanner devices, so we only get here for SCAN and not for START_STOP.
          */
         cmd->mode = SCSI_XFER_TO_DEV;
+        break;
+    case UNMAP:
+        cmd->mode = (dev->type == TYPE_ROM) ?
+                    SCSI_XFER_FROM_DEV : SCSI_XFER_TO_DEV;
         break;
     case ATA_PASSTHROUGH_12:
     case ATA_PASSTHROUGH_16:
@@ -1484,7 +1548,12 @@ int scsi_req_parse_cdb(SCSIDevice *dev, SCSICommand *cmd, uint8_t *buf,
         return rc;
 
     memcpy(cmd->buf, buf, cmd->len);
-    scsi_cmd_xfer_mode(cmd);
+    if (cmd->buf[0] == READ_TOC && cmd->len == 10 &&
+        (cmd->buf[9] & 0xc0) && (cmd->buf[2] & 0x0f) == 0) {
+        cmd->buf[2] |= (cmd->buf[9] >> 6) & 0x03;
+        cmd->buf[9] = 0x00;
+    }
+    scsi_cmd_xfer_mode(dev, cmd);
     cmd->lba = scsi_cmd_lba(cmd);
     return 0;
 }

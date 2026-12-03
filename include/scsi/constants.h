@@ -88,11 +88,18 @@
 #define CHANGE_DEFINITION     0x40
 #define WRITE_SAME_10         0x41
 #define UNMAP                 0x42
+#define READ_SUBCHANNEL       0x42
 #define READ_TOC              0x43
 #define REPORT_DENSITY_SUPPORT 0x44
+#define READ_HEADER           0x44
+#define PLAY_AUDIO_10         0x45
 #define GET_CONFIGURATION     0x46
+#define PLAY_AUDIO_MSF        0x47
+#define PLAY_AUDIO_TRACK_INDEX 0x48
 #define SANITIZE              0x48
+#define PLAY_TRACK_RELATIVE_10 0x49
 #define GET_EVENT_STATUS_NOTIFICATION 0x4a
+#define PAUSE_RESUME          0x4b
 #define LOG_SELECT            0x4c
 #define LOG_SENSE             0x4d
 #define READ_DISC_INFORMATION 0x51
@@ -130,6 +137,7 @@
 #define MAINTENANCE_IN        0xa3
 #define MAINTENANCE_OUT       0xa4
 #define MOVE_MEDIUM           0xa5
+#define PLAY_AUDIO_12         0xa5
 #define EXCHANGE_MEDIUM       0xa6
 #define SET_READ_AHEAD        0xa7
 #define READ_12               0xa8

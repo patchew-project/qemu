@@ -748,9 +748,46 @@ static void scsi_read_complete(void * opaque, int ret)
     }
 
     /*
-     * Patch MODE SENSE device specific parameters if the BDS is opened
-     * readonly.
+     * MODE SENSE for legacy SCSI-2 devices
+     * with specific parameters when the BDS is opened readonly.
      */
+    if (s->type == TYPE_ROM && r->req.cmd.buf[0] == MODE_SENSE_10 &&
+        (r->req.cmd.buf[2] & 0x3f) == 0x2a && len >= 16) {
+        /*
+         * Clear DVD read bits (byte 11 = page offset 3)
+         * and ensure Audio Play bit (byte 12 = page offset 4)
+         */
+        r->buf[11] &= ~0x38;
+        r->buf[12] |= 0x01;
+    }
+
+    if (s->type == TYPE_ROM && r->req.cmd.buf[0] == MODE_SENSE &&
+        (r->req.cmd.buf[2] & 0x3f) == 0x0e && len >= 20) {
+        /*
+         * Modern MMC drives omit the 8-byte block descriptor (bd_len == 0).
+         * Shift Page 0x0E to offset 12 to satisfy legacy SCSI-2 drivers
+         */
+        if (r->buf[3] == 0 && r->buf[4] == 0x0e && len >= 28) {
+            uint8_t page0e[16] = {0};
+            memcpy(page0e, &r->buf[4], 16);
+            memset(&r->buf[4], 0, 8);
+            r->buf[0] = 0x1b; /* Mode data length = 27 */
+            r->buf[3] = 0x08; /* Block descriptor length = 8 */
+            memcpy(&r->buf[12], page0e, 16);
+        }
+        /* Ensure audio output ports 0 & 1 are mapped and unmuted if zeroed */
+        if (r->buf[3] == 0x08 && r->buf[12] == 0x0e && len >= 28) {
+            if (r->buf[20] == 0) {
+                r->buf[20] = 0x01; /* Output port 0 -> Channel 0 */
+                r->buf[21] = 0xff; /* Volume 255 */
+            }
+            if (r->buf[22] == 0) {
+                r->buf[22] = 0x02; /* Output port 1 -> Channel 1 */
+                r->buf[23] = 0xff; /* Volume 255 */
+            }
+        }
+    }
+
     if ((s->type == TYPE_DISK || s->type == TYPE_TAPE || s->type == TYPE_ZBC) &&
         !blk_is_writable(s->conf.blk) &&
         (r->req.cmd.buf[0] == MODE_SENSE ||
