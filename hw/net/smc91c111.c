@@ -367,9 +367,9 @@ static void smc91c111_queue_tx(smc91c111_state *s, int packet)
     smc91c111_do_tx(s);
 }
 
-static void smc91c111_reset(DeviceState *dev)
+static void smc91c111_reset_hold(Object *obj, ResetType type)
 {
-    smc91c111_state *s = SMC91C111(dev);
+    smc91c111_state *s = SMC91C111(obj);
 
     s->bank = 0;
     s->tx_fifo_len = 0;
@@ -462,7 +462,7 @@ static void smc91c111_writeb(void *opaque, hwaddr offset,
         case 5:
             SET_HIGH(rcr, value);
             if (s->rcr & RCR_SOFT_RST) {
-                smc91c111_reset(DEVICE(s));
+                device_cold_reset(DEVICE(s));
             }
             smc91c111_flush_queued_packets(s);
             return;
@@ -928,9 +928,10 @@ static const Property smc91c111_properties[] = {
 static void smc91c111_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = smc91c111_realize;
-    device_class_set_legacy_reset(dc, smc91c111_reset);
+    rc->phases.hold = smc91c111_reset_hold;
     dc->vmsd = &vmstate_smc91c111;
     device_class_set_props(dc, smc91c111_properties);
 }
