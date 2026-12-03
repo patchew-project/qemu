@@ -429,7 +429,7 @@ static inline void __toggle_media(CXLDeviceState *cxl_dstate, int val)
 
 static inline bool cxl_dev_media_disabled(CXLDeviceState *cxl_dstate)
 {
-    uint64_t dev_status_reg = cxl_dstate->mbox_reg_state64[R_CXL_MEM_DEV_STS];
+    uint64_t dev_status_reg = cxl_dstate->memdev_status;
     return FIELD_EX64(dev_status_reg, CXL_MEM_DEV_STS, MEDIA_STATUS) == 0x3;
 }
 
