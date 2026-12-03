@@ -569,7 +569,8 @@ static bool check_zoned_request(VirtIOBlock *s, int64_t offset, int64_t len,
     }
 
     if (offset < 0 || len < 0 || len > (bs->total_sectors << BDRV_SECTOR_BITS)
-        || offset > (bs->total_sectors << BDRV_SECTOR_BITS) - len) {
+        || offset > (bs->total_sectors << BDRV_SECTOR_BITS) - len
+        || offset >= (bs->total_sectors << BDRV_SECTOR_BITS)) {
         *status = VIRTIO_BLK_S_ZONE_INVALID_CMD;
         return false;
     }
