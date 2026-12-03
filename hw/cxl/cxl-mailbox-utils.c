@@ -2116,7 +2116,7 @@ static CXLRetCode cmd_media_perform_maintenance(const struct cxl_cmd *cmd,
         uint8_t class;
         uint8_t subclass;
         union {
-            struct {
+            struct CXLPPRMaintInPayload {
                 uint8_t flags;
                 uint64_t dpa;
                 uint8_t nibble_mask[3];
@@ -2126,6 +2126,10 @@ static CXLRetCode cmd_media_perform_maintenance(const struct cxl_cmd *cmd,
     } QEMU_PACKED *maint_in = (void *)payload_in;
     CXLType3Dev *ct3d = CXL_TYPE3(cci->d);
 
+    if (len_in < 2) { /* At least class and subclass */
+        return CXL_MBOX_INVALID_PAYLOAD_LENGTH;
+    }
+
     if (maintenance_running(cci)) {
         return CXL_MBOX_BUSY;
     }
@@ -2134,6 +2138,9 @@ static CXLRetCode cmd_media_perform_maintenance(const struct cxl_cmd *cmd,
     case CXL_MEMDEV_MAINT_CLASS_NO_OP:
         return CXL_MBOX_SUCCESS; /* nop */
     case CXL_MEMDEV_MAINT_CLASS_PPR:
+        if (len_in < 2 + sizeof(struct CXLPPRMaintInPayload)) {
+            return CXL_MBOX_INVALID_PAYLOAD_LENGTH;
+        }
         if (maint_in->ppr.flags & MAINTENANCE_PPR_QUERY_RESOURCES) {
             return CXL_MBOX_SUCCESS;
         }
@@ -2148,6 +2155,9 @@ static CXLRetCode cmd_media_perform_maintenance(const struct cxl_cmd *cmd,
         }
         break;
     case CXL_MEMDEV_MAINT_CLASS_SPARING:
+        if (len_in < 2 + sizeof(maint_in->mem_sparing_pi)) {
+            return CXL_MBOX_INVALID_PAYLOAD_LENGTH;
+        }
         if (maint_in->mem_sparing_pi.flags &
             CXL_MEM_SPARING_FLAGS_QUERY_RESOURCES) {
             /*
