@@ -3496,6 +3496,13 @@ F: scripts/coccinelle/remove_local_err.cocci
 F: scripts/coccinelle/use-error_fatal.cocci
 F: scripts/coccinelle/errp-guard.cocci
 
+Message format
+M: Daniel Berrangé <berrange@redhat.com>
+S: Supported
+F: include/qemu/message-format.h
+F: util/message-format.c
+F: tests/unit/test-util-message-format.c
+
 GDB stub
 M: Alex Bennée <alex.bennee@linaro.org>
 R: Philippe Mathieu-Daudé <philmd@oss.qualcomm.com>
