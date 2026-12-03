@@ -1435,7 +1435,7 @@ static void validate_lsa_access(MemoryRegion *mr, uint64_t size,
                                 uint64_t offset)
 {
     assert(offset + size <= memory_region_size(mr));
-    assert(offset + size > offset);
+    assert(size == 0 || offset + size > offset);
 }
 
 static uint64_t get_lsa(CXLType3Dev *ct3d, void *buf, uint64_t size,
