@@ -169,9 +169,9 @@ static void aw_a10_pic_init(Object *obj)
      sysbus_init_mmio(dev, &s->iomem);
 }
 
-static void aw_a10_pic_reset(DeviceState *d)
+static void aw_a10_pic_hold_reset(Object *obj, ResetType type)
 {
-    AwA10PICState *s = AW_A10_PIC(d);
+    AwA10PICState *s = AW_A10_PIC(obj);
     uint8_t i;
 
     s->base_addr = 0;
@@ -190,8 +190,9 @@ static void aw_a10_pic_reset(DeviceState *d)
 static void aw_a10_pic_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, aw_a10_pic_reset);
+    rc->phases.hold = aw_a10_pic_hold_reset;
     dc->desc = "allwinner a10 pic";
     dc->vmsd = &vmstate_aw_a10_pic;
  }
