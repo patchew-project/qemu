@@ -527,9 +527,9 @@ static void imx_eth_enable_rx(IMXFECState *s, bool flush)
     }
 }
 
-static void imx_eth_reset(DeviceState *d)
+static void imx_eth_reset_hold(Object *obj, ResetType type)
 {
-    IMXFECState *s = IMX_FEC(d);
+    IMXFECState *s = IMX_FEC(obj);
 
     /* Reset the Device */
     memset(s->regs, 0, sizeof(s->regs));
@@ -805,7 +805,8 @@ static void imx_eth_write(void *opaque, hwaddr offset, uint64_t value,
         break;
     case ENET_ECR:
         if (value & ENET_ECR_RESET) {
-            return imx_eth_reset(DEVICE(s));
+            device_cold_reset(DEVICE(s));
+            return;
         }
         s->regs[index] = value;
         if ((s->regs[index] & ENET_ECR_ETHEREN) == 0) {
@@ -1235,9 +1236,10 @@ static const Property imx_eth_properties[] = {
 static void imx_eth_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->vmsd    = &vmstate_imx_eth;
-    device_class_set_legacy_reset(dc, imx_eth_reset);
+    rc->phases.hold = imx_eth_reset_hold;
     device_class_set_props(dc, imx_eth_properties);
     dc->realize = imx_eth_realize;
     dc->desc    = "i.MX FEC/ENET Ethernet Controller";
