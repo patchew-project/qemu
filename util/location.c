@@ -129,3 +129,9 @@ char *loc_as_string(void)
 
     return g_string_free(str, FALSE);
 }
+
+
+bool loc_is_none(void)
+{
+    return cur_loc->kind == LOC_NONE;
+}

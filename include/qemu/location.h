@@ -20,5 +20,6 @@ void loc_set_none(void);
 void loc_set_cmdline(char **argv, int idx, int cnt);
 void loc_set_file(const char *fname, int lno);
 char *loc_as_string(void);
+bool loc_is_none(void);
 
 #endif /* QEMU_LOCATION_H */
