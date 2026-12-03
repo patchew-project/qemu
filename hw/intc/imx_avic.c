@@ -313,9 +313,9 @@ static const MemoryRegionOps imx_avic_ops = {
     .endianness = DEVICE_NATIVE_ENDIAN,
 };
 
-static void imx_avic_reset(DeviceState *dev)
+static void imx_avic_hold_reset(Object *obj, ResetType type)
 {
-    IMXAVICState *s = IMX_AVIC(dev);
+    IMXAVICState *s = IMX_AVIC(obj);
 
     s->pending = 0;
     s->enabled = 0;
@@ -344,9 +344,10 @@ static void imx_avic_init(Object *obj)
 static void imx_avic_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->vmsd = &vmstate_imx_avic;
-    device_class_set_legacy_reset(dc, imx_avic_reset);
+    rc->phases.hold = imx_avic_hold_reset;
     dc->desc = "i.MX Advanced Vector Interrupt Controller";
 }
 
