@@ -24,9 +24,9 @@
 #define MIPI_PHY_SW_Pxx_REQ         BIT(0)
 
 
-static void imx_gpcv2_reset(DeviceState *dev)
+static void imx_gpcv2_hold_reset(Object *obj, ResetType type)
 {
-    IMXGPCv2State *s = IMX_GPCV2(dev);
+    IMXGPCv2State *s = IMX_GPCV2(obj);
 
     memset(s->regs, 0, sizeof(s->regs));
 }
@@ -105,8 +105,9 @@ static const VMStateDescription vmstate_imx_gpcv2 = {
 static void imx_gpcv2_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, imx_gpcv2_reset);
+    rc->phases.hold = imx_gpcv2_hold_reset;
     dc->vmsd  = &vmstate_imx_gpcv2;
     dc->desc  = "i.MX GPCv2 Module";
 }
