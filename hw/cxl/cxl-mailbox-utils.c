@@ -1606,7 +1606,7 @@ static CXLRetCode cmd_features_get_feature(const struct cxl_cmd *cmd,
     }
 
     if (get_feature->selection != CXL_GET_FEATURE_SEL_CURRENT_VALUE) {
-        return CXL_MBOX_UNSUPPORTED;
+        return CXL_MBOX_UNSUPPORTED_FEATURE_SELECTION_VALUE;
     }
 
     if (qemu_uuid_is_equal(&get_feature->uuid, &patrol_scrub_uuid)) {
