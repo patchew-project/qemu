@@ -427,9 +427,9 @@ static inline int axienet_newfunc_enabled(XilinxAXIEnet *s)
     return !!(s->regs[R_RAF] & RAF_NEWFUNC_EN);
 }
 
-static void xilinx_axienet_reset(DeviceState *d)
+static void xilinx_axienet_reset_hold(Object *obj, ResetType type)
 {
-    XilinxAXIEnet *s = XILINX_AXI_ENET(d);
+    XilinxAXIEnet *s = XILINX_AXI_ENET(obj);
 
     axienet_rx_reset(s);
     axienet_tx_reset(s);
@@ -1024,10 +1024,11 @@ static const Property xilinx_enet_properties[] = {
 static void xilinx_enet_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = xilinx_enet_realize;
     device_class_set_props(dc, xilinx_enet_properties);
-    device_class_set_legacy_reset(dc, xilinx_axienet_reset);
+    rc->phases.hold = xilinx_axienet_reset_hold;
 }
 
 static void xilinx_enet_control_stream_class_init(ObjectClass *klass,
