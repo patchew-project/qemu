@@ -555,9 +555,9 @@ static void allwinner_sun8i_emac_transmit(AwSun8iEmacState *s)
     }
 }
 
-static void allwinner_sun8i_emac_reset(DeviceState *dev)
+static void allwinner_sun8i_emac_reset_hold(Object *obj, ResetType type)
 {
-    AwSun8iEmacState *s = AW_SUN8I_EMAC(dev);
+    AwSun8iEmacState *s = AW_SUN8I_EMAC(obj);
     NetClientState *nc = qemu_get_queue(s->nic);
 
     trace_allwinner_sun8i_emac_reset();
@@ -693,7 +693,7 @@ static void allwinner_sun8i_emac_write(void *opaque, hwaddr offset,
         break;
     case REG_BASIC_CTL_1:       /* Basic Control 1 */
         if (value & BASIC_CTL1_SOFTRST) {
-            allwinner_sun8i_emac_reset(DEVICE(s));
+            device_cold_reset(DEVICE(s));
             value &= ~BASIC_CTL1_SOFTRST;
         }
         s->basic_ctl1 = value;
@@ -882,9 +882,10 @@ static void allwinner_sun8i_emac_class_init(ObjectClass *klass,
                                             const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = allwinner_sun8i_emac_realize;
-    device_class_set_legacy_reset(dc, allwinner_sun8i_emac_reset);
+    rc->phases.hold = allwinner_sun8i_emac_reset_hold;
     dc->vmsd = &vmstate_aw_emac;
     device_class_set_props(dc, allwinner_sun8i_emac_properties);
 }
