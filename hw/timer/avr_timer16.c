@@ -294,9 +294,9 @@ static void avr_timer16_interrupt(void *opaque)
     avr_timer16_set_alarm(t16);
 }
 
-static void avr_timer16_reset(DeviceState *dev)
+static void avr_timer16_hold_reset(Object *obj, ResetType type)
 {
-    AVRTimer16State *t16 = AVR_TIMER16(dev);
+    AVRTimer16State *t16 = AVR_TIMER16(obj);
 
     avr_timer16_clock_reset(t16);
     avr_timer16_clksrc_update(t16);
@@ -555,7 +555,7 @@ static void avr_timer16_pr(void *opaque, int irq, int level)
     s->enabled = !level;
 
     if (!s->enabled) {
-        avr_timer16_reset(DEVICE(s));
+        device_cold_reset(DEVICE(s));
     }
 }
 
@@ -598,8 +598,9 @@ static void avr_timer16_realize(DeviceState *dev, Error **errp)
 static void avr_timer16_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, avr_timer16_reset);
+    rc->phases.hold = avr_timer16_hold_reset;
     dc->realize = avr_timer16_realize;
     device_class_set_props(dc, avr_timer16_properties);
 }
