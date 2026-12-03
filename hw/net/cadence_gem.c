@@ -1471,10 +1471,10 @@ static void gem_phy_reset(CadenceGEMState *s)
     phy_update_link(s);
 }
 
-static void gem_reset(DeviceState *d)
+static void gem_reset_hold(Object *obj, ResetType type)
 {
     int i;
-    CadenceGEMState *s = CADENCE_GEM(d);
+    CadenceGEMState *s = CADENCE_GEM(obj);
     const uint8_t *a;
     uint32_t queues_mask = 0;
 
@@ -1878,11 +1878,12 @@ static const Property gem_properties[] = {
 static void gem_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = gem_realize;
     device_class_set_props(dc, gem_properties);
     dc->vmsd = &vmstate_cadence_gem;
-    device_class_set_legacy_reset(dc, gem_reset);
+    rc->phases.hold = gem_reset_hold;
 }
 
 static const TypeInfo gem_info = {
