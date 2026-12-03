@@ -339,9 +339,9 @@ static const MemoryRegionOps grlib_gptimer_ops = {
     },
 };
 
-static void grlib_gptimer_reset(DeviceState *d)
+static void grlib_gptimer_hold_reset(Object *obj, ResetType type)
 {
-    GPTimerUnit *unit = GRLIB_GPTIMER(d);
+    GPTimerUnit *unit = GRLIB_GPTIMER(obj);
     int          i    = 0;
 
     assert(unit != NULL);
@@ -412,9 +412,10 @@ static const Property grlib_gptimer_properties[] = {
 static void grlib_gptimer_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = grlib_gptimer_realize;
-    device_class_set_legacy_reset(dc, grlib_gptimer_reset);
+    rc->phases.hold = grlib_gptimer_hold_reset;
     device_class_set_props(dc, grlib_gptimer_properties);
 }
 
