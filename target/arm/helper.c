@@ -20,6 +20,7 @@
 #include "qemu/bitops.h"
 #include "qemu/qemu-print.h"
 #include "exec/cputlb.h"
+#include "exec/target_page.h"
 #include "exec/translation-block.h"
 #include "hw/core/irq.h"
 #include "system/cpu-timers.h"
@@ -3615,33 +3616,61 @@ static CPAccessResult access_exlock_el3(CPUARMState *env,
     return CP_ACCESS_OK;
 }
 
-#ifdef CONFIG_USER_ONLY
+#ifdef CONFIG_TCG
 /*
- * `IC IVAU` is handled to improve compatibility with JITs that dual-map their
- * code to get around W^X restrictions, where one region is writable and the
- * other is executable.
- *
- * Since the executable region is never written to we cannot detect code
- * changes when running in user mode, and rely on the emulated JIT telling us
- * that the code has changed by executing this instruction.
+ * `IC IVAU` (and AArch32 `ICIMVAU`) is handled:
+ * - in user mode, to improve compatibility with JITs that dual-map their
+ *   code to get around W^X restrictions, where one region is writable and the
+ *   other is executable;
+ * - in system mode under MTTCG, to order prior guest stores (including
+ *   fast-path and probe_access* writes) before invalidating any TB covering
+ *   the target I-cache line.
  */
 static void ic_ivau_write(CPUARMState *env, const ARMCPRegInfo *ri,
                           uint64_t value)
 {
-    uint64_t icache_line_mask, start_address, end_address;
-    const ARMCPU *cpu;
-
-    cpu = env_archcpu(env);
+    uint64_t icache_line_mask, start_address;
+    const ARMCPU *cpu = env_archcpu(env);
 
     icache_line_mask = (4 << extract32(cpu->ctr, 0, 4)) - 1;
+#ifdef CONFIG_USER_ONLY
     start_address = value & ~icache_line_mask;
-    end_address = value | icache_line_mask;
 
     mmap_lock();
 
-    tb_invalidate_phys_range(env_cpu(env), start_address, end_address);
+    tb_invalidate_phys_range(env_cpu(env), start_address,
+                             value | icache_line_mask);
 
     mmap_unlock();
+#else
+    if (qemu_tcg_mttcg_enabled()) {
+        CPUState *cs = env_cpu(env);
+        int mmu_idx = arm_env_mmu_index(env);
+        void *host = NULL;
+
+        icache_line_mask = MIN(icache_line_mask, qemu_target_page_size() - 1);
+        start_address = value & ~icache_line_mask;
+
+        /* Order store visibility before cross-PE TB invalidation */
+        smp_mb();
+        probe_access_full_mmu(env, start_address, 0, MMU_DATA_LOAD,
+                              mmu_idx, &host, NULL);
+        if (!host) {
+            probe_access_full_mmu(env, start_address, 0, MMU_INST_FETCH,
+                                  mmu_idx, &host, NULL);
+        }
+        if (host) {
+            ram_addr_t offset;
+            MemoryRegion *mr = memory_region_from_host(host, &offset);
+
+            if (mr && memory_region_is_ram(mr)) {
+                ram_addr_t ram_addr = memory_region_get_ram_addr(mr) + offset;
+                tb_invalidate_phys_range(cs, ram_addr,
+                                         ram_addr + icache_line_mask);
+            }
+        }
+    }
+#endif
 }
 #endif
 
@@ -3703,7 +3732,7 @@ static const ARMCPRegInfo v8_cp_reginfo[] = {
       .access = PL0_W,
       .fgt = FGT_ICIVAU,
       .accessfn = access_tocu,
-#ifdef CONFIG_USER_ONLY
+#ifdef CONFIG_TCG
       .type = ARM_CP_NO_RAW,
       .writefn = ic_ivau_write
 #else
@@ -3758,7 +3787,14 @@ static const ARMCPRegInfo v8_cp_reginfo[] = {
     { .name = "ICIALLU", .cp = 15, .opc1 = 0, .crn = 7, .crm = 5, .opc2 = 0,
       .type = ARM_CP_NOP, .access = PL1_W, .accessfn = access_tocu },
     { .name = "ICIMVAU", .cp = 15, .opc1 = 0, .crn = 7, .crm = 5, .opc2 = 1,
-      .type = ARM_CP_NOP, .access = PL1_W, .accessfn = access_tocu },
+      .access = PL1_W, .accessfn = access_tocu,
+#ifdef CONFIG_TCG
+      .type = ARM_CP_NO_RAW,
+      .writefn = ic_ivau_write
+#else
+      .type = ARM_CP_NOP
+#endif
+    },
     { .name = "BPIALL", .cp = 15, .opc1 = 0, .crn = 7, .crm = 5, .opc2 = 6,
       .type = ARM_CP_NOP, .access = PL1_W },
     { .name = "BPIMVA", .cp = 15, .opc1 = 0, .crn = 7, .crm = 5, .opc2 = 7,
