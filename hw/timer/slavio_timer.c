@@ -367,9 +367,9 @@ static const VMStateDescription vmstate_slavio_timer = {
     }
 };
 
-static void slavio_timer_reset(DeviceState *d)
+static void slavio_timer_hold_reset(Object *obj, ResetType type)
 {
-    SLAVIO_TIMERState *s = SLAVIO_TIMER(d);
+    SLAVIO_TIMERState *s = SLAVIO_TIMER(obj);
     unsigned int i;
     CPUTimerState *curr_timer;
 
@@ -437,8 +437,9 @@ static const Property slavio_timer_properties[] = {
 static void slavio_timer_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, slavio_timer_reset);
+    rc->phases.hold = slavio_timer_hold_reset;
     dc->vmsd = &vmstate_slavio_timer;
     device_class_set_props(dc, slavio_timer_properties);
 }
