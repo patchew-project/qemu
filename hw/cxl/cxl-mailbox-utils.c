@@ -85,6 +85,7 @@ enum {
         #define GET_SUPPORTED 0x0
         #define GET_LOG       0x1
         #define GET_LOG_CAPABILITIES 0x2
+        #define CLEAR_LOG     0x3
         #define POPULATE_LOG  0x4
     FEATURES    = 0x05,
         #define GET_SUPPORTED 0x0
@@ -1192,7 +1193,7 @@ static bool cxl_log_capabilities(CXLCCI *cci, const QemuUUID *uuid,
     }
 
     if (cxl_cci_has_csdl(cci) && qemu_uuid_is_equal(uuid, &csdl_uuid)) {
-        *flags = CXL_LOG_CAP_POPULATE;
+        *flags = CXL_LOG_CAP_CLEAR | CXL_LOG_CAP_POPULATE;
         return true;
     }
 
@@ -1240,9 +1241,9 @@ static CXLRetCode cmd_logs_get_supported(const struct cxl_cmd *cmd,
 /*
  * CXL r4.0 Section 8.2.10.5.2.3: Component State Dump Log
  *
- * The log only changes through Populate Log, which leaves it empty until
- * the background operation completes. A fetch sequence therefore always
- * reads the log as it was at offset 0, or is told that it changed.
+ * The log only changes through Clear Log and Populate Log, which leaves it
+ * empty until the background operation completes. A fetch sequence therefore
+ * always reads the log as it was at offset 0, or is told that it changed.
  */
 static CXLRetCode cxl_get_csdl(CXLCCI *cci, uint32_t offset, uint32_t length,
                                uint8_t *payload_out, size_t *len_out)
@@ -1343,6 +1344,39 @@ static CXLRetCode cmd_logs_get_log_capabilities(const struct cxl_cmd *cmd,
 
     stl_le_p(payload_out, flags);
     *len_out = sizeof(flags);
+
+    return CXL_MBOX_SUCCESS;
+}
+
+/* CXL r4.0 Section 8.2.10.5.4: Clear Log (Opcode 0403h) */
+static CXLRetCode cmd_logs_clear_log(const struct cxl_cmd *cmd,
+                                     uint8_t *payload_in,
+                                     size_t len_in,
+                                     uint8_t *payload_out,
+                                     size_t *len_out,
+                                     CXLCCI *cci)
+{
+    QemuUUID *uuid = (void *)payload_in;
+    uint32_t flags;
+
+    if (!cxl_log_capabilities(cci, uuid, &flags)) {
+        return CXL_MBOX_INVALID_LOG;
+    }
+
+    if (!(flags & CXL_LOG_CAP_CLEAR)) {
+        return CXL_MBOX_INVALID_INPUT;
+    }
+
+    /*
+     * Only the Component State Dump Log gets here. There is nothing to
+     * clear in an empty log, such as one that is being populated.
+     */
+    if (ldl_le_p(&cci->csdl.log.data_len)) {
+        memset(&cci->csdl.log, 0, sizeof(cci->csdl.log));
+        cci->csdl.changed = true;
+    }
+
+    *len_out = 0;
 
     return CXL_MBOX_SUCCESS;
 }
@@ -4642,6 +4676,8 @@ static const struct cxl_cmd cxl_cmd_set[256][256] = {
     [LOGS][GET_LOG] = { "LOGS_GET_LOG", cmd_logs_get_log, 0x18, 0 },
     [LOGS][GET_LOG_CAPABILITIES] = { "LOGS_GET_LOG_CAPABILITIES",
                                      cmd_logs_get_log_capabilities, 0x10, 0 },
+    [LOGS][CLEAR_LOG] = { "LOGS_CLEAR_LOG", cmd_logs_clear_log, 0x10,
+                          CXL_MBOX_IMMEDIATE_LOG_CHANGE },
     [LOGS][POPULATE_LOG] = { "LOGS_POPULATE_LOG", cmd_logs_populate_log, 0x10,
                              (CXL_MBOX_IMMEDIATE_LOG_CHANGE |
                               CXL_MBOX_BACKGROUND_OPERATION |
