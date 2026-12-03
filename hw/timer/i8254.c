@@ -287,9 +287,9 @@ static void pit_irq_timer(void *opaque)
     pit_irq_timer_update(s, s->next_transition_time);
 }
 
-static void pit_reset(DeviceState *dev)
+static void pit_hold_reset(Object *obj, ResetType type)
 {
-    PITCommonState *pit = PIT_COMMON(dev);
+    PITCommonState *pit = PIT_COMMON(obj);
     PITChannelState *s;
 
     pit_reset_common(pit);
@@ -361,12 +361,13 @@ static void pit_class_initfn(ObjectClass *klass, const void *data)
     PITClass *pc = PIT_CLASS(klass);
     PITCommonClass *k = PIT_COMMON_CLASS(klass);
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     device_class_set_parent_realize(dc, pit_realizefn, &pc->parent_realize);
     k->set_channel_gate = pit_set_channel_gate;
     k->get_channel_info = pit_get_channel_info_common;
     k->post_load = pit_post_load;
-    device_class_set_legacy_reset(dc, pit_reset);
+    rc->phases.hold = pit_hold_reset;
 }
 
 static const TypeInfo pit_info = {
