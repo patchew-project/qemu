@@ -414,9 +414,9 @@ static void imx_epit_realize(DeviceState *dev, Error **errp)
     s->timer_cmp = ptimer_init(imx_epit_cmp, s, PTIMER_POLICY_LEGACY);
 }
 
-static void imx_epit_dev_reset(DeviceState *dev)
+static void imx_epit_hold_reset(Object *obj, ResetType type)
 {
-    IMXEPITState *s = IMX_EPIT(dev);
+    IMXEPITState *s = IMX_EPIT(obj);
     imx_epit_reset(s, true);
 }
 
@@ -428,9 +428,10 @@ static const Property imx_timer_epit_properties[] = {
 static void imx_epit_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc  = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = imx_epit_realize;
-    device_class_set_legacy_reset(dc, imx_epit_dev_reset);
+    rc->phases.hold = imx_epit_hold_reset;
     device_class_set_props(dc, imx_timer_epit_properties);
     dc->vmsd = &vmstate_imx_timer_epit;
     dc->desc = "i.MX periodic timer";
