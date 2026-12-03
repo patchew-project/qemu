@@ -327,9 +327,9 @@ static void nrf51_timer_init(Object *obj)
     timer_init_ns(&s->timer, QEMU_CLOCK_VIRTUAL, timer_expire, s);
 }
 
-static void nrf51_timer_reset(DeviceState *dev)
+static void nrf51_timer_hold_reset(Object *obj, ResetType type)
 {
-    NRF51TimerState *s = NRF51_TIMER(dev);
+    NRF51TimerState *s = NRF51_TIMER(obj);
 
     timer_del(&s->timer);
     s->timer_start_ns = 0x00;
@@ -386,8 +386,9 @@ static const Property nrf51_timer_properties[] = {
 static void nrf51_timer_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, nrf51_timer_reset);
+    rc->phases.hold = nrf51_timer_hold_reset;
     dc->vmsd = &vmstate_nrf51_timer;
     device_class_set_props(dc, nrf51_timer_properties);
 }
