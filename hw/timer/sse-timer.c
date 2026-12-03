@@ -369,9 +369,9 @@ static const MemoryRegionOps sse_timer_ops = {
     .valid.max_access_size = 4,
 };
 
-static void sse_timer_reset(DeviceState *dev)
+static void sse_timer_hold_reset(Object *obj, ResetType type)
 {
-    SSETimer *s = SSE_TIMER(dev);
+    SSETimer *s = SSE_TIMER(obj);
 
     trace_sse_timer_reset();
 
@@ -447,10 +447,11 @@ static const Property sse_timer_properties[] = {
 static void sse_timer_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = sse_timer_realize;
     dc->vmsd = &sse_timer_vmstate;
-    device_class_set_legacy_reset(dc, sse_timer_reset);
+    rc->phases.hold = sse_timer_hold_reset;
     device_class_set_props(dc, sse_timer_properties);
 }
 
