@@ -373,9 +373,9 @@ static const MemoryRegionOps sse_counter_status_ops = {
     .valid.max_access_size = 4,
 };
 
-static void sse_counter_reset(DeviceState *dev)
+static void sse_counter_hold_reset(Object *obj, ResetType type)
 {
-    SSECounter *s = SSE_COUNTER(dev);
+    SSECounter *s = SSE_COUNTER(obj);
 
     trace_sse_counter_reset();
 
@@ -451,10 +451,11 @@ static const VMStateDescription sse_counter_vmstate = {
 static void sse_counter_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = sse_counter_realize;
     dc->vmsd = &sse_counter_vmstate;
-    device_class_set_legacy_reset(dc, sse_counter_reset);
+    rc->phases.hold = sse_counter_hold_reset;
 }
 
 static const TypeInfo sse_counter_info = {
