@@ -299,9 +299,9 @@ static void mcf_fec_enable_rx(mcf_fec_state *s)
     }
 }
 
-static void mcf_fec_reset(DeviceState *dev)
+static void mcf_fec_reset_hold(Object *obj, ResetType type)
 {
-    mcf_fec_state *s = MCF_FEC_NET(dev);
+    mcf_fec_state *s = MCF_FEC_NET(obj);
 
     s->eir = 0;
     s->eimr = 0;
@@ -425,7 +425,7 @@ static void mcf_fec_write(void *opaque, hwaddr addr,
         s->ecr = value;
         if (value & FEC_RESET) {
             DPRINTF("Reset\n");
-            mcf_fec_reset(opaque);
+            device_cold_reset(DEVICE(opaque));
         }
         if ((s->ecr & FEC_EN) == 0) {
             s->rx_enabled = 0;
@@ -669,11 +669,12 @@ static const Property mcf_fec_properties[] = {
 static void mcf_fec_class_init(ObjectClass *oc, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(oc);
+    ResettableClass *rc = RESETTABLE_CLASS(oc);
 
     set_bit(DEVICE_CATEGORY_NETWORK, dc->categories);
     dc->realize = mcf_fec_realize;
     dc->desc = "MCF Fast Ethernet Controller network device";
-    device_class_set_legacy_reset(dc, mcf_fec_reset);
+    rc->phases.hold = mcf_fec_reset_hold;
     device_class_set_props(dc, mcf_fec_properties);
 }
 
