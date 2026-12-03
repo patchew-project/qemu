@@ -321,9 +321,9 @@ static const MemoryRegionOps bcm2836_control_ops = {
     .valid.max_access_size = 4,
 };
 
-static void bcm2836_control_reset(DeviceState *d)
+static void bcm2836_control_hold_reset(Object *obj, ResetType type)
 {
-    BCM2836ControlState *s = BCM2836_CONTROL(d);
+    BCM2836ControlState *s = BCM2836_CONTROL(obj);
     int i;
 
     s->route_gpu_irq = s->route_gpu_fiq = 0;
@@ -396,8 +396,9 @@ static const VMStateDescription vmstate_bcm2836_control = {
 static void bcm2836_control_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, bcm2836_control_reset);
+    rc->phases.hold = bcm2836_control_hold_reset;
     dc->vmsd = &vmstate_bcm2836_control;
 }
 
