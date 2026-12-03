@@ -312,9 +312,9 @@ static const MemoryRegionOps omap_inth_mem_ops = {
     },
 };
 
-static void omap_inth_reset(DeviceState *dev)
+static void omap_inth_hold_reset(Object *obj, ResetType type)
 {
-    OMAPIntcState *s = OMAP_INTC(dev);
+    OMAPIntcState *s = OMAP_INTC(obj);
     int i;
 
     for (i = 0; i < s->nbanks; ++i){
@@ -382,8 +382,9 @@ static const Property omap_intc_properties[] = {
 static void omap_intc_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, omap_inth_reset);
+    rc->phases.hold = omap_inth_hold_reset;
     device_class_set_props(dc, omap_intc_properties);
     /* Reason: pointer property "clk" */
     dc->user_creatable = false;
