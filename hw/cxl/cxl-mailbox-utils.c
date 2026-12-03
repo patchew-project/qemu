@@ -2310,6 +2310,9 @@ static CXLRetCode cmd_ccls_get_lsa(const struct cxl_cmd *cmd,
         *len_out = 0;
         return CXL_MBOX_INVALID_INPUT;
     }
+    if (length > cci->response_payload_max) {
+        return CXL_MBOX_INVALID_INPUT;
+    }
 
     *len_out = cvc->get_lsa(ct3d, payload_out, length, offset);
     return CXL_MBOX_SUCCESS;
