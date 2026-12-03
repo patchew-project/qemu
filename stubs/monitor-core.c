@@ -18,4 +18,15 @@ int monitor_hmp_vprintf(MonitorHMP *mon, const char *fmt, va_list ap)
     }
     return -1;
 }
+
+int monitor_hmp_printf(MonitorHMP *mon, const char *fmt, ...)
+{
+    va_list ap;
+    int ret;
+    va_start(ap, fmt);
+    ret = monitor_hmp_vprintf(mon, fmt, ap);
+    va_end(ap);
+    return ret;
+}
+
 #endif

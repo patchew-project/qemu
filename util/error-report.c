@@ -13,6 +13,7 @@
 #include "qemu/osdep.h"
 #include "monitor/hmp.h"
 #include "qemu/error-report.h"
+#include "qemu/message-format.h"
 
 /*
  * @report_type is the type of message: error, warning or
@@ -22,12 +23,78 @@ typedef enum {
     REPORT_TYPE_ERROR,
     REPORT_TYPE_WARNING,
     REPORT_TYPE_INFO,
+
+    REPORT_TYPE__MAX
 } report_type;
 
 /* Prepend timestamp to messages */
 bool message_with_timestamp;
 bool error_with_guestname;
 const char *error_guest_name;
+QMessageFormat *error_format;
+QMessageFormat *hmp_format;
+
+static const QMessageLevel levelmap[] = {
+    QMESSAGE_LEVEL_ERROR,
+    QMESSAGE_LEVEL_WARN,
+    QMESSAGE_LEVEL_INFO,
+};
+QEMU_BUILD_BUG_ON(G_N_ELEMENTS(levelmap) != REPORT_TYPE__MAX);
+
+
+#define PROGNAME_FMT "{progname}{?{progname}: }"
+#define LOCATION_FMT "{location}{?{location}: }"
+#define LEVEL_FMT "{levelalt}{?{levelalt}: }"
+#define HMP_FMT LOCATION_FMT LEVEL_FMT
+#define STDIO_FMT PROGNAME_FMT HMP_FMT
+
+static void msg_writefn(void *opaque, const char *buf, size_t len)
+{
+    FILE *fp = opaque;
+    ignore_value(fwrite(buf, 1, len, fp));
+}
+
+
+static void error_message_format_emit_stdio(FILE *fp, report_type type)
+{
+
+    if (!error_format) {
+        const char *formatstr;
+        if (message_with_timestamp && error_with_guestname) {
+            formatstr = "{timestamp} {guestname} " STDIO_FMT;
+        } else if (message_with_timestamp) {
+            formatstr = "{timestamp} " STDIO_FMT;
+        } else if (error_with_guestname) {
+            formatstr = "{guestname} " STDIO_FMT;
+        } else {
+            formatstr = STDIO_FMT;
+        }
+        error_format = qmessage_format_new_from_string(formatstr, &error_abort);
+    }
+
+    qmessage_format_emit(error_format, levelmap[type], msg_writefn, fp);
+}
+
+static void hmp_writefn(void *opaque, const char *buf, size_t len)
+{
+    MonitorHMP *hmp = opaque;
+    monitor_puts_len(MONITOR(hmp), buf, len);
+}
+
+static void error_message_format_emit_hmp(MonitorHMP *hmp, report_type type)
+{
+    if (!hmp_format) {
+        hmp_format = qmessage_format_new_from_string(HMP_FMT, &error_abort);
+    }
+
+    qmessage_format_emit(hmp_format, levelmap[type], hmp_writefn, hmp);
+}
+
+void error_set_format(QMessageFormat *format)
+{
+    qmessage_format_free(error_format);
+    error_format = format;
+}
 
 /*
  * Print to the @hmp monitor, else to stderr.
@@ -80,31 +147,6 @@ int error_printf(const char *fmt, ...)
     return ret;
 }
 
-/*
- * Print current location to current HMP monitor if we have one, else
- * to stderr.
- */
-static void print_loc(MonitorHMP *hmp)
-{
-    g_autofree const char *loc = loc_as_string();
-    const char *sep = "";
-
-    if (!hmp && g_get_prgname()) {
-        fprintf(stderr, "%s:", g_get_prgname());
-        sep = " ";
-    }
-    if (loc && *loc) {
-        error_printf_hmp(hmp, "%s%s: ", sep, loc);
-    } else {
-        error_printf_hmp(hmp, "%s", sep);
-    }
-}
-
-char *real_time_iso8601(void)
-{
-    g_autoptr(GDateTime) dt = g_date_time_new_now_utc();
-    return g_date_time_format_iso8601(dt);
-}
 
 /*
  * Print a message to current HMP monitor if we have one, else to
@@ -118,34 +160,12 @@ G_GNUC_PRINTF(2, 0)
 static void vreport(report_type type, const char *fmt, va_list ap)
 {
     MonitorHMP *hmp = monitor_cur_hmp();
-    gchar *timestr;
 
-    if (!hmp) {
+    if (hmp) {
+        error_message_format_emit_hmp(hmp, type);
+    } else {
         qemu_flockfile(stderr);
-    }
-
-    if (message_with_timestamp && !hmp) {
-        timestr = real_time_iso8601();
-        fprintf(stderr, "%s ", timestr);
-        g_free(timestr);
-    }
-
-    /* Only prepend guest name if -msg guest-name and -name guest=... are set */
-    if (error_with_guestname && error_guest_name && !hmp) {
-        fprintf(stderr, "%s ", error_guest_name);
-    }
-
-    print_loc(hmp);
-
-    switch (type) {
-    case REPORT_TYPE_ERROR:
-        break;
-    case REPORT_TYPE_WARNING:
-        error_printf_hmp(hmp, "warning: ");
-        break;
-    case REPORT_TYPE_INFO:
-        error_printf_hmp(hmp, "info: ");
-        break;
+        error_message_format_emit_stdio(stderr, type);
     }
 
     error_vprintf_hmp(hmp, fmt, ap);
