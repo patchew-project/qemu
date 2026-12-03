@@ -197,9 +197,9 @@ static const MemoryRegionOps systick_ops = {
     .valid.max_access_size = 4,
 };
 
-static void systick_reset(DeviceState *dev)
+static void systick_hold_reset(Object *obj, ResetType type)
 {
-    SysTickState *s = SYSTICK(dev);
+    SysTickState *s = SYSTICK(obj);
 
     ptimer_transaction_begin(s->ptimer);
     s->control = 0;
@@ -288,9 +288,10 @@ static const VMStateDescription vmstate_systick = {
 static void systick_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->vmsd = &vmstate_systick;
-    device_class_set_legacy_reset(dc, systick_reset);
+    rc->phases.hold = systick_hold_reset;
     dc->realize = systick_realize;
 }
 
