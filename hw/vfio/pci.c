@@ -1141,8 +1141,8 @@ static bool vfio_pci_load_rom(VFIOPCIDevice *vdev, Error **errp)
 }
 
 /* "Raw" read of underlying config space. */
-static int vfio_pci_config_space_read(VFIOPCIDevice *vdev, off_t offset,
-                                      uint32_t size, void *data)
+int vfio_pci_config_space_read(VFIOPCIDevice *vdev, off_t offset,
+                               uint32_t size, void *data)
 {
     return vdev->vbasedev.io_ops->region_read(&vdev->vbasedev,
                                               VFIO_PCI_CONFIG_REGION_INDEX,
@@ -1150,8 +1150,8 @@ static int vfio_pci_config_space_read(VFIOPCIDevice *vdev, off_t offset,
 }
 
 /* "Raw" write of underlying config space. */
-static int vfio_pci_config_space_write(VFIOPCIDevice *vdev, off_t offset,
-                                       uint32_t size, void *data)
+int vfio_pci_config_space_write(VFIOPCIDevice *vdev, off_t offset,
+                                uint32_t size, void *data)
 {
     return vdev->vbasedev.io_ops->region_write(&vdev->vbasedev,
                                                VFIO_PCI_CONFIG_REGION_INDEX,
@@ -3428,6 +3428,12 @@ bool vfio_pci_config_setup(VFIOPCIDevice *vdev, Error **errp)
         return false;
     }
 
+    /* Match the host RTX 5090 before applying guest PCI ID overrides. */
+    vdev->is_rtx_5090 = !vbasedev->proxy && !vbasedev->mdev &&
+        pci_get_word(pdev->config + PCI_VENDOR_ID) == PCI_VENDOR_ID_NVIDIA &&
+        pci_get_word(pdev->config + PCI_DEVICE_ID) == 0x2b85 &&
+        pdev->config[PCI_CLASS_DEVICE + 1] == PCI_BASE_CLASS_DISPLAY;
+
     /* vfio emulates a lot for us, but some bits need extra love */
     vdev->emulated_config_bits = g_malloc0(vdev->config_size);
 
@@ -3769,9 +3775,9 @@ static void vfio_exitfn(PCIDevice *pdev)
     }
 }
 
-static void vfio_pci_reset(DeviceState *dev)
+static void vfio_pci_reset_hold(Object *obj, ResetType type)
 {
-    VFIOPCIDevice *vdev = VFIO_PCI_DEVICE(dev);
+    VFIOPCIDevice *vdev = VFIO_PCI_DEVICE(obj);
 
     /* Do not reset the device during qemu_system_reset prior to cpr load */
     if (cpr_is_incoming()) {
@@ -3811,6 +3817,16 @@ static void vfio_pci_reset(DeviceState *dev)
 
 post_reset:
     vfio_pci_post_reset(vdev);
+}
+
+static void vfio_pci_reset_exit(Object *obj, ResetType type)
+{
+    VFIOPCIDevice *vdev = VFIO_PCI_DEVICE(obj);
+
+    /* Shared VFIO bus resets also run in the hold phase. */
+    if (vdev->is_rtx_5090 && !vdev->no_geforce_quirks && !cpr_is_incoming()) {
+        vfio_pci_gb202_wait_ready(vdev);
+    }
 }
 
 static void vfio_pci_init(Object *obj)
@@ -3954,8 +3970,10 @@ static void vfio_pci_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
     PCIDeviceClass *pdc = PCI_DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, vfio_pci_reset);
+    rc->phases.hold = vfio_pci_reset_hold;
+    rc->phases.exit = vfio_pci_reset_exit;
     device_class_set_props(dc, vfio_pci_properties);
     object_class_property_add_str(klass, "fd", NULL, vfio_pci_set_fd);
     dc->vmsd = &vfio_cpr_pci_vmstate;
@@ -4021,8 +4039,8 @@ static void vfio_pci_class_init(ObjectClass *klass, const void *data)
                                           "clique for device [0-15]");
     object_class_property_set_description(klass, /* 2.12 */
                                           "x-no-geforce-quirks",
-                                          "Disable GeForce quirks (for NVIDIA Quadro/GRID/Tesla). "
-                                          "Improves performance");
+                                          "Disable GeForce MMIO quirks and "
+                                          "the RTX 5090 firmware wait");
     object_class_property_set_description(klass, /* 2.12 */
                                           "display",
                                           "Enable display support for device, ex. vGPU");

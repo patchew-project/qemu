@@ -1354,8 +1354,137 @@ out:
     return ret;
 }
 
+/*
+ * GB202's Firmware Security Processor can still be initializing when PCI
+ * reset completes.
+ */
+#define NVIDIA_GB202_BAR_FIREWALL 0x2b8
+#define NVIDIA_GB202_BAR_BLOCKED BIT(24)
+#define NVIDIA_GB202_FSP_STATUS 0xad00bc
+#define NVIDIA_GB202_FSP_READY 0xff
+
+/*
+ * PCI_COMMAND_MEMORY is in the low byte. Leave the kernel-managed INTx
+ * disable bit in the high byte alone, and verify that the write took effect.
+ */
+static int vfio_gb202_set_memory_decode(VFIOPCIDevice *vdev, bool enable,
+                                        bool *restore_decode)
+{
+    bool wrote = false;
+    uint8_t command;
+    int ret, retries = 3;
+
+    /* Cleanup must also be able to retry after the readiness timeout. */
+    do {
+        ret = vfio_pci_config_space_read(vdev, PCI_COMMAND, 1, &command);
+        if (ret != 1) {
+            continue;
+        }
+        if (command == UINT8_MAX) {
+            return -EIO;
+        }
+        if (!!(command & PCI_COMMAND_MEMORY) == enable) {
+            return 0;
+        }
+        if (wrote) {
+            return -EIO;
+        }
+
+        /* Even a failed write may have changed the device. */
+        if (restore_decode) {
+            *restore_decode = true;
+        }
+        command ^= PCI_COMMAND_MEMORY;
+        ret = vfio_pci_config_space_write(vdev, PCI_COMMAND, 1, &command);
+        wrote = ret == 1;
+    } while (ret == 1 || (ret == -EINTR && retries-- > 0));
+
+    return ret < 0 ? ret : -EIO;
+}
+
+static int vfio_gb202_poll(VFIODevice *vbasedev, uint8_t region, off_t offset,
+                           uint32_t mask, uint32_t expected, int64_t deadline)
+{
+    for (;;) {
+        int64_t remaining;
+        uint32_t value;
+        int ret;
+
+        ret = vbasedev->io_ops->region_read(vbasedev, region, offset,
+                                            sizeof(value), &value);
+        if (ret == sizeof(value)) {
+            /* An all-ones read during reset matches neither ready state. */
+            if ((le32_to_cpu(value) & mask) == expected) {
+                return 0;
+            }
+        } else if (ret != -EINTR) {
+            return ret < 0 ? ret : -EIO;
+        }
+
+        remaining = deadline - g_get_monotonic_time();
+        if (remaining <= 0) {
+            return -ETIMEDOUT;
+        }
+        g_usleep(MIN(remaining, 10 * G_TIME_SPAN_MILLISECOND));
+    }
+}
+
+void vfio_pci_gb202_wait_ready(VFIOPCIDevice *vdev)
+{
+    VFIODevice *vbasedev = &vdev->vbasedev;
+    VFIORegion *bar0 = &vdev->bars[0].region;
+    int64_t deadline = g_get_monotonic_time() + 5 * G_TIME_SPAN_SECOND;
+    bool restore_decode = false;
+    int ret, restore_ret;
+
+    if (vdev->config_size < NVIDIA_GB202_BAR_FIREWALL + sizeof(uint32_t) ||
+        vdev->bars[0].ioport || !(bar0->flags & VFIO_REGION_INFO_FLAG_READ) ||
+        bar0->size < NVIDIA_GB202_FSP_STATUS + sizeof(uint32_t)) {
+        ret = -ENODEV;
+        goto out;
+    }
+
+    /* The BAR firewall must open before BAR0 can be accessed. */
+    ret = vfio_gb202_poll(vbasedev, VFIO_PCI_CONFIG_REGION_INDEX,
+                          NVIDIA_GB202_BAR_FIREWALL, NVIDIA_GB202_BAR_BLOCKED,
+                          0, deadline);
+    if (ret) {
+        goto out;
+    }
+    ret = vfio_gb202_set_memory_decode(vdev, true, &restore_decode);
+    if (!ret) {
+        ret = vfio_gb202_poll(vbasedev, VFIO_PCI_BAR0_REGION_INDEX,
+                              NVIDIA_GB202_FSP_STATUS, UINT32_MAX,
+                              NVIDIA_GB202_FSP_READY, deadline);
+    }
+
+out:
+    if (ret) {
+        error_report("vfio: %s: GB202 firmware readiness check failed: %s",
+                     vbasedev->name, strerror(-ret));
+    }
+    if (restore_decode) {
+        restore_ret = vfio_gb202_set_memory_decode(vdev, false, NULL);
+        if (restore_ret) {
+            error_report("vfio: %s: failed to restore GB202 PCI memory "
+                         "decoding: %s", vbasedev->name,
+                         strerror(-restore_ret));
+            if (!ret) {
+                ret = restore_ret;
+            }
+        }
+    }
+    trace_vfio_quirk_nvidia_gb202_reset(vbasedev->name, ret);
+}
+
 void vfio_setup_resetfn_quirk(VFIOPCIDevice *vdev)
 {
+    /* Guest ID overrides must not select a Radeon reset on an RTX 5090. */
+    if (vdev->is_rtx_5090) {
+        vdev->resetfn = NULL;
+        return;
+    }
+
     switch (vdev->vendor_id) {
     case 0x1002:
         switch (vdev->device_id) {
