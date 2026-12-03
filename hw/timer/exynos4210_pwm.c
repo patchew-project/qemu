@@ -362,9 +362,9 @@ static void exynos4210_pwm_write(void *opaque, hwaddr offset,
 /*
  * Set default values to timer fields and registers
  */
-static void exynos4210_pwm_reset(DeviceState *d)
+static void exynos4210_pwm_hold_reset(Object *obj, ResetType type)
 {
-    Exynos4210PWMState *s = EXYNOS4210_PWM(d);
+    Exynos4210PWMState *s = EXYNOS4210_PWM(obj);
     int i;
     s->reg_tcfg[0] = 0x0101;
     s->reg_tcfg[1] = 0x0;
@@ -423,8 +423,9 @@ static void exynos4210_pwm_finalize(Object *obj)
 static void exynos4210_pwm_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, exynos4210_pwm_reset);
+    rc->phases.hold = exynos4210_pwm_hold_reset;
     dc->vmsd = &vmstate_exynos4210_pwm_state;
 }
 
