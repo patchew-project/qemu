@@ -727,12 +727,10 @@ err_out:
     g_free(buf);
 }
 
-static void rocker_reset(DeviceState *dev);
-
 static void rocker_control(Rocker *r, uint32_t val)
 {
     if (val & ROCKER_CONTROL_RESET) {
-        rocker_reset(DEVICE(r));
+        device_cold_reset(DEVICE(r));
     }
 }
 
@@ -1431,9 +1429,9 @@ static void pci_rocker_uninit(PCIDevice *dev)
     }
 }
 
-static void rocker_reset(DeviceState *dev)
+static void rocker_reset_hold(Object *obj, ResetType type)
 {
-    Rocker *r = ROCKER(dev);
+    Rocker *r = ROCKER(obj);
     int i;
 
     for (i = 0; i < ROCKER_WORLD_TYPE_MAX; i++) {
@@ -1477,6 +1475,7 @@ static const VMStateDescription rocker_vmsd = {
 static void rocker_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
     PCIDeviceClass *k = PCI_DEVICE_CLASS(klass);
 
     k->realize = pci_rocker_realize;
@@ -1487,7 +1486,7 @@ static void rocker_class_init(ObjectClass *klass, const void *data)
     k->class_id = PCI_CLASS_NETWORK_OTHER;
     set_bit(DEVICE_CATEGORY_NETWORK, dc->categories);
     dc->desc = "Rocker Switch";
-    device_class_set_legacy_reset(dc, rocker_reset);
+    rc->phases.hold = rocker_reset_hold;
     device_class_set_props(dc, rocker_properties);
     dc->vmsd = &rocker_vmsd;
 }
