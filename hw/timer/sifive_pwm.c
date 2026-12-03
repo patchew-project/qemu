@@ -371,9 +371,9 @@ static void sifive_pwm_write(void *opaque, hwaddr addr,
     sifive_pwm_set_alarms(s);
 }
 
-static void sifive_pwm_reset(DeviceState *dev)
+static void sifive_pwm_hold_reset(Object *obj, ResetType type)
 {
-    SiFivePwmState *s = SIFIVE_PWM(dev);
+    SiFivePwmState *s = SIFIVE_PWM(obj);
     uint64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
 
     s->pwmcfg = 0x00000000;
@@ -444,8 +444,9 @@ static void sifive_pwm_realize(DeviceState *dev, Error **errp)
 static void sifive_pwm_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, sifive_pwm_reset);
+    rc->phases.hold = sifive_pwm_hold_reset;
     device_class_set_props(dc, sifive_pwm_properties);
     dc->vmsd = &vmstate_sifive_pwm;
     dc->realize = sifive_pwm_realize;
