@@ -277,9 +277,9 @@ static void exynos4210_combiner_handler(void *opaque, int irq, int level)
     exynos4210_combiner_update(s, group_n);
 }
 
-static void exynos4210_combiner_reset(DeviceState *d)
+static void exynos4210_combiner_hold_reset(Object *obj, ResetType type)
 {
-    struct Exynos4210CombinerState *s = (struct Exynos4210CombinerState *)d;
+    Exynos4210CombinerState *s = EXYNOS4210_COMBINER(obj);
 
     memset(&s->group, 0, sizeof(s->group));
     memset(&s->reg_set, 0, sizeof(s->reg_set));
@@ -327,8 +327,9 @@ static const Property exynos4210_combiner_properties[] = {
 static void exynos4210_combiner_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, exynos4210_combiner_reset);
+    rc->phases.hold = exynos4210_combiner_hold_reset;
     device_class_set_props(dc, exynos4210_combiner_properties);
     dc->vmsd = &vmstate_exynos4210_combiner;
 }
