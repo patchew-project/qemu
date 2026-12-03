@@ -1404,9 +1404,9 @@ static void sungem_realize(PCIDevice *pci_dev, Error **errp)
                              s->conf.macaddr.a);
 }
 
-static void sungem_reset(DeviceState *dev)
+static void sungem_reset_hold(Object *obj, ResetType type)
 {
-    SunGEMState *s = SUNGEM(dev);
+    SunGEMState *s = SUNGEM(obj);
 
     sungem_reset_all(s, true);
 }
@@ -1457,6 +1457,7 @@ static const VMStateDescription vmstate_sungem = {
 static void sungem_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
     PCIDeviceClass *k = PCI_DEVICE_CLASS(klass);
 
     k->realize = sungem_realize;
@@ -1466,7 +1467,7 @@ static void sungem_class_init(ObjectClass *klass, const void *data)
     k->revision = 0x01;
     k->class_id = PCI_CLASS_NETWORK_ETHERNET;
     dc->vmsd = &vmstate_sungem;
-    device_class_set_legacy_reset(dc, sungem_reset);
+    rc->phases.hold = sungem_reset_hold;
     device_class_set_props(dc, sungem_properties);
     set_bit(DEVICE_CATEGORY_NETWORK, dc->categories);
 }
