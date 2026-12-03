@@ -853,8 +853,12 @@ static TLBIRange tlbi_aa64_get_range(CPUARMState *env, ARMMMUIdx mmuidx,
     page_size_granule = extract64(value, 46, 2);
     gran = tlbi_range_tg_to_gran_size(page_size_granule);
 
-    /* The granule encoded in value must match the granule in use. */
-    if (gran != param.gran || gran == GranInvalid) {
+    /*
+     * Per Arm DDI 0487, TG specifies the translation granule of matching TLB
+     * entries rather than requiring equality with the issuing PE's current
+     * TCR_ELx.TG. Only TG == 0 (GranInvalid) is reserved.
+     */
+    if (gran == GranInvalid) {
         qemu_log_mask(LOG_GUEST_ERROR, "Invalid tlbi page size granule %d\n",
                       page_size_granule);
         return ret;
@@ -865,7 +869,7 @@ static TLBIRange tlbi_aa64_get_range(CPUARMState *env, ARMMMUIdx mmuidx,
     scale = extract64(value, 44, 2);
     exponent = (5 * scale) + 1;
 
-    ret.length = (num + 1) << (exponent + page_shift);
+    ret.length = (uint64_t)(num + 1) << (exponent + page_shift);
 
     if (param.select) {
         ret.base = sextract64(value, 0, 37);
