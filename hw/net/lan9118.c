@@ -389,9 +389,9 @@ static void lan9118_set_link(NetClientState *nc)
                             nc->link_down);
 }
 
-static void lan9118_reset(DeviceState *d)
+static void lan9118_reset_hold(Object *obj, ResetType type)
 {
-    lan9118_state *s = LAN9118(d);
+    lan9118_state *s = LAN9118(obj);
 
     s->irq_cfg &= (IRQ_TYPE | IRQ_POL);
     s->int_sts = 0;
@@ -1003,7 +1003,7 @@ static void lan9118_writel(void *opaque, hwaddr offset,
     case CSR_HW_CFG:
         if (val & 1) {
             /* SRST */
-            lan9118_reset(DEVICE(s));
+            device_cold_reset(DEVICE(s));
         } else {
             s->hw_cfg = (val & 0x003f300) | (s->hw_cfg & 0x4);
         }
@@ -1313,8 +1313,9 @@ static const Property lan9118_properties[] = {
 static void lan9118_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, lan9118_reset);
+    rc->phases.hold = lan9118_reset_hold;
     device_class_set_props(dc, lan9118_properties);
     dc->vmsd = &vmstate_lan9118;
     dc->realize = lan9118_realize;
