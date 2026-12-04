@@ -166,9 +166,9 @@ static void riscv_gcr_init(Object *obj)
     sysbus_init_mmio(sbd, &s->iomem);
 }
 
-static void riscv_gcr_reset(DeviceState *dev)
+static void riscv_gcr_hold_reset(Object *obj, ResetType type)
 {
-    RISCVGCRState *s = RISCV_GCR(dev);
+    RISCVGCRState *s = RISCV_GCR(obj);
     int i;
 
     /* Update cpc_base to gcr_base + 0x8001 to enable cpc automatically. */
@@ -222,9 +222,10 @@ static void riscv_gcr_realize(DeviceState *dev, Error **errp)
 static void riscv_gcr_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
     device_class_set_props(dc, riscv_gcr_properties);
     dc->vmsd = &vmstate_riscv_gcr;
-    device_class_set_legacy_reset(dc, riscv_gcr_reset);
+    rc->phases.hold = riscv_gcr_hold_reset;
     dc->realize = riscv_gcr_realize;
 }
 
