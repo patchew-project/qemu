@@ -469,9 +469,9 @@ static int tz_mpc_num_indexes(IOMMUMemoryRegion *iommu)
     return IOMMU_NUM_INDEXES;
 }
 
-static void tz_mpc_reset(DeviceState *dev)
+static void tz_mpc_hold_reset(Object *obj, ResetType type)
 {
-    TZMPC *s = TZ_MPC(dev);
+    TZMPC *s = TZ_MPC(obj);
 
     s->ctrl = 0x00000100;
     s->blk_idx = 0;
@@ -595,10 +595,11 @@ static const Property tz_mpc_properties[] = {
 static void tz_mpc_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = tz_mpc_realize;
     dc->vmsd = &tz_mpc_vmstate;
-    device_class_set_legacy_reset(dc, tz_mpc_reset);
+    rc->phases.hold = tz_mpc_hold_reset;
     device_class_set_props(dc, tz_mpc_properties);
 }
 
