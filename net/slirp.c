@@ -128,7 +128,10 @@ static ssize_t net_slirp_receive(NetClientState *nc, const uint8_t *buf, size_t 
 {
     SlirpState *s = DO_UPCAST(SlirpState, nc, nc);
 
-    slirp_input(s->slirp, buf, size);
+    /* The client may live on after cleanup, owned by its peer NIC. */
+    if (s->slirp) {
+        slirp_input(s->slirp, buf, size);
+    }
 
     return size;
 }
@@ -151,12 +154,27 @@ static void net_slirp_cleanup(NetClientState *nc)
 {
     SlirpState *s = DO_UPCAST(SlirpState, nc, nc);
 
+    /*
+     * A NIC which has taken ownership of its deleted peer
+     * (nic->peer_deleted) cleans the peer up both from net_cleanup()
+     * and from qemu_del_nic(); for the xen-net-device NIC the latter
+     * happens in an exit notifier after net_cleanup() has already run.
+     * Like a GObject dispose method, cleanup must therefore cope with
+     * being invoked more than once.
+     */
+    if (!s->slirp) {
+        return;
+    }
+
     g_slist_free_full(s->fwd, slirp_free_fwd);
+    s->fwd = NULL;
     main_loop_poll_remove_notifier(&s->poll_notifier);
     unregister_savevm(NULL, "slirp", s->slirp);
     slirp_cleanup(s->slirp);
+    s->slirp = NULL;
     if (s->exit_notifier.notify) {
         qemu_remove_exit_notifier(&s->exit_notifier);
+        s->exit_notifier.notify = NULL;
     }
     slirp_smb_cleanup(s);
     QTAILQ_REMOVE(&slirp_stacks, s, entry);

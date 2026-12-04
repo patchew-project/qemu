@@ -62,6 +62,14 @@ typedef int (NetLoad)(NetClientState *);
 typedef void (NetStop)(NetClientState *);
 typedef ssize_t (NetReceive)(NetClientState *, const uint8_t *, size_t);
 typedef ssize_t (NetReceiveIOV)(NetClientState *, const struct iovec *, int);
+/*
+ * NetCleanup may be invoked more than once on the same client; like a
+ * GObject dispose method it must be idempotent. In particular, a NIC
+ * which has taken ownership of its deleted peer (nic->peer_deleted)
+ * cleans the peer up from both net_cleanup() and qemu_del_nic(), and
+ * for the xen-net-device NIC the latter runs from an exit notifier
+ * after net_cleanup() has already done so.
+ */
 typedef void (NetCleanup) (NetClientState *);
 typedef void (LinkStatusChanged)(NetClientState *);
 typedef void (NetClientDestructor)(NetClientState *);
