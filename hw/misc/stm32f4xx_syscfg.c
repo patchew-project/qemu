@@ -29,9 +29,9 @@
 #include "migration/vmstate.h"
 #include "hw/misc/stm32f4xx_syscfg.h"
 
-static void stm32f4xx_syscfg_reset(DeviceState *dev)
+static void stm32f4xx_syscfg_hold_reset(Object *obj, ResetType type)
 {
-    STM32F4xxSyscfgState *s = STM32F4XX_SYSCFG(dev);
+    STM32F4xxSyscfgState *s = STM32F4XX_SYSCFG(obj);
 
     s->syscfg_memrmp = 0x00000000;
     s->syscfg_pmc = 0x00000000;
@@ -150,8 +150,9 @@ static const VMStateDescription vmstate_stm32f4xx_syscfg = {
 static void stm32f4xx_syscfg_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, stm32f4xx_syscfg_reset);
+    rc->phases.hold = stm32f4xx_syscfg_hold_reset;
     dc->vmsd = &vmstate_stm32f4xx_syscfg;
 }
 
