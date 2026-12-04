@@ -609,7 +609,10 @@ static int cryptodev_lkcf_close_session(CryptoDevBackend *backend,
     CryptoDevBackendLKCF *lkcf = CRYPTODEV_BACKEND_LKCF(backend);
     CryptoDevBackendLKCFSession *session;
 
-    assert(session_id < MAX_SESSIONS && lkcf->sess[session_id]);
+    if (session_id >= MAX_SESSIONS || !lkcf->sess[session_id]) {
+        return -VIRTIO_CRYPTO_INVSESS;
+    }
+
     session = lkcf->sess[session_id];
     lkcf->sess[session_id] = NULL;
 
