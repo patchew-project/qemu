@@ -1170,6 +1170,17 @@ void qmp_netdev_user_hostfwd_add(const char *id, NetdevUserHostFwd *hostfwd,
     }
 }
 
+void qmp_netdev_user_hostfwd_remove(const char *id,
+                                    NetdevUserHostFwdHost *host,
+                                    Error **errp)
+{
+    SlirpState *s = slirp_find(id, errp);
+
+    if (s) {
+        slirp_remove_hostfwd_rule(s, host, errp);
+    }
+}
+
 #ifdef CONFIG_HMP
 static SlirpState *slirp_lookup(MonitorHMP *hmp, const char *id)
 {
