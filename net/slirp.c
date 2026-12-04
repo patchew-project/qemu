@@ -1163,17 +1163,16 @@ NetdevUserHostFwdInfoList *qmp_query_netdev_user_hostfwd(const char *id,
 #ifdef CONFIG_HMP
 static SlirpState *slirp_lookup(MonitorHMP *hmp, const char *id)
 {
+    Error *err = NULL;
+    SlirpState *s;
+
     if (id) {
-        NetClientState *nc = qemu_find_netdev(id);
-        if (!nc) {
-            monitor_hmp_printf(hmp, "unrecognized netdev id '%s'\n", id);
-            return NULL;
+        s = slirp_find(id, &err);
+        if (!s) {
+            monitor_hmp_printf(hmp, "%s\n", error_get_pretty(err));
+            error_free(err);
         }
-        if (strcmp(nc->model, "user")) {
-            monitor_hmp_printf(hmp, "invalid device specified\n");
-            return NULL;
-        }
-        return DO_UPCAST(SlirpState, nc, nc);
+        return s;
     } else {
         if (QTAILQ_EMPTY(&slirp_stacks)) {
             monitor_hmp_printf(hmp, "user mode network stack not in use\n");
