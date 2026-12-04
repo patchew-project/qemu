@@ -1566,3 +1566,36 @@
   'data': { '*id': 'str' },
   'returns': ['NetdevUserHostFwdInfo'],
   'if': 'CONFIG_SLIRP' }
+
+##
+# @netdev-user-hostfwd-add:
+#
+# Add a host forwarding rule to a user mode network backend.  This is
+# the structured equivalent of the "hostfwd_add" HMP command.
+#
+# @id: the netdev id of the backend
+#
+# @hostfwd: the rule to add
+#
+# Errors:
+#     - If @id is not the netdev id of a user mode network backend
+#     - If the rule is invalid
+#     - If the host endpoint cannot be set up, e.g. because the host
+#       port is already in use
+#
+# Since: 12.0
+#
+# .. qmp-example::
+#
+#     -> { "execute": "netdev-user-hostfwd-add",
+#          "arguments": { "id": "net0",
+#                         "hostfwd": {
+#                           "host": { "protocol": "tcp",
+#                                     "addr": "127.0.0.1",
+#                                     "port": 2222 },
+#                           "guest-port": 22 } } }
+#     <- { "return": {} }
+##
+{ 'command': 'netdev-user-hostfwd-add',
+  'data': { 'id': 'str', 'hostfwd': 'NetdevUserHostFwd' },
+  'if': 'CONFIG_SLIRP' }

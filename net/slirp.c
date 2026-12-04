@@ -1160,6 +1160,16 @@ NetdevUserHostFwdInfoList *qmp_query_netdev_user_hostfwd(const char *id,
     return head;
 }
 
+void qmp_netdev_user_hostfwd_add(const char *id, NetdevUserHostFwd *hostfwd,
+                                 Error **errp)
+{
+    SlirpState *s = slirp_find(id, errp);
+
+    if (s) {
+        slirp_add_hostfwd_rule(s, hostfwd, errp);
+    }
+}
+
 #ifdef CONFIG_HMP
 static SlirpState *slirp_lookup(MonitorHMP *hmp, const char *id)
 {
