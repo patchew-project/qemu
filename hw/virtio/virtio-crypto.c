@@ -356,6 +356,7 @@ static void virtio_crypto_handle_ctrl(VirtIODevice *vdev, VirtQueue *vq)
     int ret;
     struct iovec *out_iov;
     struct iovec *in_iov;
+    uint32_t queues = vcrypto->multiqueue ? vcrypto->max_queues : 1;
 
     for (;;) {
         g_autofree struct iovec *out_iov_copy = NULL;
@@ -397,6 +398,11 @@ static void virtio_crypto_handle_ctrl(VirtIODevice *vdev, VirtQueue *vq)
 
         switch (opcode) {
         case VIRTIO_CRYPTO_CIPHER_CREATE_SESSION:
+            if (queue_id >= queues) {
+                virtio_crypto_create_session_completion(sreq,
+                                                        VIRTIO_CRYPTO_ERR);
+                break;
+            }
             sreq->cb = virtio_crypto_create_session_completion;
             ret = virtio_crypto_create_sym_session(vcrypto,
                             &ctrl.u.sym_create_session,
@@ -409,6 +415,11 @@ static void virtio_crypto_handle_ctrl(VirtIODevice *vdev, VirtQueue *vq)
             break;
 
         case VIRTIO_CRYPTO_AKCIPHER_CREATE_SESSION:
+            if (queue_id >= queues) {
+                virtio_crypto_create_session_completion(sreq,
+                                                        VIRTIO_CRYPTO_ERR);
+                break;
+            }
             sreq->cb = virtio_crypto_create_session_completion;
             ret = virtio_crypto_create_asym_session(vcrypto,
                              &ctrl.u.akcipher_create_session,
@@ -425,6 +436,11 @@ static void virtio_crypto_handle_ctrl(VirtIODevice *vdev, VirtQueue *vq)
         case VIRTIO_CRYPTO_MAC_DESTROY_SESSION:
         case VIRTIO_CRYPTO_AEAD_DESTROY_SESSION:
         case VIRTIO_CRYPTO_AKCIPHER_DESTROY_SESSION:
+            if (queue_id >= queues) {
+                virtio_crypto_destroy_session_completion(sreq,
+                                                         VIRTIO_CRYPTO_ERR);
+                break;
+            }
             sreq->cb = virtio_crypto_destroy_session_completion;
             ret = virtio_crypto_handle_close_session(vcrypto,
                    &ctrl.u.destroy_session, queue_id,
