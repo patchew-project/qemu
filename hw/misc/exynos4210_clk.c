@@ -109,9 +109,9 @@ static const MemoryRegionOps exynos4210_clk_ops = {
     }
 };
 
-static void exynos4210_clk_reset(DeviceState *dev)
+static void exynos4210_clk_hold_reset(Object *obj, ResetType type)
 {
-    Exynos4210ClkState *s = EXYNOS4210_CLK(dev);
+    Exynos4210ClkState *s = EXYNOS4210_CLK(obj);
     unsigned int i;
 
     /* Set default values for registers */
@@ -144,8 +144,9 @@ static const VMStateDescription exynos4210_clk_vmstate = {
 static void exynos4210_clk_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, exynos4210_clk_reset);
+    rc->phases.hold = exynos4210_clk_hold_reset;
     dc->vmsd = &exynos4210_clk_vmstate;
 }
 
