@@ -402,9 +402,9 @@ static uint32_t imx6_ccm_get_clock_frequency(IMXCCMState *dev, IMXClk clock)
     return freq;
 }
 
-static void imx6_ccm_reset(DeviceState *dev)
+static void imx6_ccm_hold_reset(Object *obj, ResetType type)
 {
-    IMX6CCMState *s = IMX6_CCM(dev);
+    IMX6CCMState *s = IMX6_CCM(obj);
 
     trace_imx6_ccm_reset();
 
@@ -768,9 +768,10 @@ static void imx6_ccm_init(Object *obj)
 static void imx6_ccm_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
     IMXCCMClass *ccm = IMX_CCM_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, imx6_ccm_reset);
+    rc->phases.hold = imx6_ccm_hold_reset;
     dc->vmsd = &vmstate_imx6_ccm;
     dc->desc = "i.MX6 Clock Control Module";
 
