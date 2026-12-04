@@ -39,9 +39,9 @@
 
 #define DB_PRINT(fmt, args...) DB_PRINT_L(1, fmt, ## args)
 
-static void stm32f2xx_syscfg_reset(DeviceState *dev)
+static void stm32f2xx_syscfg_hold_reset(Object *obj, ResetType type)
 {
-    STM32F2XXSyscfgState *s = STM32F2XX_SYSCFG(dev);
+    STM32F2XXSyscfgState *s = STM32F2XX_SYSCFG(obj);
 
     s->syscfg_memrmp = 0x00000000;
     s->syscfg_pmc = 0x00000000;
@@ -140,9 +140,9 @@ static void stm32f2xx_syscfg_init(Object *obj)
 
 static void stm32f2xx_syscfg_class_init(ObjectClass *klass, const void *data)
 {
-    DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, stm32f2xx_syscfg_reset);
+    rc->phases.hold = stm32f2xx_syscfg_hold_reset;
 }
 
 static const TypeInfo stm32f2xx_syscfg_info = {
