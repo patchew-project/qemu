@@ -553,9 +553,9 @@ static void iotkit_secctl_reset_ppc(IoTKitSecCtlPPC *ppc)
     ppc->nsp = 0;
 }
 
-static void iotkit_secctl_reset(DeviceState *dev)
+static void iotkit_secctl_hold_reset(Object *obj, ResetType type)
 {
-    IoTKitSecCtl *s = IOTKIT_SECCTL(dev);
+    IoTKitSecCtl *s = IOTKIT_SECCTL(obj);
 
     s->secppcintstat = 0;
     s->secppcinten = 0;
@@ -759,9 +759,10 @@ static const Property iotkit_secctl_props[] = {
 static void iotkit_secctl_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->vmsd = &iotkit_secctl_vmstate;
-    device_class_set_legacy_reset(dc, iotkit_secctl_reset);
+    rc->phases.hold = iotkit_secctl_hold_reset;
     dc->realize = iotkit_secctl_realize;
     device_class_set_props(dc, iotkit_secctl_props);
 }
