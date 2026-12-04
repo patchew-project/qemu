@@ -4126,9 +4126,12 @@ static RISCVException rmw_mvip64(CPURISCVState *env, int csrno,
 
     /*
      * If sstc is present, mvip.STIP is not an alias of mip.STIP so clear
-     * that our in mip returned value.
+     * that our in mip returned value. This only applies to accesses to
+     * mvip itself (an M-mode-only CSR, so no privilege check is needed);
+     * for the sip view an interrupt delegated via mideleg must keep the
+     * (read-only, stimecmp-driven) mip.STIP state visible to S-mode.
      */
-    if (cpu->cfg.ext_sstc && (env->priv == PRV_M) &&
+    if (cpu->cfg.ext_sstc && (csrno == CSR_MVIP || csrno == CSR_MVIPH) &&
         get_field(env->menvcfg, MENVCFG_STCE)) {
         alias_mask &= ~MIP_STIP;
     }
