@@ -119,9 +119,9 @@ static void bcm2835_rng_init(Object *obj)
     sysbus_init_mmio(SYS_BUS_DEVICE(s), &s->iomem);
 }
 
-static void bcm2835_rng_reset(DeviceState *dev)
+static void bcm2835_rng_hold_reset(Object *obj, ResetType type)
 {
-    BCM2835RngState *s = BCM2835_RNG(dev);
+    BCM2835RngState *s = BCM2835_RNG(obj);
 
     s->rng_ctrl = 0;
     s->rng_status = 0;
@@ -130,8 +130,9 @@ static void bcm2835_rng_reset(DeviceState *dev)
 static void bcm2835_rng_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, bcm2835_rng_reset);
+    rc->phases.hold = bcm2835_rng_hold_reset;
     dc->vmsd = &vmstate_bcm2835_rng;
 }
 
