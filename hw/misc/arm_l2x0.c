@@ -145,9 +145,9 @@ static void l2x0_priv_write(void *opaque, hwaddr offset,
     }
 }
 
-static void l2x0_priv_reset(DeviceState *dev)
+static void l2x0_priv_hold_reset(Object *obj, ResetType type)
 {
-    L2x0State *s = ARM_L2X0(dev);
+    L2x0State *s = ARM_L2X0(obj);
 
     s->ctrl = 0;
     s->aux_ctrl = 0x02020000;
@@ -180,10 +180,11 @@ static const Property l2x0_properties[] = {
 static void l2x0_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->vmsd = &vmstate_l2x0;
     device_class_set_props(dc, l2x0_properties);
-    device_class_set_legacy_reset(dc, l2x0_priv_reset);
+    rc->phases.hold = l2x0_priv_hold_reset;
 }
 
 static const TypeInfo l2x0_info = {
