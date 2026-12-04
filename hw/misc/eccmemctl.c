@@ -280,9 +280,9 @@ static const VMStateDescription vmstate_ecc = {
     }
 };
 
-static void ecc_reset(DeviceState *d)
+static void ecc_hold_reset(Object *obj, ResetType type)
 {
-    ECCState *s = ECC_MEMCTL(d);
+    ECCState *s = ECC_MEMCTL(obj);
 
     if (s->version == ECC_MCC) {
         s->regs[ECC_MER] &= ECC_MER_REU;
@@ -332,9 +332,10 @@ static const Property ecc_properties[] = {
 static void ecc_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = ecc_realize;
-    device_class_set_legacy_reset(dc, ecc_reset);
+    rc->phases.hold = ecc_hold_reset;
     dc->vmsd = &vmstate_ecc;
     device_class_set_props(dc, ecc_properties);
 }
