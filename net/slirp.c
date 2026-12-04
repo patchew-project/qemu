@@ -1106,6 +1106,60 @@ static int slirp_hostfwd(SlirpState *s, const char *redir_str, Error **errp)
     return slirp_add_hostfwd_rule(s, fwd, errp);
 }
 
+static SlirpState *slirp_find(const char *id, Error **errp)
+{
+    NetClientState *nc = qemu_find_netdev(id);
+
+    if (!nc) {
+        error_setg(errp, "unrecognized netdev id '%s'", id);
+        return NULL;
+    }
+    if (strcmp(nc->model, "user")) {
+        error_setg(errp, "invalid device specified");
+        return NULL;
+    }
+    return DO_UPCAST(SlirpState, nc, nc);
+}
+
+NetdevUserHostFwdInfoList *qmp_query_netdev_user_hostfwd(const char *id,
+                                                         Error **errp)
+{
+    NetdevUserHostFwdInfoList *head = NULL, **tail = &head;
+    SlirpState *s;
+
+    QTAILQ_FOREACH(s, &slirp_stacks, entry) {
+        NetdevUserHostFwdInfo *info;
+        NetdevUserHostFwdList **fwd_tail;
+        GSList *entry;
+
+        if (id && strcmp(id, s->nc.name)) {
+            continue;
+        }
+
+        info = g_new0(NetdevUserHostFwdInfo, 1);
+        QAPI_LIST_APPEND(tail, info);
+        info->id = g_strdup(s->nc.name);
+        fwd_tail = &info->hostfwd;
+        for (entry = s->hostfwds; entry; entry = entry->next) {
+            NetdevUserHostFwd *rule = entry->data;
+            NetdevUserHostFwdInet *inet = slirp_hostfwd_inet(rule->host);
+
+            if (inet && !inet->port) {
+                error_setg(errp, "Could not determine the assigned host port "
+                           "for netdev '%s'", s->nc.name);
+                qapi_free_NetdevUserHostFwdInfoList(head);
+                return NULL;
+            }
+            QAPI_LIST_APPEND(fwd_tail, QAPI_CLONE(NetdevUserHostFwd, rule));
+        }
+    }
+
+    if (id && !head && !slirp_find(id, errp)) {
+        return NULL;
+    }
+    return head;
+}
+
 #ifdef CONFIG_HMP
 static SlirpState *slirp_lookup(MonitorHMP *hmp, const char *id)
 {

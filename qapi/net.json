@@ -1458,6 +1458,7 @@
 #     all host addresses.
 #
 # @port: host port to listen on.  0 lets the host pick a free port.
+#     @query-netdev-user-hostfwd reports the port that was picked.
 #
 # Since: 12.0
 ##
@@ -1514,4 +1515,54 @@
   'data': { 'host': 'NetdevUserHostFwdHost',
             '*guest-addr': 'str',
             'guest-port': 'uint16' },
+  'if': 'CONFIG_SLIRP' }
+
+##
+# @NetdevUserHostFwdInfo:
+#
+# Host forwarding rules of a user mode network backend.
+#
+# @id: the netdev id of the backend
+#
+# @hostfwd: the active host forwarding rules
+#
+# Since: 12.0
+##
+{ 'struct': 'NetdevUserHostFwdInfo',
+  'data': { 'id': 'str', 'hostfwd': ['NetdevUserHostFwd'] },
+  'if': 'CONFIG_SLIRP' }
+
+##
+# @query-netdev-user-hostfwd:
+#
+# Query the active host forwarding rules of user mode network
+# backends.  This includes the rules set up with the "hostfwd" option
+# of "-netdev user" as well as the rules added at run time.  The host
+# address and port of TCP and UDP rules are the ones the rule is
+# effectively listening on.
+#
+# @id: only query the backend with this netdev id.  Default is to
+#     query all user mode network backends.
+#
+# Returns: the host forwarding rules of each user mode network backend
+#
+# Errors:
+#     - If @id is not the netdev id of a user mode network backend
+#     - If the host-assigned port of a requested rule is unavailable
+#
+# Since: 12.0
+#
+# .. qmp-example::
+#
+#     -> { "execute": "query-netdev-user-hostfwd" }
+#     <- { "return": [
+#            { "id": "net0",
+#              "hostfwd": [
+#                { "host": { "protocol": "tcp", "addr": "127.0.0.1",
+#                            "port": 2222 },
+#                  "guest-port": 22 } ] } ] }
+##
+{ 'command': 'query-netdev-user-hostfwd',
+  'data': { '*id': 'str' },
+  'returns': ['NetdevUserHostFwdInfo'],
   'if': 'CONFIG_SLIRP' }
