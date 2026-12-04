@@ -320,9 +320,9 @@ pci_testdev_uninit(PCIDevice *dev)
     g_free(d->tests);
 }
 
-static void qdev_pci_testdev_reset(DeviceState *dev)
+static void pci_testdev_hold_reset(Object *obj, ResetType type)
 {
-    PCITestDevState *d = PCI_TEST_DEV(dev);
+    PCITestDevState *d = PCI_TEST_DEV(obj);
     pci_testdev_reset(d);
 }
 
@@ -334,6 +334,7 @@ static const Property pci_testdev_properties[] = {
 static void pci_testdev_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
     PCIDeviceClass *k = PCI_DEVICE_CLASS(klass);
 
     k->realize = pci_testdev_realize;
@@ -344,7 +345,7 @@ static void pci_testdev_class_init(ObjectClass *klass, const void *data)
     k->class_id = PCI_CLASS_OTHERS;
     dc->desc = "PCI Test Device";
     set_bit(DEVICE_CATEGORY_MISC, dc->categories);
-    device_class_set_legacy_reset(dc, qdev_pci_testdev_reset);
+    rc->phases.hold = pci_testdev_hold_reset;
     device_class_set_props(dc, pci_testdev_properties);
 }
 
