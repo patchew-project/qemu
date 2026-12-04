@@ -90,9 +90,9 @@ static const VMStateDescription vmstate_imx7_src = {
     },
 };
 
-static void imx7_src_reset(DeviceState *dev)
+static void imx7_src_hold_reset(Object *obj, ResetType type)
 {
-    IMX7SRCState *s = IMX7_SRC(dev);
+    IMX7SRCState *s = IMX7_SRC(obj);
 
     memset(s->regs, 0, sizeof(s->regs));
 
@@ -254,9 +254,10 @@ static void imx7_src_realize(DeviceState *dev, Error **errp)
 static void imx7_src_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = imx7_src_realize;
-    device_class_set_legacy_reset(dc, imx7_src_reset);
+    rc->phases.hold = imx7_src_hold_reset;
     dc->vmsd = &vmstate_imx7_src;
     dc->desc = "i.MX6 System Reset Controller";
 }
