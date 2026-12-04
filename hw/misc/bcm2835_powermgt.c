@@ -159,9 +159,9 @@ static void bcm2835_powermgt_finalize(Object *obj)
     timer_free(s->wdog_timer);
 }
 
-static void bcm2835_powermgt_reset(DeviceState *dev)
+static void bcm2835_powermgt_hold_reset(Object *obj, ResetType type)
 {
-    BCM2835PowerMgtState *s = BCM2835_POWERMGT(dev);
+    BCM2835PowerMgtState *s = BCM2835_POWERMGT(obj);
 
     /* https://elinux.org/BCM2835_registers#PM */
     s->rstc = 0x00000102;
@@ -173,8 +173,9 @@ static void bcm2835_powermgt_reset(DeviceState *dev)
 static void bcm2835_powermgt_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, bcm2835_powermgt_reset);
+    rc->phases.hold = bcm2835_powermgt_hold_reset;
     dc->vmsd = &vmstate_bcm2835_powermgt;
 }
 
