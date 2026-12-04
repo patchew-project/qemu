@@ -60,6 +60,11 @@
 # define unregister_poll_socket unregister_poll_fd
 #endif
 
+#ifdef WIN32
+/* libslirp passes a Winsock SOCKET, not a QEMU CRT file descriptor. */
+#undef getsockname
+#endif
+
 static int get_str_sep(char *buf, int buf_size, const char **pp, int sep)
 {
     const char *p, *p1;
@@ -110,6 +115,10 @@ typedef struct SlirpState {
     GSList *fwd;
     /* active host forwarding rules, as NetdevUserHostFwd */
     GSList *hostfwds;
+    /* listening socket registered by libslirp while adding a rule */
+    bool hostfwd_capture;
+    bool hostfwd_sock_valid;
+    slirp_os_socket hostfwd_sock;
 } SlirpState;
 
 static struct slirp_config_str *slirp_configs;
@@ -256,6 +265,12 @@ static void net_slirp_timer_mod(void *timer, int64_t expire_timer,
 
 static void net_slirp_register_poll_sock(slirp_os_socket fd, void *opaque)
 {
+    SlirpState *s = opaque;
+
+    if (s->hostfwd_capture) {
+        s->hostfwd_sock = fd;
+        s->hostfwd_sock_valid = true;
+    }
 #ifdef WIN32
     AioContext *ctxt = qemu_get_aio_context();
     g_autofree char *msg = NULL;
@@ -980,6 +995,14 @@ static int slirp_add_hostfwd_rule(SlirpState *s, NetdevUserHostFwd *fwd,
     }
 #endif
 
+    /*
+     * libslirp registers the listening socket of the rule for polling
+     * before slirp_add_hostxfwd() returns. Capture it to find out the
+     * address and port it is effectively bound to, e.g. when the host
+     * port is 0.
+     */
+    s->hostfwd_capture = true;
+    s->hostfwd_sock_valid = false;
     errno = 0;
 #if SLIRP_CHECK_VERSION(4, 5, 0)
     err = slirp_add_hostxfwd(s->slirp, &host_addr.sa, host_addr_size,
@@ -993,6 +1016,7 @@ static int slirp_add_hostfwd_rule(SlirpState *s, NetdevUserHostFwd *fwd,
             host_addr.in.sin_addr, ntohs(host_addr.in.sin_port),
             guest_addr.sin_addr, fwd->guest_port);
 #endif
+    s->hostfwd_capture = false;
     if (err < 0) {
         error_setg_errno(errp, errno,
                          "Could not set up host forwarding rule '%s'", rule);
@@ -1002,9 +1026,17 @@ static int slirp_add_hostfwd_rule(SlirpState *s, NetdevUserHostFwd *fwd,
     fwd = QAPI_CLONE(NetdevUserHostFwd, fwd);
     if (host_addr.sa.sa_family == AF_INET) {
         NetdevUserHostFwdInet *inet = slirp_hostfwd_inet(fwd->host);
+        SlirpHostFwdAddr bound;
+        socklen_t bound_size = sizeof(bound);
 
+        if (s->hostfwd_sock_valid &&
+            getsockname(s->hostfwd_sock, &bound.sa, &bound_size) == 0 &&
+            bound.sa.sa_family == AF_INET) {
+            host_addr.in = bound.in;
+        }
         g_free(inet->addr);
         inet->addr = g_strdup(inet_ntoa(host_addr.in.sin_addr));
+        inet->port = ntohs(host_addr.in.sin_port);
     }
     s->hostfwds = g_slist_append(s->hostfwds, fwd);
     return 0;
