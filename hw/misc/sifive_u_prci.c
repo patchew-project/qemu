@@ -128,9 +128,9 @@ static void sifive_u_prci_realize(DeviceState *dev, Error **errp)
     sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->mmio);
 }
 
-static void sifive_u_prci_reset(DeviceState *dev)
+static void sifive_u_prci_hold_reset(Object *obj, ResetType type)
 {
-    SiFiveUPRCIState *s = SIFIVE_U_PRCI(dev);
+    SiFiveUPRCIState *s = SIFIVE_U_PRCI(obj);
 
     /* Initialize register to power-on-reset values */
     s->hfxosccfg = SIFIVE_U_PRCI_HFXOSCCFG_RDY | SIFIVE_U_PRCI_HFXOSCCFG_EN;
@@ -149,9 +149,10 @@ static void sifive_u_prci_reset(DeviceState *dev)
 static void sifive_u_prci_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = sifive_u_prci_realize;
-    device_class_set_legacy_reset(dc, sifive_u_prci_reset);
+    rc->phases.hold = sifive_u_prci_hold_reset;
 }
 
 static const TypeInfo sifive_u_prci_info = {
