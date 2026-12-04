@@ -181,6 +181,7 @@ static bool gen_pop(DisasContext *ctx, arg_cmpp *a, bool ret, bool ret_val)
                              a->spimm;
     TCGv sp = dest_gpr(ctx, xSP);
     TCGv addr = tcg_temp_new();
+    TCGv maddr = tcg_temp_new();
     int i;
 
     tcg_gen_addi_tl(addr, sp, stack_adj - reg_size);
@@ -189,7 +190,8 @@ static bool gen_pop(DisasContext *ctx, arg_cmpp *a, bool ret, bool ret_val)
     for (i = X_Sn + 11; i >= 0; i--) {
         if (reg_bitmap & (1 << i)) {
             TCGv dest = dest_gpr(ctx, i);
-            tcg_gen_qemu_ld_tl(dest, addr, ctx->mem_idx, memop);
+            gen_pm_adjust_addr(ctx, maddr, addr);
+            tcg_gen_qemu_ld_tl(dest, maddr, ctx->mem_idx, memop);
             gen_set_gpr(ctx, i, dest);
             tcg_gen_subi_tl(addr, addr, reg_size);
         }
@@ -235,6 +237,7 @@ static bool trans_cm_push(DisasContext *ctx, arg_cm_push *a)
                              a->spimm;
     TCGv sp = dest_gpr(ctx, xSP);
     TCGv addr = tcg_temp_new();
+    TCGv maddr = tcg_temp_new();
     int i;
 
     tcg_gen_subi_tl(addr, sp, reg_size);
@@ -243,7 +246,8 @@ static bool trans_cm_push(DisasContext *ctx, arg_cm_push *a)
     for (i = X_Sn + 11; i >= 0; i--) {
         if (reg_bitmap & (1 << i)) {
             TCGv val = get_gpr(ctx, i, EXT_NONE);
-            tcg_gen_qemu_st_tl(val, addr, ctx->mem_idx, memop);
+            gen_pm_adjust_addr(ctx, maddr, addr);
+            tcg_gen_qemu_st_tl(val, maddr, ctx->mem_idx, memop);
             tcg_gen_subi_tl(addr, addr, reg_size);
         }
     }
