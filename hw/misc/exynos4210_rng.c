@@ -221,9 +221,9 @@ static const MemoryRegionOps exynos4210_rng_ops = {
     .valid.max_access_size = 4,
 };
 
-static void exynos4210_rng_reset(DeviceState *dev)
+static void exynos4210_rng_hold_reset(Object *obj, ResetType type)
 {
-    Exynos4210RngState *s = EXYNOS4210_RNG(dev);
+    Exynos4210RngState *s = EXYNOS4210_RNG(obj);
 
     s->reg_control = 0;
     s->reg_status = EXYNOS4210_RNG_STATUS_BUFFER_READY;
@@ -258,8 +258,9 @@ static const VMStateDescription exynos4210_rng_vmstate = {
 static void exynos4210_rng_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, exynos4210_rng_reset);
+    rc->phases.hold = exynos4210_rng_hold_reset;
     dc->vmsd = &exynos4210_rng_vmstate;
 }
 
