@@ -14,6 +14,7 @@
 #include "system/igvm.h"
 #include "system/igvm-cfg.h"
 #include "system/igvm-internal.h"
+#include "system/cpus.h"
 #include "system/reset.h"
 #include "qom/object_interfaces.h"
 #include "hw/core/qdev.h"
@@ -68,6 +69,9 @@ static void igvm_reset_hold(Object *obj, ResetType type)
     /* cleanup existing memory regions first */
     qigvm_cleanup_memory(igvm);
     qigvm_process_file(igvm, ms, false, &error_fatal);
+
+    /* push the new cpu state to kvm */
+    cpu_synchronize_all_post_init();
 }
 
 static void igvm_reset_exit(Object *obj, ResetType type)
