@@ -1430,3 +1430,88 @@
 { 'command': 'x-query-network',
   'returns': 'NetworkInfo',
   'features': [ 'unstable' ] }
+
+##
+# @NetdevUserHostFwdProtocol:
+#
+# Protocol of a user mode network host forwarding rule.
+#
+# @tcp: forward TCP connections from a host IPv4 address and port
+#
+# @udp: forward UDP datagrams from a host IPv4 address and port
+#
+# @unix: forward connections from a host Unix domain socket to a
+#     guest TCP port
+#
+# Since: 12.0
+##
+{ 'enum': 'NetdevUserHostFwdProtocol',
+  'data': [ 'tcp', 'udp', 'unix' ],
+  'if': 'CONFIG_SLIRP' }
+
+##
+# @NetdevUserHostFwdInet:
+#
+# Host IPv4 endpoint of a TCP or UDP host forwarding rule.
+#
+# @addr: host IPv4 address to listen on.  Default is to listen on
+#     all host addresses.
+#
+# @port: host port to listen on.  0 lets the host pick a free port.
+#
+# Since: 12.0
+##
+{ 'struct': 'NetdevUserHostFwdInet',
+  'data': { '*addr': 'str', 'port': 'uint16' },
+  'if': 'CONFIG_SLIRP' }
+
+##
+# @NetdevUserHostFwdUnix:
+#
+# Host Unix domain socket endpoint of a host forwarding rule.
+#
+# @path: absolute path of the Unix domain socket to listen on
+#
+# Since: 12.0
+##
+{ 'struct': 'NetdevUserHostFwdUnix',
+  'data': { 'path': 'str' },
+  'if': 'CONFIG_SLIRP' }
+
+##
+# @NetdevUserHostFwdHost:
+#
+# Host endpoint of a user mode network host forwarding rule.
+#
+# @protocol: the protocol of the rule
+#
+# Since: 12.0
+##
+{ 'union': 'NetdevUserHostFwdHost',
+  'base': { 'protocol': 'NetdevUserHostFwdProtocol' },
+  'discriminator': 'protocol',
+  'data': { 'tcp': 'NetdevUserHostFwdInet',
+            'udp': 'NetdevUserHostFwdInet',
+            'unix': 'NetdevUserHostFwdUnix' },
+  'if': 'CONFIG_SLIRP' }
+
+##
+# @NetdevUserHostFwd:
+#
+# A user mode network host forwarding rule.  This is the structured
+# form of the "hostfwd" option of "-netdev user".
+#
+# @host: the host endpoint to listen on
+#
+# @guest-addr: guest IPv4 address to forward to.  Default is the
+#     first address handed out by the built-in DHCP server.
+#
+# @guest-port: guest port to forward to
+#
+# Since: 12.0
+##
+{ 'struct': 'NetdevUserHostFwd',
+  'data': { 'host': 'NetdevUserHostFwdHost',
+            '*guest-addr': 'str',
+            'guest-port': 'uint16' },
+  'if': 'CONFIG_SLIRP' }
