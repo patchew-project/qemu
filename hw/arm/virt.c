@@ -92,6 +92,7 @@
 #include "hw/core/cpu.h"
 #include "hw/cxl/cxl.h"
 #include "hw/cxl/cxl_host.h"
+#include "hw/misc/pcie-ep-ctrl.h"
 #include "qemu/guest-random.h"
 #include "hw/watchdog/sbsa_gwdt.h"
 
@@ -1582,6 +1583,57 @@ static void create_rtc(const VirtMachineState *vms)
                            GIC_FDT_IRQ_FLAGS_LEVEL_HI);
     qemu_fdt_setprop_cell(ms->fdt, nodename, "clocks", vms->clock_phandle);
     qemu_fdt_setprop_string(ms->fdt, nodename, "clock-names", "apb_pclk");
+    g_free(nodename);
+}
+
+/*
+ * Create the device tree node for a pcie-ep-ctrl device instantiated on the
+ * platform bus and hand the device the absolute addresses the bus assigned to
+ * its regions. Called from the plug handler once platform_bus_link_device() has
+ * placed the MMIO regions, mirroring how the SMMUv3 device builds its own
+ * node in create_smmuv3_dev_dtb().
+ */
+static void create_pcie_ep_ctrl_dtb(VirtMachineState *vms, DeviceState *dev)
+{
+    PlatformBusDevice *pbus = PLATFORM_BUS_DEVICE(vms->platform_bus_dev);
+    SysBusDevice *sbdev = SYS_BUS_DEVICE(dev);
+    PCIeEPCtrlState *ec = PCIE_EP_CTRL(dev);
+    MachineState *ms = MACHINE(vms);
+    hwaddr pbus_base = vms->memmap[VIRT_PLATFORM_BUS].base;
+    hwaddr ctrl_base, ob_base;
+    hwaddr ctrl_size, ob_size;
+    char *nodename;
+    static const char compat[] = "pci-ep-generic";
+    static const char reg_names[] = "ctrl\0outbound";
+
+    /* Absolute base of each region as the platform bus mapped it. */
+    ctrl_base = pbus_base + platform_bus_get_mmio_addr(pbus, sbdev, 0);
+    ob_base = pbus_base + platform_bus_get_mmio_addr(pbus, sbdev, 1);
+
+    ctrl_size = memory_region_size(sysbus_mmio_get_region(sbdev, 0));
+    ob_size = memory_region_size(sysbus_mmio_get_region(sbdev, 1));
+
+    /*
+     * The EP guest programs outbound window addresses using these absolute CPU
+     * addresses, so the device must know where the platform bus placed the
+     * region to translate them back into window offsets.
+     */
+    ec->ob_base = ob_base;
+
+    nodename = g_strdup_printf("/pcie-ep@%" PRIx64, ctrl_base);
+    qemu_fdt_add_subnode(ms->fdt, nodename);
+    qemu_fdt_setprop(ms->fdt, nodename, "compatible",
+                     compat, sizeof(compat));
+    qemu_fdt_setprop_sized_cells(ms->fdt, nodename, "reg",
+                                 2, ctrl_base, 2, ctrl_size,
+                                 2, ob_base, 2, ob_size);
+    qemu_fdt_setprop(ms->fdt, nodename, "reg-names",
+                     reg_names, sizeof(reg_names));
+    /*
+     * Mark the controller DMA-coherent so the EPC driver's dma_alloc_coherent
+     * returns cacheable coherent RAM for the Endpoint BAR backing buffers.
+     */
+    qemu_fdt_setprop(ms->fdt, nodename, "dma-coherent", NULL, 0);
     g_free(nodename);
 }
 
@@ -3930,6 +3982,10 @@ static void virt_machine_device_plug_cb(const HotplugHandler *hotplug_dev,
         if (device_is_dynamic_sysbus(mc, dev)) {
             platform_bus_link_device(PLATFORM_BUS_DEVICE(vms->platform_bus_dev),
                                      SYS_BUS_DEVICE(dev));
+
+            if (object_dynamic_cast(OBJECT(dev), TYPE_PCIE_EP_CTRL)) {
+                create_pcie_ep_ctrl_dtb(vms, dev);
+            }
         }
     }
 
@@ -4183,6 +4239,7 @@ static void virt_machine_class_init(ObjectClass *oc, const void *data)
 #ifdef CONFIG_TPM
     machine_class_allow_dynamic_sysbus_dev(mc, TYPE_TPM_TIS_SYSBUS);
 #endif
+    machine_class_allow_dynamic_sysbus_dev(mc, TYPE_PCIE_EP_CTRL);
     mc->block_default_type = IF_VIRTIO;
     mc->no_cdrom = 1;
     mc->pci_allow_0_address = true;

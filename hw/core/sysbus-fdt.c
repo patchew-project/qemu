@@ -37,6 +37,7 @@
 #include "hw/uefi/var-service-api.h"
 #include "hw/arm/fdt.h"
 #include "hw/watchdog/sbsa_gwdt.h"
+#include "hw/misc/pcie-ep-ctrl.h"
 
 /*
  * internal struct that contains the information to create dynamic
@@ -142,6 +143,7 @@ static const BindingEntry bindings[] = {
     TYPE_BINDING(TYPE_RAMFB_DEVICE, no_fdt_node),
     TYPE_BINDING(TYPE_UEFI_VARS_SYSBUS, add_uefi_vars_node),
     TYPE_BINDING(TYPE_WDT_SBSA, no_fdt_node),
+    TYPE_BINDING(TYPE_PCIE_EP_CTRL, no_fdt_node),
     TYPE_BINDING("", NULL), /* last element */
 };
 
