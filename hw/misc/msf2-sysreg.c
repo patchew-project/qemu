@@ -29,9 +29,9 @@ static inline int msf2_divbits(uint32_t div)
     return (div < 8) ? r : r + 1;
 }
 
-static void msf2_sysreg_reset(DeviceState *d)
+static void msf2_sysreg_hold_reset(Object *obj, ResetType type)
 {
-    MSF2SysregState *s = MSF2_SYSREG(d);
+    MSF2SysregState *s = MSF2_SYSREG(obj);
 
     s->regs[MSSDDR_PLL_STATUS_LOW_CR] = 0x021A2358;
     s->regs[MSSDDR_PLL_STATUS] = 0x3;
@@ -139,9 +139,10 @@ static void msf2_sysreg_realize(DeviceState *dev, Error **errp)
 static void msf2_sysreg_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->vmsd = &vmstate_msf2_sysreg;
-    device_class_set_legacy_reset(dc, msf2_sysreg_reset);
+    rc->phases.hold = msf2_sysreg_hold_reset;
     device_class_set_props(dc, msf2_sysreg_properties);
     dc->realize = msf2_sysreg_realize;
 }
