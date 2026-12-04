@@ -466,9 +466,9 @@ static const MemoryRegionOps exynos4210_pmu_ops = {
     }
 };
 
-static void exynos4210_pmu_reset(DeviceState *dev)
+static void exynos4210_pmu_hold_reset(Object *obj, ResetType type)
 {
-    Exynos4210PmuState *s = EXYNOS4210_PMU(dev);
+    Exynos4210PmuState *s = EXYNOS4210_PMU(obj);
     unsigned i;
 
     /* Set default values for registers */
@@ -501,8 +501,9 @@ static const VMStateDescription exynos4210_pmu_vmstate = {
 static void exynos4210_pmu_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, exynos4210_pmu_reset);
+    rc->phases.hold = exynos4210_pmu_hold_reset;
     dc->vmsd = &exynos4210_pmu_vmstate;
 }
 
