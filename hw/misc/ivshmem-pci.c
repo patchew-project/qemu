@@ -730,9 +730,9 @@ static void ivshmem_msix_vector_use(IVShmemState *s)
 
 static void ivshmem_disable_irqfd(IVShmemState *s);
 
-static void ivshmem_reset(DeviceState *d)
+static void ivshmem_hold_reset(Object *obj, ResetType type)
 {
-    IVShmemState *s = IVSHMEM_COMMON(d);
+    IVShmemState *s = IVSHMEM_COMMON(obj);
 
     ivshmem_disable_irqfd(s);
 
@@ -1006,6 +1006,7 @@ static int ivshmem_post_load(void *opaque, int version_id)
 static void ivshmem_common_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
     PCIDeviceClass *k = PCI_DEVICE_CLASS(klass);
 
     k->realize = ivshmem_common_realize;
@@ -1015,7 +1016,7 @@ static void ivshmem_common_class_init(ObjectClass *klass, const void *data)
     k->device_id = PCI_DEVICE_ID_IVSHMEM;
     k->class_id = PCI_CLASS_MEMORY_RAM;
     k->revision = 1;
-    device_class_set_legacy_reset(dc, ivshmem_reset);
+    rc->phases.hold = ivshmem_hold_reset;
     set_bit(DEVICE_CATEGORY_MISC, dc->categories);
     dc->desc = "Inter-VM shared memory";
 }
