@@ -290,9 +290,9 @@ static void bcm2835_mbox_init(Object *obj)
     qdev_init_gpio_in(DEVICE(s), bcm2835_mbox_set_irq, MBOX_CHAN_COUNT);
 }
 
-static void bcm2835_mbox_reset(DeviceState *dev)
+static void bcm2835_mbox_hold_reset(Object *obj, ResetType type)
 {
-    BCM2835MboxState *s = BCM2835_MBOX(dev);
+    BCM2835MboxState *s = BCM2835_MBOX(obj);
     int n;
 
     mbox_reset(&s->mbox[0]);
@@ -311,15 +311,16 @@ static void bcm2835_mbox_realize(DeviceState *dev, Error **errp)
     obj = object_property_get_link(OBJECT(dev), "mbox-mr", &error_abort);
     s->mbox_mr = MEMORY_REGION(obj);
     address_space_init(&s->mbox_as, s->mbox_mr, TYPE_BCM2835_MBOX "-memory");
-    bcm2835_mbox_reset(dev);
+    device_cold_reset(dev);
 }
 
 static void bcm2835_mbox_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = bcm2835_mbox_realize;
-    device_class_set_legacy_reset(dc, bcm2835_mbox_reset);
+    rc->phases.hold = bcm2835_mbox_hold_reset;
     dc->vmsd = &vmstate_bcm2835_mbox;
 }
 
