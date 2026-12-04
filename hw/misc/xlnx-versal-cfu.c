@@ -159,9 +159,9 @@ static const RegisterAccessInfo cfu_apb_regs_info[] = {
     }
 };
 
-static void cfu_apb_reset(DeviceState *dev)
+static void cfu_apb_hold_reset(Object *obj, ResetType type)
 {
-    XlnxVersalCFUAPB *s = XLNX_VERSAL_CFU_APB(dev);
+    XlnxVersalCFUAPB *s = XLNX_VERSAL_CFU_APB(obj);
     unsigned int i;
 
     for (i = 0; i < ARRAY_SIZE(s->regs_info); ++i) {
@@ -499,8 +499,9 @@ static const VMStateDescription vmstate_cfu_sfr = {
 static void cfu_apb_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, cfu_apb_reset);
+    rc->phases.hold = cfu_apb_hold_reset;
     dc->vmsd = &vmstate_cfu_apb;
     device_class_set_props(dc, cfu_props);
 }
