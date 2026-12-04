@@ -29,9 +29,9 @@
 #include "migration/vmstate.h"
 #include "hw/misc/stm32_rcc.h"
 
-static void stm32_rcc_reset(DeviceState *dev)
+static void stm32_rcc_hold_reset(Object *obj, ResetType type)
 {
-    STM32RccState *s = STM32_RCC(dev);
+    STM32RccState *s = STM32_RCC(obj);
 
     for (int i = 0; i < STM32_RCC_NREGS; i++) {
         s->regs[i] = 0;
@@ -183,9 +183,10 @@ static const VMStateDescription vmstate_stm32_rcc = {
 static void stm32_rcc_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->vmsd = &vmstate_stm32_rcc;
-    device_class_set_legacy_reset(dc, stm32_rcc_reset);
+    rc->phases.hold = stm32_rcc_hold_reset;
 }
 
 static const TypeInfo stm32_rcc_info = {
