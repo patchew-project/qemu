@@ -2315,6 +2315,11 @@ F: docs/pci*
 F: docs/specs/*pci*
 F: docs/system/sriov.rst
 
+PCIe Endpoint Emulation
+M: Manivannan Sadhasivam <manivannan.sadhasivam@oss.qualcomm.com>
+S: Maintained
+F: docs/system/devices/pcie-ep.rst
+
 ARM PCI Hotplug
 M: Gustavo Romero <gromero@redhat.com>
 L: qemu-arm@nongnu.org
