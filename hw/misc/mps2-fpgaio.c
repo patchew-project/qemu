@@ -265,9 +265,9 @@ static const MemoryRegionOps mps2_fpgaio_ops = {
     .endianness = DEVICE_LITTLE_ENDIAN,
 };
 
-static void mps2_fpgaio_reset(DeviceState *dev)
+static void mps2_fpgaio_hold_reset(Object *obj, ResetType type)
 {
-    MPS2FPGAIO *s = MPS2_FPGAIO(dev);
+    MPS2FPGAIO *s = MPS2_FPGAIO(obj);
     int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
 
     trace_mps2_fpgaio_reset();
@@ -366,10 +366,11 @@ static const Property mps2_fpgaio_properties[] = {
 static void mps2_fpgaio_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->vmsd = &mps2_fpgaio_vmstate;
     dc->realize = mps2_fpgaio_realize;
-    device_class_set_legacy_reset(dc, mps2_fpgaio_reset);
+    rc->phases.hold = mps2_fpgaio_hold_reset;
     device_class_set_props(dc, mps2_fpgaio_properties);
 }
 
