@@ -91,9 +91,9 @@ static const MemoryRegionOps a9_scu_ops = {
     .endianness = DEVICE_NATIVE_ENDIAN,
 };
 
-static void a9_scu_reset(DeviceState *dev)
+static void a9_scu_hold_reset(Object *obj, ResetType type)
 {
-    A9SCUState *s = A9_SCU(dev);
+    A9SCUState *s = A9_SCU(obj);
     s->control = 0;
 }
 
@@ -130,10 +130,11 @@ static const Property a9_scu_properties[] = {
 static void a9_scu_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     device_class_set_props(dc, a9_scu_properties);
     dc->vmsd = &vmstate_a9_scu;
-    device_class_set_legacy_reset(dc, a9_scu_reset);
+    rc->phases.hold = a9_scu_hold_reset;
     dc->realize = a9_scu_realize;
 }
 
