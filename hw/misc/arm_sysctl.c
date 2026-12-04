@@ -93,9 +93,9 @@ static int board_id(arm_sysctl_state *s)
     return (s->sys_id >> 16) & 0xfff;
 }
 
-static void arm_sysctl_reset(DeviceState *d)
+static void arm_sysctl_hold_reset(Object *obj, ResetType type)
 {
-    arm_sysctl_state *s = ARM_SYSCTL(d);
+    arm_sysctl_state *s = ARM_SYSCTL(obj);
     int i;
 
     s->leds = 0;
@@ -635,9 +635,10 @@ static const Property arm_sysctl_properties[] = {
 static void arm_sysctl_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = arm_sysctl_realize;
-    device_class_set_legacy_reset(dc, arm_sysctl_reset);
+    rc->phases.hold = arm_sysctl_hold_reset;
     dc->vmsd = &vmstate_arm_sysctl;
     device_class_set_props(dc, arm_sysctl_properties);
 }
