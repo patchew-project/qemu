@@ -87,9 +87,9 @@ static const MemoryRegionOps virt_ctrl_ops = {
     .impl.max_access_size = 4,
 };
 
-static void virt_ctrl_reset(DeviceState *dev)
+static void virt_ctrl_hold_reset(Object *obj, ResetType type)
 {
-    VirtCtrlState *s = VIRT_CTRL(dev);
+    VirtCtrlState *s = VIRT_CTRL(obj);
 
     trace_virt_ctrl_reset(s);
 }
@@ -128,8 +128,9 @@ static void virt_ctrl_instance_init(Object *obj)
 static void virt_ctrl_class_init(ObjectClass *oc, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(oc);
+    ResettableClass *rc = RESETTABLE_CLASS(oc);
 
-    device_class_set_legacy_reset(dc, virt_ctrl_reset);
+    rc->phases.hold = virt_ctrl_hold_reset;
     dc->realize = virt_ctrl_realize;
     dc->vmsd = &vmstate_virt_ctrl;
 }
