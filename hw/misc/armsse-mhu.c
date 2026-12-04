@@ -145,9 +145,9 @@ static const MemoryRegionOps armsse_mhu_ops = {
     .valid.max_access_size = 4,
 };
 
-static void armsse_mhu_reset(DeviceState *dev)
+static void armsse_mhu_hold_reset(Object *obj, ResetType type)
 {
-    ARMSSEMHU *s = ARMSSE_MHU(dev);
+    ARMSSEMHU *s = ARMSSE_MHU(obj);
 
     s->cpu0intr = 0;
     s->cpu1intr = 0;
@@ -179,8 +179,9 @@ static void armsse_mhu_init(Object *obj)
 static void armsse_mhu_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, armsse_mhu_reset);
+    rc->phases.hold = armsse_mhu_hold_reset;
     dc->vmsd = &armsse_mhu_vmstate;
 }
 
