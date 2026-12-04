@@ -54,12 +54,7 @@ static bool trans_flh(DisasContext *ctx, arg_flh *a)
         memop |= MO_ALIGN;
     }
     decode_save_opc(ctx, 0);
-    t0 = get_gpr(ctx, a->rs1, EXT_NONE);
-    if (a->imm) {
-        TCGv temp = tcg_temp_new();
-        tcg_gen_addi_tl(temp, t0, a->imm);
-        t0 = temp;
-    }
+    t0 = get_address(ctx, a->rs1, a->imm);
 
     dest = cpu_fpr[a->rd];
     tcg_gen_qemu_ld_i64(dest, t0, ctx->mem_idx, memop);
@@ -82,12 +77,7 @@ static bool trans_fsh(DisasContext *ctx, arg_fsh *a)
         memop |= MO_ALIGN;
     }
     decode_save_opc(ctx, 0);
-    t0 = get_gpr(ctx, a->rs1, EXT_NONE);
-    if (a->imm) {
-        TCGv temp = tcg_temp_new();
-        tcg_gen_addi_tl(temp, t0, a->imm);
-        t0 = temp;
-    }
+    t0 = get_address(ctx, a->rs1, a->imm);
 
     tcg_gen_qemu_st_i64(cpu_fpr[a->rs2], t0, ctx->mem_idx, memop);
 
