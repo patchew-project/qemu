@@ -44,7 +44,9 @@
 #include "system/system.h"
 #include "qemu/cutils.h"
 #include "qapi/error.h"
+#include "qapi/clone-visitor.h"
 #include "qapi/qapi-commands-net.h"
+#include "qapi/qapi-visit-net.h"
 #include "qobject/qdict.h"
 #include "util.h"
 #include "migration/register.h"
@@ -99,6 +101,8 @@ typedef struct SlirpState {
     gchar *smb_dir;
 #endif
     GSList *fwd;
+    /* active host forwarding rules, as NetdevUserHostFwd */
+    GSList *hostfwds;
 } SlirpState;
 
 static struct slirp_config_str *slirp_configs;
@@ -152,6 +156,8 @@ static void net_slirp_cleanup(NetClientState *nc)
     SlirpState *s = DO_UPCAST(SlirpState, nc, nc);
 
     g_slist_free_full(s->fwd, slirp_free_fwd);
+    g_slist_free_full(s->hostfwds,
+                      (GDestroyNotify)qapi_free_NetdevUserHostFwd);
     main_loop_poll_remove_notifier(&s->poll_notifier);
     unregister_savevm(NULL, "slirp", s->slirp);
     slirp_cleanup(s->slirp);
@@ -889,6 +895,32 @@ static NetdevUserHostFwd *slirp_parse_hostfwd(const char *redir_str,
     return NULL;
 }
 
+#if !defined(WIN32) && SLIRP_CHECK_VERSION(4, 7, 0)
+static bool slirp_unix_hostfwd_in_use(const char *path, const struct stat *st)
+{
+    SlirpState *stack;
+
+    QTAILQ_FOREACH(stack, &slirp_stacks, entry) {
+        for (GSList *e = stack->hostfwds; e; e = e->next) {
+            NetdevUserHostFwd *rule = e->data;
+            const char *other;
+            struct stat sb;
+
+            if (rule->host->protocol != NETDEV_USER_HOST_FWD_PROTOCOL_UNIX) {
+                continue;
+            }
+            other = rule->host->u.q_unix.path;
+            if (!strcmp(other, path) ||
+                (st && stat(other, &sb) == 0 &&
+                 sb.st_dev == st->st_dev && sb.st_ino == st->st_ino)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+#endif
+
 static int slirp_add_hostfwd_rule(SlirpState *s, NetdevUserHostFwd *fwd,
                                   Error **errp)
 {
@@ -923,8 +955,15 @@ static int slirp_add_hostfwd_rule(SlirpState *s, NetdevUserHostFwd *fwd,
 #if !defined(WIN32) && SLIRP_CHECK_VERSION(4, 7, 0)
     if (host_addr.sa.sa_family == AF_UNIX) {
         struct stat st;
+        bool exists = stat(host_addr.un.sun_path, &st) == 0;
 
-        if (stat(host_addr.un.sun_path, &st) == 0) {
+        if (slirp_unix_hostfwd_in_use(host_addr.un.sun_path,
+                                      exists ? &st : NULL)) {
+            error_setg(errp, "Unix forwarding socket '%s' already in use",
+                       host_addr.un.sun_path);
+            return -1;
+        }
+        if (exists) {
             if (!S_ISSOCK(st.st_mode)) {
                 error_setg(errp, "Could not set up host forwarding rule '%s': "
                            "file exists and it's not unix socket", rule);
@@ -959,7 +998,30 @@ static int slirp_add_hostfwd_rule(SlirpState *s, NetdevUserHostFwd *fwd,
                          "Could not set up host forwarding rule '%s'", rule);
         return -1;
     }
+
+    fwd = QAPI_CLONE(NetdevUserHostFwd, fwd);
+    if (host_addr.sa.sa_family == AF_INET) {
+        NetdevUserHostFwdInet *inet = slirp_hostfwd_inet(fwd->host);
+
+        g_free(inet->addr);
+        inet->addr = g_strdup(inet_ntoa(host_addr.in.sin_addr));
+    }
+    s->hostfwds = g_slist_append(s->hostfwds, fwd);
     return 0;
+}
+
+static bool slirp_hostfwd_host_equal(NetdevUserHostFwdHost *a,
+                                     NetdevUserHostFwdHost *b)
+{
+    SlirpHostFwdAddr addr_a, addr_b;
+    socklen_t len_a, len_b;
+
+    if (a->protocol != b->protocol ||
+        slirp_hostfwd_host_to_sockaddr(a, &addr_a, &len_a, NULL) < 0 ||
+        slirp_hostfwd_host_to_sockaddr(b, &addr_b, &len_b, NULL) < 0) {
+        return false;
+    }
+    return len_a == len_b && !memcmp(&addr_a, &addr_b, len_a);
 }
 
 static int slirp_remove_hostfwd_rule(SlirpState *s,
@@ -968,6 +1030,7 @@ static int slirp_remove_hostfwd_rule(SlirpState *s,
 {
     SlirpHostFwdAddr host_addr;
     socklen_t host_addr_size;
+    GSList *entry;
     int err;
 
     if (slirp_hostfwd_host_to_sockaddr(host, &host_addr, &host_addr_size,
@@ -987,6 +1050,16 @@ static int slirp_remove_hostfwd_rule(SlirpState *s,
     if (err) {
         error_setg(errp, "host forwarding rule not found");
         return -1;
+    }
+
+    for (entry = s->hostfwds; entry; entry = entry->next) {
+        NetdevUserHostFwd *fwd = entry->data;
+
+        if (slirp_hostfwd_host_equal(fwd->host, host)) {
+            s->hostfwds = g_slist_delete_link(s->hostfwds, entry);
+            qapi_free_NetdevUserHostFwd(fwd);
+            break;
+        }
     }
     return 0;
 }
