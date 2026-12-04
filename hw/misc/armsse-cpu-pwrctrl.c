@@ -98,9 +98,9 @@ static const MemoryRegionOps pwrctrl_ops = {
     .valid.max_access_size = 4,
 };
 
-static void pwrctrl_reset(DeviceState *dev)
+static void pwrctrl_hold_reset(Object *obj, ResetType type)
 {
-    ARMSSECPUPwrCtrl *s = ARMSSE_CPU_PWRCTRL(dev);
+    ARMSSECPUPwrCtrl *s = ARMSSE_CPU_PWRCTRL(obj);
 
     s->cpupwrcfg = 0;
 }
@@ -128,8 +128,9 @@ static void pwrctrl_init(Object *obj)
 static void pwrctrl_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, pwrctrl_reset);
+    rc->phases.hold = pwrctrl_hold_reset;
     dc->vmsd = &pwrctrl_vmstate;
 }
 
