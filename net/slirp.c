@@ -1205,7 +1205,6 @@ static SlirpState *slirp_lookup(MonitorHMP *hmp, const char *id)
 
 void hmp_hostfwd_remove(MonitorHMP *hmp, const QDict *qdict)
 {
-    /* TODO: support removing unix fwd */
     g_autoptr(NetdevUserHostFwdHost) host = g_new0(NetdevUserHostFwdHost, 1);
     NetdevUserHostFwdInet *inet;
     struct in_addr addr;
@@ -1237,26 +1236,39 @@ void hmp_hostfwd_remove(MonitorHMP *hmp, const QDict *qdict)
         host->protocol = NETDEV_USER_HOST_FWD_PROTOCOL_TCP;
     } else if (!strcmp(buf, "udp")) {
         host->protocol = NETDEV_USER_HOST_FWD_PROTOCOL_UDP;
-    } else {
+    }
+#if !defined(WIN32) && SLIRP_CHECK_VERSION(4, 7, 0)
+    else if (!strcmp(buf, "unix")) {
+        host->protocol = NETDEV_USER_HOST_FWD_PROTOCOL_UNIX;
+    }
+#endif
+    else {
         goto fail_syntax;
     }
-    inet = slirp_hostfwd_inet(host);
 
-    if (get_str_sep(buf, sizeof(buf), &p, ':') < 0) {
-        goto fail_syntax;
-    }
-    if (buf[0] != '\0') {
-        if (!inet_aton(buf, &addr)) {
+    inet = slirp_hostfwd_inet(host);
+    if (!inet) {
+        if (p[0] != '/') {
             goto fail_syntax;
         }
-        inet->addr = g_strdup(buf);
-    }
+        host->u.q_unix.path = g_strdup(p);
+    } else {
+        if (get_str_sep(buf, sizeof(buf), &p, ':') < 0) {
+            goto fail_syntax;
+        }
+        if (buf[0] != '\0') {
+            if (!inet_aton(buf, &addr)) {
+                goto fail_syntax;
+            }
+            inet->addr = g_strdup(buf);
+        }
 
-    if (qemu_strtoi(p, NULL, 10, &host_port) ||
-        host_port < 0 || host_port > 65535) {
-        goto fail_syntax;
+        if (qemu_strtoi(p, NULL, 10, &host_port) ||
+            host_port < 0 || host_port > 65535) {
+            goto fail_syntax;
+        }
+        inet->port = host_port;
     }
-    inet->port = host_port;
 
     err = slirp_remove_hostfwd_rule(s, host, NULL);
 
