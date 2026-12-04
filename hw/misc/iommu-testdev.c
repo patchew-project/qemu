@@ -272,9 +272,9 @@ static void iommu_testdev_realize(PCIDevice *pdev, Error **errp)
     pci_register_bar(pdev, 0, PCI_BASE_ADDRESS_SPACE_MEMORY, &s->bar0);
 }
 
-static void iommu_testdev_reset(DeviceState *dev)
+static void iommu_testdev_hold_reset(Object *obj, ResetType type)
 {
-    IOMMUTestDevState *s = IOMMU_TESTDEV(dev);
+    IOMMUTestDevState *s = IOMMU_TESTDEV(obj);
 
     s->dma_vaddr = 0;
     s->dma_paddr = 0;
@@ -287,6 +287,7 @@ static void iommu_testdev_reset(DeviceState *dev)
 static void iommu_testdev_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
     PCIDeviceClass *pc = PCI_DEVICE_CLASS(klass);
 
     pc->realize = iommu_testdev_realize;
@@ -296,7 +297,7 @@ static void iommu_testdev_class_init(ObjectClass *klass, const void *data)
     pc->class_id = PCI_CLASS_OTHERS;
     dc->desc = "A test device for IOMMU";
     set_bit(DEVICE_CATEGORY_MISC, dc->categories);
-    device_class_set_legacy_reset(dc, iommu_testdev_reset);
+    rc->phases.hold = iommu_testdev_hold_reset;
 }
 
 static const TypeInfo iommu_testdev_info = {
