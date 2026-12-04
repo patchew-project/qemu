@@ -266,9 +266,9 @@ static void applesmc_add_key(AppleSMCState *s, const char *key,
     QLIST_INSERT_HEAD(&s->data_def, def, node);
 }
 
-static void qdev_applesmc_isa_reset(DeviceState *dev)
+static void qdev_applesmc_isa_hold_reset(Object *obj, ResetType type)
 {
-    AppleSMCState *s = APPLE_SMC(dev);
+    AppleSMCState *s = APPLE_SMC(obj);
 
     s->status = 0x00;
     s->status_1e = 0x00;
@@ -378,11 +378,12 @@ static void build_applesmc_aml(AcpiDevAmlIf *adev, Aml *scope)
 static void qdev_applesmc_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
     AcpiDevAmlIfClass *adevc = ACPI_DEV_AML_IF_CLASS(klass);
 
     dc->realize = applesmc_isa_realize;
     dc->unrealize = applesmc_unrealize;
-    device_class_set_legacy_reset(dc, qdev_applesmc_isa_reset);
+    rc->phases.hold = qdev_applesmc_isa_hold_reset;
     device_class_set_props(dc, applesmc_isa_properties);
     set_bit(DEVICE_CATEGORY_MISC, dc->categories);
     adevc->build_dev_aml = build_applesmc_aml;
