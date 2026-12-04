@@ -53,9 +53,9 @@
 
 /* PLL */
 
-static void pll_reset(DeviceState *dev)
+static void pll_hold_reset(Object *obj, ResetType type)
 {
-    CprmanPllState *s = CPRMAN_PLL(dev);
+    CprmanPllState *s = CPRMAN_PLL(obj);
     const PLLResetInfo *info = &PLL_RESET_INFO[s->id];
 
     *s->reg_cm = info->cm;
@@ -134,8 +134,9 @@ static const VMStateDescription pll_vmstate = {
 static void pll_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, pll_reset);
+    rc->phases.hold = pll_hold_reset;
     dc->vmsd = &pll_vmstate;
     /* Reason: Part of BCM2835CprmanState component */
     dc->user_creatable = false;
@@ -152,9 +153,9 @@ static const TypeInfo cprman_pll_info = {
 
 /* PLL channel */
 
-static void pll_channel_reset(DeviceState *dev)
+static void pll_channel_hold_reset(Object *obj, ResetType type)
 {
-    CprmanPllChannelState *s = CPRMAN_PLL_CHANNEL(dev);
+    CprmanPllChannelState *s = CPRMAN_PLL_CHANNEL(obj);
     const PLLChannelResetInfo *info = &PLL_CHANNEL_RESET_INFO[s->id];
 
     *s->reg_a2w_ctrl = info->a2w_ctrl;
@@ -240,8 +241,9 @@ static const VMStateDescription pll_channel_vmstate = {
 static void pll_channel_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, pll_channel_reset);
+    rc->phases.hold = pll_channel_hold_reset;
     dc->vmsd = &pll_channel_vmstate;
     /* Reason: Part of BCM2835CprmanState component */
     dc->user_creatable = false;
@@ -322,9 +324,9 @@ static void clock_mux_src_update(void *opaque, ClockEvent event)
     clock_mux_update(s);
 }
 
-static void clock_mux_reset(DeviceState *dev)
+static void clock_mux_hold_reset(Object *obj, ResetType type)
 {
-    CprmanClockMuxState *clock = CPRMAN_CLOCK_MUX(dev);
+    CprmanClockMuxState *clock = CPRMAN_CLOCK_MUX(obj);
     const ClockMuxResetInfo *info = &CLOCK_MUX_RESET_INFO[clock->id];
 
     *clock->reg_ctl = info->cm_ctl;
@@ -363,8 +365,9 @@ static const VMStateDescription clock_mux_vmstate = {
 static void clock_mux_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, clock_mux_reset);
+    rc->phases.hold = clock_mux_hold_reset;
     dc->vmsd = &clock_mux_vmstate;
     /* Reason: Part of BCM2835CprmanState component */
     dc->user_creatable = false;
@@ -625,9 +628,9 @@ static const MemoryRegionOps cprman_ops = {
     },
 };
 
-static void cprman_reset(DeviceState *dev)
+static void cprman_hold_reset(Object *obj, ResetType type)
 {
-    BCM2835CprmanState *s = CPRMAN(dev);
+    BCM2835CprmanState *s = CPRMAN(obj);
     size_t i;
 
     memset(s->regs, 0, sizeof(s->regs));
@@ -793,9 +796,10 @@ static const Property cprman_properties[] = {
 static void cprman_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = cprman_realize;
-    device_class_set_legacy_reset(dc, cprman_reset);
+    rc->phases.hold = cprman_hold_reset;
     dc->vmsd = &cprman_vmstate;
     device_class_set_props(dc, cprman_properties);
 }
