@@ -786,9 +786,9 @@ static const MemoryRegionOps iotkit_sysctl_ops = {
     .valid.max_access_size = 4,
 };
 
-static void iotkit_sysctl_reset(DeviceState *dev)
+static void iotkit_sysctl_hold_reset(Object *obj, ResetType type)
 {
-    IoTKitSysCtl *s = IOTKIT_SYSCTL(dev);
+    IoTKitSysCtl *s = IOTKIT_SYSCTL(obj);
 
     trace_iotkit_sysctl_reset();
     s->secure_debug = 0;
@@ -919,9 +919,10 @@ static const Property iotkit_sysctl_props[] = {
 static void iotkit_sysctl_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->vmsd = &iotkit_sysctl_vmstate;
-    device_class_set_legacy_reset(dc, iotkit_sysctl_reset);
+    rc->phases.hold = iotkit_sysctl_hold_reset;
     device_class_set_props(dc, iotkit_sysctl_props);
     dc->realize = iotkit_sysctl_realize;
 }
