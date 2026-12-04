@@ -11,6 +11,10 @@ config PCI_DEVICES
 config PCIE_DEVICES
     bool
 
+config PCIE_EP_GENERIC
+    bool
+    select PCI_EXPRESS
+
 config MSI_NONBROKEN
     # selected by interrupt controllers that do not support MSI,
     # or support it and have a good implementation. See commit

@@ -2319,6 +2319,8 @@ PCIe Endpoint Emulation
 M: Manivannan Sadhasivam <manivannan.sadhasivam@oss.qualcomm.com>
 S: Maintained
 F: docs/system/devices/pcie-ep.rst
+F: hw/pci/pcie-ep-generic.c
+F: include/hw/pci/pcie-ep-generic.h
 
 ARM PCI Hotplug
 M: Gustavo Romero <gromero@redhat.com>
