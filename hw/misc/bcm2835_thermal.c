@@ -87,9 +87,9 @@ static const MemoryRegionOps bcm2835_thermal_ops = {
     .endianness = DEVICE_NATIVE_ENDIAN,
 };
 
-static void bcm2835_thermal_reset(DeviceState *dev)
+static void bcm2835_thermal_hold_reset(Object *obj, ResetType type)
 {
-    Bcm2835ThermalState *s = BCM2835_THERMAL(dev);
+    Bcm2835ThermalState *s = BCM2835_THERMAL(obj);
 
     s->ctl = 0;
 }
@@ -116,9 +116,10 @@ static const VMStateDescription bcm2835_thermal_vmstate = {
 static void bcm2835_thermal_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = bcm2835_thermal_realize;
-    device_class_set_legacy_reset(dc, bcm2835_thermal_reset);
+    rc->phases.hold = bcm2835_thermal_hold_reset;
     dc->vmsd = &bcm2835_thermal_vmstate;
 }
 
