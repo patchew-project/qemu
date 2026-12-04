@@ -962,6 +962,35 @@ static int slirp_add_hostfwd_rule(SlirpState *s, NetdevUserHostFwd *fwd,
     return 0;
 }
 
+static int slirp_remove_hostfwd_rule(SlirpState *s,
+                                     NetdevUserHostFwdHost *host,
+                                     Error **errp)
+{
+    SlirpHostFwdAddr host_addr;
+    socklen_t host_addr_size;
+    int err;
+
+    if (slirp_hostfwd_host_to_sockaddr(host, &host_addr, &host_addr_size,
+                                       errp) < 0) {
+        return -1;
+    }
+
+#if SLIRP_CHECK_VERSION(4, 5, 0)
+    err = slirp_remove_hostxfwd(s->slirp, &host_addr.sa, host_addr_size,
+            host->protocol == NETDEV_USER_HOST_FWD_PROTOCOL_UDP ?
+            SLIRP_HOSTFWD_UDP : 0);
+#else
+    err = slirp_remove_hostfwd(s->slirp,
+            host->protocol == NETDEV_USER_HOST_FWD_PROTOCOL_UDP,
+            host_addr.in.sin_addr, ntohs(host_addr.in.sin_port));
+#endif
+    if (err) {
+        error_setg(errp, "host forwarding rule not found");
+        return -1;
+    }
+    return 0;
+}
+
 static int slirp_hostfwd(SlirpState *s, const char *redir_str, Error **errp)
 {
     g_autoptr(NetdevUserHostFwd) fwd = slirp_parse_hostfwd(redir_str, errp);
@@ -998,18 +1027,14 @@ static SlirpState *slirp_lookup(MonitorHMP *hmp, const char *id)
 void hmp_hostfwd_remove(MonitorHMP *hmp, const QDict *qdict)
 {
     /* TODO: support removing unix fwd */
-    struct sockaddr_in host_addr = {
-        .sin_family = AF_INET,
-        .sin_addr = {
-            .s_addr = INADDR_ANY,
-        },
-    };
+    g_autoptr(NetdevUserHostFwdHost) host = g_new0(NetdevUserHostFwdHost, 1);
+    NetdevUserHostFwdInet *inet;
+    struct in_addr addr;
     int host_port;
+    int err;
     char buf[256];
     const char *src_str, *p;
     SlirpState *s;
-    int is_udp = 0;
-    int err;
     const char *arg1 = qdict_get_str(qdict, "arg1");
     const char *arg2 = qdict_get_try_str(qdict, "arg2");
 
@@ -1030,34 +1055,34 @@ void hmp_hostfwd_remove(MonitorHMP *hmp, const QDict *qdict)
     }
 
     if (!strcmp(buf, "tcp") || buf[0] == '\0') {
-        is_udp = 0;
+        host->protocol = NETDEV_USER_HOST_FWD_PROTOCOL_TCP;
     } else if (!strcmp(buf, "udp")) {
-        is_udp = 1;
+        host->protocol = NETDEV_USER_HOST_FWD_PROTOCOL_UDP;
     } else {
         goto fail_syntax;
     }
+    inet = slirp_hostfwd_inet(host);
 
     if (get_str_sep(buf, sizeof(buf), &p, ':') < 0) {
         goto fail_syntax;
     }
-    if (buf[0] != '\0' && !inet_aton(buf, &host_addr.sin_addr)) {
-        goto fail_syntax;
+    if (buf[0] != '\0') {
+        if (!inet_aton(buf, &addr)) {
+            goto fail_syntax;
+        }
+        inet->addr = g_strdup(buf);
     }
 
-    if (qemu_strtoi(p, NULL, 10, &host_port)) {
+    if (qemu_strtoi(p, NULL, 10, &host_port) ||
+        host_port < 0 || host_port > 65535) {
         goto fail_syntax;
     }
-    host_addr.sin_port = htons(host_port);
+    inet->port = host_port;
 
-#if SLIRP_CHECK_VERSION(4, 5, 0)
-    err = slirp_remove_hostxfwd(s->slirp, (struct sockaddr *) &host_addr,
-            sizeof(host_addr), is_udp ? SLIRP_HOSTFWD_UDP : 0);
-#else
-    err = slirp_remove_hostfwd(s->slirp, is_udp, host_addr.sin_addr, host_port);
-#endif
+    err = slirp_remove_hostfwd_rule(s, host, NULL);
 
     monitor_hmp_printf(hmp, "host forwarding rule for %s %s\n", src_str,
-                       err ? "not found" : "removed");
+                       err < 0 ? "not found" : "removed");
     return;
 
  fail_syntax:
