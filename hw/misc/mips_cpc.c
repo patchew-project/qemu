@@ -141,9 +141,9 @@ static void mips_cpc_realize(DeviceState *dev, Error **errp)
     }
 }
 
-static void mips_cpc_reset(DeviceState *dev)
+static void mips_cpc_hold_reset(Object *obj, ResetType type)
 {
-    MIPSCPCState *s = MIPS_CPC(dev);
+    MIPSCPCState *s = MIPS_CPC(obj);
 
     /* Reflect the fact that all VPs are halted on reset */
     s->vp_running = 0;
@@ -170,9 +170,10 @@ static const Property mips_cpc_properties[] = {
 static void mips_cpc_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = mips_cpc_realize;
-    device_class_set_legacy_reset(dc, mips_cpc_reset);
+    rc->phases.hold = mips_cpc_hold_reset;
     dc->vmsd = &vmstate_mips_cpc;
     device_class_set_props(dc, mips_cpc_properties);
 }
