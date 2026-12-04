@@ -124,9 +124,9 @@ static const MemoryRegionOps mphi_mmio_ops = {
     .endianness = DEVICE_LITTLE_ENDIAN,
 };
 
-static void mphi_reset(DeviceState *dev)
+static void mphi_hold_reset(Object *obj, ResetType type)
 {
-    BCM2835MphiState *s = BCM2835_MPHI(dev);
+    BCM2835MphiState *s = BCM2835_MPHI(obj);
 
     s->outdda = 0;
     s->outddb = 0;
@@ -169,9 +169,10 @@ const VMStateDescription vmstate_mphi_state = {
 static void mphi_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = mphi_realize;
-    device_class_set_legacy_reset(dc, mphi_reset);
+    rc->phases.hold = mphi_hold_reset;
     dc->vmsd = &vmstate_mphi_state;
 }
 
