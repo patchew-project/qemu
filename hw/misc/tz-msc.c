@@ -212,9 +212,9 @@ static const MemoryRegionOps tz_msc_ops = {
     .endianness = DEVICE_LITTLE_ENDIAN,
 };
 
-static void tz_msc_reset(DeviceState *dev)
+static void tz_msc_hold_reset(Object *obj, ResetType type)
 {
-    TZMSC *s = TZ_MSC(dev);
+    TZMSC *s = TZ_MSC(obj);
 
     trace_tz_msc_reset();
     s->cfg_sec_resp = false;
@@ -288,10 +288,11 @@ static const Property tz_msc_properties[] = {
 static void tz_msc_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = tz_msc_realize;
     dc->vmsd = &tz_msc_vmstate;
-    device_class_set_legacy_reset(dc, tz_msc_reset);
+    rc->phases.hold = tz_msc_hold_reset;
     device_class_set_props(dc, tz_msc_properties);
 }
 
