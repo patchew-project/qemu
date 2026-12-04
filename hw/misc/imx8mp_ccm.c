@@ -18,9 +18,9 @@
 
 #define CKIH_FREQ 16000000 /* 16MHz crystal input */
 
-static void imx8mp_ccm_reset(DeviceState *dev)
+static void imx8mp_ccm_hold_reset(Object *obj, ResetType type)
 {
-    IMX8MPCCMState *s = IMX8MP_CCM(dev);
+    IMX8MPCCMState *s = IMX8MP_CCM(obj);
 
     memset(s->ccm, 0, sizeof(s->ccm));
 }
@@ -156,9 +156,10 @@ static uint32_t imx8mp_ccm_get_clock_frequency(IMXCCMState *dev, IMXClk clock)
 static void imx8mp_ccm_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
     IMXCCMClass *ccm = IMX_CCM_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, imx8mp_ccm_reset);
+    rc->phases.hold = imx8mp_ccm_hold_reset;
     dc->vmsd  = &imx8mp_ccm_vmstate;
     dc->desc  = "i.MX 8M Plus Clock Control Module";
 
