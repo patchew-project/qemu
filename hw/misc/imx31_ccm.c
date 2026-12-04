@@ -195,9 +195,9 @@ static uint32_t imx31_ccm_get_clock_frequency(IMXCCMState *dev, IMXClk clock)
     return freq;
 }
 
-static void imx31_ccm_reset(DeviceState *dev)
+static void imx31_ccm_hold_reset(Object *obj, ResetType type)
 {
-    IMX31CCMState *s = IMX31_CCM(dev);
+    IMX31CCMState *s = IMX31_CCM(obj);
 
     memset(s->reg, 0, sizeof(uint32_t) * IMX31_CCM_MAX_REG);
 
@@ -307,9 +307,10 @@ static void imx31_ccm_init(Object *obj)
 static void imx31_ccm_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc  = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
     IMXCCMClass *ccm = IMX_CCM_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, imx31_ccm_reset);
+    rc->phases.hold = imx31_ccm_hold_reset;
     dc->vmsd  = &vmstate_imx31_ccm;
     dc->desc  = "i.MX31 Clock Control Module";
 
