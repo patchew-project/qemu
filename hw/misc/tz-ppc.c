@@ -214,9 +214,9 @@ static const MemoryRegionOps tz_ppc_dummy_ops = {
     .valid.accepts = tz_ppc_dummy_accepts,
 };
 
-static void tz_ppc_reset(DeviceState *dev)
+static void tz_ppc_hold_reset(Object *obj, ResetType type)
 {
-    TZPPC *s = TZ_PPC(dev);
+    TZPPC *s = TZ_PPC(obj);
 
     trace_tz_ppc_reset();
     s->cfg_sec_resp = false;
@@ -328,10 +328,11 @@ static const Property tz_ppc_properties[] = {
 static void tz_ppc_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = tz_ppc_realize;
     dc->vmsd = &tz_ppc_vmstate;
-    device_class_set_legacy_reset(dc, tz_ppc_reset);
+    rc->phases.hold = tz_ppc_hold_reset;
     device_class_set_props(dc, tz_ppc_properties);
 }
 
