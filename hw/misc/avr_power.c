@@ -29,9 +29,9 @@
 #include "hw/core/irq.h"
 #include "trace.h"
 
-static void avr_mask_reset(DeviceState *dev)
+static void avr_mask_hold_reset(Object *obj, ResetType type)
 {
-    AVRMaskState *s = AVR_MASK(dev);
+    AVRMaskState *s = AVR_MASK(obj);
 
     s->val = 0x00;
 
@@ -95,9 +95,9 @@ static void avr_mask_init(Object *dev)
 
 static void avr_mask_class_init(ObjectClass *klass, const void *data)
 {
-    DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, avr_mask_reset);
+    rc->phases.hold = avr_mask_hold_reset;
 }
 
 static const TypeInfo avr_mask_info = {
