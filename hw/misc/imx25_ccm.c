@@ -181,9 +181,9 @@ static uint32_t imx25_ccm_get_clock_frequency(IMXCCMState *dev, IMXClk clock)
     return freq;
 }
 
-static void imx25_ccm_reset(DeviceState *dev)
+static void imx25_ccm_hold_reset(Object *obj, ResetType type)
 {
-    IMX25CCMState *s = IMX25_CCM(dev);
+    IMX25CCMState *s = IMX25_CCM(obj);
 
     memset(s->reg, 0, IMX25_CCM_MAX_REG * sizeof(uint32_t));
     s->reg[IMX25_CCM_MPCTL_REG] = 0x800b2c01;
@@ -281,9 +281,10 @@ static void imx25_ccm_init(Object *obj)
 static void imx25_ccm_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
     IMXCCMClass *ccm = IMX_CCM_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, imx25_ccm_reset);
+    rc->phases.hold = imx25_ccm_hold_reset;
     dc->vmsd = &vmstate_imx25_ccm;
     dc->desc = "i.MX25 Clock Control Module";
 
