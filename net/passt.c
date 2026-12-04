@@ -101,13 +101,21 @@ static void net_passt_cleanup(NetClientState *nc)
 
     if (s->pid > 0) {
         kill(s->pid, SIGTERM);
+        s->pid = -1;
     }
-    if (g_remove(s->pidfile) != 0) {
-        warn_report("Failed to remove passt pidfile %s: %s",
-                    s->pidfile, strerror(errno));
+    /* Cleanup may be invoked more than once; see NetCleanup. */
+    if (s->pidfile) {
+        if (g_remove(s->pidfile) != 0) {
+            warn_report("Failed to remove passt pidfile %s: %s",
+                        s->pidfile, strerror(errno));
+        }
+        g_free(s->pidfile);
+        s->pidfile = NULL;
     }
-    g_free(s->pidfile);
-    g_ptr_array_free(s->args, TRUE);
+    if (s->args) {
+        g_ptr_array_free(s->args, TRUE);
+        s->args = NULL;
+    }
 }
 
 static ssize_t net_passt_receive(NetClientState *nc, const uint8_t *buf,
