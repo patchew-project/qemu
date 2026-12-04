@@ -357,9 +357,9 @@ static const MemoryRegionOps mps2_scc_ops = {
     .endianness = DEVICE_LITTLE_ENDIAN,
 };
 
-static void mps2_scc_reset(DeviceState *dev)
+static void mps2_scc_hold_reset(Object *obj, ResetType type)
 {
-    MPS2SCC *s = MPS2_SCC(dev);
+    MPS2SCC *s = MPS2_SCC(obj);
     int i;
 
     trace_mps2_scc_reset();
@@ -470,10 +470,11 @@ static const Property mps2_scc_properties[] = {
 static void mps2_scc_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = mps2_scc_realize;
     dc->vmsd = &mps2_scc_vmstate;
-    device_class_set_legacy_reset(dc, mps2_scc_reset);
+    rc->phases.hold = mps2_scc_hold_reset;
     device_class_set_props(dc, mps2_scc_properties);
 }
 
