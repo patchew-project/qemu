@@ -234,9 +234,9 @@ static void imx_rngc_realize(DeviceState *dev, Error **errp)
                                      &dev->mem_reentrancy_guard);
 }
 
-static void imx_rngc_reset(DeviceState *dev)
+static void imx_rngc_hold_reset(Object *obj, ResetType type)
 {
-    IMXRNGCState *s = IMX_RNGC(dev);
+    IMXRNGCState *s = IMX_RNGC(obj);
 
     imx_rngc_do_reset(s);
 }
@@ -257,9 +257,10 @@ static const VMStateDescription vmstate_imx_rngc = {
 static void imx_rngc_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = imx_rngc_realize;
-    device_class_set_legacy_reset(dc, imx_rngc_reset);
+    rc->phases.hold = imx_rngc_hold_reset;
     dc->desc = RNGC_NAME,
     dc->vmsd = &vmstate_imx_rngc;
 }
