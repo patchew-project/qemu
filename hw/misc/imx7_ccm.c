@@ -20,9 +20,9 @@
 
 #define CKIH_FREQ 24000000 /* 24MHz crystal input */
 
-static void imx7_analog_reset(DeviceState *dev)
+static void imx7_analog_hold_reset(Object *obj, ResetType type)
 {
-    IMX7AnalogState *s = IMX7_ANALOG(dev);
+    IMX7AnalogState *s = IMX7_ANALOG(obj);
 
     memset(s->pmu, 0, sizeof(s->pmu));
     memset(s->analog, 0, sizeof(s->analog));
@@ -70,9 +70,9 @@ static void imx7_analog_reset(DeviceState *dev)
     s->analog[ANALOG_DIGPROG] |= 0x000010;
 }
 
-static void imx7_ccm_reset(DeviceState *dev)
+static void imx7_ccm_hold_reset(Object *obj, ResetType type)
 {
-    IMX7CCMState *s = IMX7_CCM(dev);
+    IMX7CCMState *s = IMX7_CCM(obj);
 
     memset(s->ccm, 0, sizeof(s->ccm));
 }
@@ -265,9 +265,10 @@ static uint32_t imx7_ccm_get_clock_frequency(IMXCCMState *dev, IMXClk clock)
 static void imx7_ccm_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
     IMXCCMClass *ccm = IMX_CCM_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, imx7_ccm_reset);
+    rc->phases.hold = imx7_ccm_hold_reset;
     dc->vmsd  = &vmstate_imx7_ccm;
     dc->desc  = "i.MX7 Clock Control Module";
 
@@ -296,8 +297,9 @@ static const VMStateDescription vmstate_imx7_analog = {
 static void imx7_analog_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, imx7_analog_reset);
+    rc->phases.hold = imx7_analog_hold_reset;
     dc->vmsd  = &vmstate_imx7_analog;
     dc->desc  = "i.MX7 Analog Module";
 }
