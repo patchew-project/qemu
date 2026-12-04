@@ -53,6 +53,13 @@
 #include "migration/vmstate.h"
 #include "migration/qemu-file-types.h"
 
+#if !SLIRP_CHECK_VERSION(4, 9, 0)
+# define slirp_os_socket int
+# define slirp_pollfds_fill_socket slirp_pollfds_fill
+# define register_poll_socket register_poll_fd
+# define unregister_poll_socket unregister_poll_fd
+#endif
+
 static int get_str_sep(char *buf, int buf_size, const char **pp, int sep)
 {
     const char *p, *p1;
@@ -246,13 +253,6 @@ static void net_slirp_timer_mod(void *timer, int64_t expire_timer,
     SlirpTimer *t = timer;
     timer_mod(&t->timer, expire_timer);
 }
-
-#if !SLIRP_CHECK_VERSION(4, 9, 0)
-# define slirp_os_socket int
-# define slirp_pollfds_fill_socket slirp_pollfds_fill
-# define register_poll_socket register_poll_fd
-# define unregister_poll_socket unregister_poll_fd
-#endif
 
 static void net_slirp_register_poll_sock(slirp_os_socket fd, void *opaque)
 {
