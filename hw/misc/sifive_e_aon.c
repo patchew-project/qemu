@@ -261,9 +261,9 @@ static const MemoryRegionOps sifive_e_aon_ops = {
     }
 };
 
-static void sifive_e_aon_reset(DeviceState *dev)
+static void sifive_e_aon_hold_reset(Object *obj, ResetType type)
 {
-    SiFiveEAONState *r = SIFIVE_E_AON(dev);
+    SiFiveEAONState *r = SIFIVE_E_AON(obj);
 
     r->wdogcfg = FIELD_DP32(r->wdogcfg, AON_WDT_WDOGCFG, RSTEN, 0);
     r->wdogcfg = FIELD_DP32(r->wdogcfg, AON_WDT_WDOGCFG, EN_ALWAYS, 0);
@@ -304,8 +304,9 @@ static const Property sifive_e_aon_properties[] = {
 static void sifive_e_aon_class_init(ObjectClass *oc, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(oc);
+    ResettableClass *rc = RESETTABLE_CLASS(oc);
 
-    device_class_set_legacy_reset(dc, sifive_e_aon_reset);
+    rc->phases.hold = sifive_e_aon_hold_reset;
     device_class_set_props(dc, sifive_e_aon_properties);
 }
 
