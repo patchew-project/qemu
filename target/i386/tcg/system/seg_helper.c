@@ -237,7 +237,7 @@ void HELPER(check_io)(CPUX86State *env, uint32_t addr, uint32_t size)
 
     /* TSS must be a valid 32 bit one */
     if (!(env->tr.flags & DESC_P_MASK) ||
-        ((env->tr.flags >> DESC_TYPE_SHIFT) & 0xf) != 9 ||
+        (((env->tr.flags >> DESC_TYPE_SHIFT) & 0xf) | 2) != 11 ||
         env->tr.limit < 103) {
         goto fail;
     }
