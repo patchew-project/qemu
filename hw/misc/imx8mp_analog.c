@@ -17,9 +17,9 @@
 
 #define ANALOG_PLL_LOCK BIT(31)
 
-static void imx8mp_analog_reset(DeviceState *dev)
+static void imx8mp_analog_hold_reset(Object *obj, ResetType type)
 {
-    IMX8MPAnalogState *s = IMX8MP_ANALOG(dev);
+    IMX8MPAnalogState *s = IMX8MP_ANALOG(obj);
 
     memset(s->analog, 0, sizeof(s->analog));
 
@@ -150,8 +150,9 @@ static const Property imx8mp_analog_properties[] = {
 static void imx8mp_analog_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, imx8mp_analog_reset);
+    rc->phases.hold = imx8mp_analog_hold_reset;
     device_class_set_props(dc, imx8mp_analog_properties);
     dc->vmsd  = &imx8mp_analog_vmstate;
     dc->desc  = "i.MX 8M Plus Analog Module";
