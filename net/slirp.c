@@ -872,7 +872,7 @@ static int slirp_hostfwd(SlirpState *s, const char *redir_str, Error **errp)
 
             if (unlink(buf) < 0) {
                 error_setg_errno(errp, errno, "Failed to unlink '%s'", buf);
-                goto fail_syntax;
+                return -1;
             }
         }
         host_addr.un.sun_family = AF_UNIX;
