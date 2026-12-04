@@ -186,9 +186,9 @@ static void mips_gcr_init(Object *obj)
     sysbus_init_mmio(sbd, &s->iomem);
 }
 
-static void mips_gcr_reset(DeviceState *dev)
+static void mips_gcr_hold_reset(Object *obj, ResetType type)
 {
-    MIPSGCRState *s = MIPS_GCR(dev);
+    MIPSGCRState *s = MIPS_GCR(obj);
     int i;
 
     update_gic_base(s, 0);
@@ -232,9 +232,10 @@ static void mips_gcr_realize(DeviceState *dev, Error **errp)
 static void mips_gcr_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
     device_class_set_props(dc, mips_gcr_properties);
     dc->vmsd = &vmstate_mips_gcr;
-    device_class_set_legacy_reset(dc, mips_gcr_reset);
+    rc->phases.hold = mips_gcr_hold_reset;
     dc->realize = mips_gcr_realize;
 }
 
