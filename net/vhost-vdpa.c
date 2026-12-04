@@ -231,19 +231,25 @@ static void vhost_vdpa_cleanup(NetClientState *nc)
 {
     VhostVDPAState *s = DO_UPCAST(VhostVDPAState, nc, nc);
 
-    munmap(s->cvq_cmd_out_buffer, vhost_vdpa_net_cvq_cmd_page_len());
-    munmap(s->status, vhost_vdpa_net_cvq_cmd_page_len());
+    if (s->cvq_cmd_out_buffer) {
+        munmap(s->cvq_cmd_out_buffer, vhost_vdpa_net_cvq_cmd_page_len());
+        s->cvq_cmd_out_buffer = NULL;
+    }
+    if (s->status) {
+        munmap(s->status, vhost_vdpa_net_cvq_cmd_page_len());
+        s->status = NULL;
+    }
     if (s->vhost_net) {
         vhost_net_cleanup(s->vhost_net);
         g_free(s->vhost_net);
         s->vhost_net = NULL;
     }
-    if (s->vhost_vdpa.index != 0) {
+    if (s->vhost_vdpa.index != 0 || !s->vhost_vdpa.shared) {
         return;
     }
     qemu_close(s->vhost_vdpa.shared->device_fd);
     g_clear_pointer(&s->vhost_vdpa.shared->iova_tree, vhost_iova_tree_delete);
-    g_free(s->vhost_vdpa.shared);
+    g_clear_pointer(&s->vhost_vdpa.shared, g_free);
 }
 
 static bool vhost_vdpa_has_vnet_hdr(NetClientState *nc)
