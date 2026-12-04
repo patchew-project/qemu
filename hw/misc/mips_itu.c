@@ -521,9 +521,9 @@ static void mips_itu_realize(DeviceState *dev, Error **errp)
     s->cell = g_new(ITCStorageCell, get_num_cells(s));
 }
 
-static void mips_itu_reset(DeviceState *dev)
+static void mips_itu_hold_reset(Object *obj, ResetType type)
 {
-    MIPSITUState *s = MIPS_ITU(dev);
+    MIPSITUState *s = MIPS_ITU(obj);
 
     s->ITCAddressMap[0] = 0;
     s->ITCAddressMap[1] =
@@ -544,10 +544,11 @@ static const Property mips_itu_properties[] = {
 static void mips_itu_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     device_class_set_props(dc, mips_itu_properties);
     dc->realize = mips_itu_realize;
-    device_class_set_legacy_reset(dc, mips_itu_reset);
+    rc->phases.hold = mips_itu_hold_reset;
 }
 
 static const TypeInfo mips_itu_info = {
