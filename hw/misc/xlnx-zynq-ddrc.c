@@ -347,9 +347,9 @@ static const RegisterAccessInfo xlnx_zynq_ddrc_regs_info[] = {
       .reset = 0x00000601 },
 };
 
-static void zynq_ddrctrl_reset(DeviceState *dev)
+static void zynq_ddrctrl_hold_reset(Object *obj, ResetType type)
 {
-    DDRCTRLState *s = DDRCTRL(dev);
+    DDRCTRLState *s = DDRCTRL(obj);
     int i;
 
     for (i = 0; i < ZYNQ_DDRCTRL_NUM_REG; ++i) {
@@ -400,8 +400,9 @@ static void zynq_ddrctrl_init(Object *obj)
 static void zynq_ddrctrl_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, zynq_ddrctrl_reset);
+    rc->phases.hold = zynq_ddrctrl_hold_reset;
     dc->vmsd = &vmstate_zynq_ddrctrl;
 }
 
