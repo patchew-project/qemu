@@ -102,9 +102,9 @@ static void slavio_misc_update_irq(void *opaque)
     }
 }
 
-static void slavio_misc_reset(DeviceState *d)
+static void slavio_misc_hold_reset(Object *obj, ResetType type)
 {
-    MiscState *s = SLAVIO_MISC(d);
+    MiscState *s = SLAVIO_MISC(obj);
 
     // Diagnostic and system control registers not cleared in reset
     s->config = s->aux1 = s->aux2 = s->mctrl = 0;
@@ -486,8 +486,9 @@ static void slavio_misc_init(Object *obj)
 static void slavio_misc_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, slavio_misc_reset);
+    rc->phases.hold = slavio_misc_hold_reset;
     dc->vmsd = &vmstate_misc;
 }
 
