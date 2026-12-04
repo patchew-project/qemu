@@ -204,9 +204,9 @@ static void nrf51_rng_init(Object *obj)
     qdev_init_gpio_out_named(DEVICE(s), &s->eep_valrdy, "eep_valrdy", 1);
 }
 
-static void nrf51_rng_reset(DeviceState *dev)
+static void nrf51_rng_hold_reset(Object *obj, ResetType type)
 {
-    NRF51RNGState *s = NRF51_RNG(dev);
+    NRF51RNGState *s = NRF51_RNG(obj);
 
     s->value = 0;
     s->active = 0;
@@ -243,10 +243,11 @@ static const VMStateDescription vmstate_rng = {
 static void nrf51_rng_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     device_class_set_props(dc, nrf51_rng_properties);
     dc->vmsd = &vmstate_rng;
-    device_class_set_legacy_reset(dc, nrf51_rng_reset);
+    rc->phases.hold = nrf51_rng_hold_reset;
 }
 
 static const TypeInfo nrf51_rng_info = {
