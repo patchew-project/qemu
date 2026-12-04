@@ -63,8 +63,14 @@ static ssize_t vde_receive(NetClientState *nc, const uint8_t *buf, size_t size)
 static void vde_cleanup(NetClientState *nc)
 {
     VDEState *s = DO_UPCAST(VDEState, nc, nc);
+
+    /* Cleanup may be invoked more than once; see NetCleanup. */
+    if (!s->vde) {
+        return;
+    }
     qemu_set_fd_handler(vde_datafd(s->vde), NULL, NULL, NULL);
     vde_close(s->vde);
+    s->vde = NULL;
 }
 
 static NetClientInfo net_vde_info = {
