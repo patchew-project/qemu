@@ -262,9 +262,9 @@ static void lasi_set_irq(void *opaque, int irq, int level)
     }
 }
 
-static void lasi_reset(DeviceState *dev)
+static void lasi_hold_reset(Object *obj, ResetType type)
 {
-    LasiState *s = LASI_CHIP(dev);
+    LasiState *s = LASI_CHIP(obj);
 
     s->iar = 0xFFFB0000 + 3; /* CPU_HPA + 3 */
 
@@ -288,8 +288,9 @@ static void lasi_init(Object *obj)
 static void lasi_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, lasi_reset);
+    rc->phases.hold = lasi_hold_reset;
     dc->vmsd = &vmstate_lasi;
 }
 
