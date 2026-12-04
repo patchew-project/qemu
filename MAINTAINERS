@@ -2321,6 +2321,8 @@ S: Maintained
 F: docs/system/devices/pcie-ep.rst
 F: hw/pci/pcie-ep-generic.c
 F: include/hw/pci/pcie-ep-generic.h
+F: hw/misc/pcie-ep-ctrl.c
+F: include/hw/misc/pcie-ep-ctrl.h
 
 ARM PCI Hotplug
 M: Gustavo Romero <gromero@redhat.com>

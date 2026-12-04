@@ -257,6 +257,10 @@ config SIFIVE_U_PRCI
 config VIRT_CTRL
     bool
 
+config PCIE_EP_CTRL
+    bool
+    select PCIE_EP_GENERIC
+
 config LASI
     bool
     select LASI_82596
