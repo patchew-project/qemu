@@ -502,11 +502,19 @@ static void net_l2tpv3_cleanup(NetClientState *nc)
     l2tpv3_write_poll(s, false);
     if (s->fd >= 0) {
         close(s->fd);
+        s->fd = -1;
     }
-    destroy_vector(s->msgvec, MAX_L2TPV3_MSGCNT, IOVSIZE);
+    /* Cleanup may be invoked more than once; see NetCleanup. */
+    if (s->msgvec) {
+        destroy_vector(s->msgvec, MAX_L2TPV3_MSGCNT, IOVSIZE);
+        s->msgvec = NULL;
+    }
     g_free(s->vec);
+    s->vec = NULL;
     g_free(s->header_buf);
+    s->header_buf = NULL;
     g_free(s->dgram_dst);
+    s->dgram_dst = NULL;
 }
 
 static NetClientInfo net_l2tpv3_info = {
