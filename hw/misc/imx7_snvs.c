@@ -66,9 +66,9 @@ static uint64_t imx7_snvs_read(void *opaque, hwaddr offset, unsigned size)
     return ret;
 }
 
-static void imx7_snvs_reset(DeviceState *dev)
+static void imx7_snvs_hold_reset(Object *obj, ResetType type)
 {
-    IMX7SNVSState *s = IMX7_SNVS(dev);
+    IMX7SNVSState *s = IMX7_SNVS(obj);
 
     s->lpcr = 0;
 }
@@ -146,8 +146,9 @@ static void imx7_snvs_init(Object *obj)
 static void imx7_snvs_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    ResettableClass *rc = RESETTABLE_CLASS(klass);
 
-    device_class_set_legacy_reset(dc, imx7_snvs_reset);
+    rc->phases.hold = imx7_snvs_hold_reset;
     dc->vmsd = &vmstate_imx7_snvs;
     dc->desc  = "i.MX7 Secure Non-Volatile Storage Module";
 }
