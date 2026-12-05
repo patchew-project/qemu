@@ -590,7 +590,9 @@ static void gem_set_isr(CadenceGEMState *s, int q, uint32_t flag)
  */
 static void gem_init_register_masks(CadenceGEMState *s)
 {
+    unsigned int num_additional_queues = s->num_priority_queues - 1;
     unsigned int i;
+
     /* Mask of register bits which are read only */
     memset(&s->regs_ro[0], 0, sizeof(s->regs_ro));
     s->regs_ro[R_NWCTRL]   = 0xFFF80000;
@@ -603,7 +605,7 @@ static void gem_init_register_masks(CadenceGEMState *s)
     s->regs_ro[R_ISR]      = 0xFFFFFFFF;
     s->regs_ro[R_IMR]      = 0xFFFFFFFF;
     s->regs_ro[R_MODID]    = 0xFFFFFFFF;
-    for (i = 0; i < s->num_priority_queues; i++) {
+    for (i = 0; i < num_additional_queues; i++) {
         s->regs_ro[R_INT_Q1_STATUS + i] = 0xFFFFFFFF;
         s->regs_ro[R_INT_Q1_ENABLE + i] = 0xFFFFF319;
         s->regs_ro[R_INT_Q1_DISABLE + i] = 0xFFFFF319;
@@ -613,7 +615,7 @@ static void gem_init_register_masks(CadenceGEMState *s)
     /* Mask of register bits which are clear on read */
     memset(&s->regs_rtc[0], 0, sizeof(s->regs_rtc));
     s->regs_rtc[R_ISR]      = 0xFFFFFFFF;
-    for (i = 0; i < s->num_priority_queues; i++) {
+    for (i = 0; i < num_additional_queues; i++) {
         s->regs_rtc[R_INT_Q1_STATUS + i] = 0x00000CE6;
     }
 
@@ -627,7 +629,7 @@ static void gem_init_register_masks(CadenceGEMState *s)
     s->regs_wo[R_NWCTRL]   = 0x00073E60;
     s->regs_wo[R_IER]      = 0x07FFFFFF;
     s->regs_wo[R_IDR]      = 0x07FFFFFF;
-    for (i = 0; i < s->num_priority_queues; i++) {
+    for (i = 0; i < num_additional_queues; i++) {
         s->regs_wo[R_INT_Q1_ENABLE + i] = 0x00000CE6;
         s->regs_wo[R_INT_Q1_DISABLE + i] = 0x00000CE6;
     }
