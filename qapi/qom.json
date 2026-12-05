@@ -1101,6 +1101,12 @@
 # @tsc-frequency: set secure TSC frequency.  Only valid if Secure TSC
 #     is enabled (default: zero) (since 11.1)
 #
+# @smtp: Enable SMT Protection support for the guest.  Adds
+#     corresponding VMSA feature bit to KVM_SEV_INIT2 vmsa_features so
+#     the host applies it to each vCPU's VMSA.  Opt-in feature as it
+#     provides additional protection but with runtime overhead.
+#     (default: false)
+#
 # Features:
 #
 # @confidential-guest-reset: If present, the hypervisor supports
@@ -1119,7 +1125,8 @@
             '*host-data': 'str',
             '*vcek-disabled': 'bool',
             '*secure-tsc': 'bool',
-            '*tsc-frequency': 'uint32' },
+            '*tsc-frequency': 'uint32',
+            '*smtp': 'bool' },
   'features': [ 'confidential-guest-reset' ] }
 
 ##
