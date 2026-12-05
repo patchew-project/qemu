@@ -18,6 +18,7 @@
 #include <linux/psp-sev.h>
 
 #include <sys/ioctl.h>
+#include <sys/prctl.h>
 
 #include "qapi/error.h"
 #include "qapi/qapi-type-infos-common.h"
@@ -2040,6 +2041,31 @@ static int sev_kvm_init(ConfidentialGuestSupport *cgs, Error **errp)
     return 0;
 }
 
+static void smtp_core_sched_setup(CPUState *leader, run_on_cpu_data arg)
+{
+    CPUState *cpu;
+    int ret;
+
+    CPU_FOREACH(cpu) {
+        ret = prctl(PR_SCHED_CORE, PR_SCHED_CORE_CREATE, cpu->thread_id,
+                    PR_SCHED_CORE_SCOPE_THREAD, 0);
+        if (ret < 0) {
+            error_report("vCPU %lu: failed to create core-sched cookie: %s",
+                         kvm_arch_vcpu_id(cpu), strerror(errno));
+            return;
+        }
+    }
+}
+
+static void smtp_core_sched_notify(Notifier *notifier, void *data)
+{
+    run_on_cpu(first_cpu, smtp_core_sched_setup, RUN_ON_CPU_NULL);
+}
+
+static Notifier sev_snp_smtp_notify = {
+    .notify = smtp_core_sched_notify,
+};
+
 static int sev_snp_kvm_init(ConfidentialGuestSupport *cgs, Error **errp)
 {
     MachineState *ms = MACHINE(qdev_get_machine());
@@ -2057,6 +2083,11 @@ static int sev_snp_kvm_init(ConfidentialGuestSupport *cgs, Error **errp)
     /* free existing kernel hashes data if any */
     g_free(sev_snp_guest->kernel_hashes_data);
     sev_snp_guest->kernel_hashes_data = NULL;
+
+    /* Setup core scheduling cookies for SMTP after the vCPUs are all up */
+    if (is_sev_feature_set(sev_common, SVM_SEV_FEAT_SMTP)) {
+        qemu_add_machine_init_done_notifier(&sev_snp_smtp_notify);
+    }
 
     return 0;
 }
