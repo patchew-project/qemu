@@ -210,6 +210,11 @@ struct VirtIODevice
     bool device_iotlb_enabled;
     /* Shared memory region for mappings. */
     QSIMPLEQ_HEAD(, VirtioSharedMemory) shmem_list;
+    /**
+     * @cve_2026_50626_workaround: when loading virtio devices for
+     * machines <11.1, allow to resize virtio queues
+     */
+    bool cve_2026_50626_workaround;
 };
 
 struct VirtioDeviceClass {

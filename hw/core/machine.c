@@ -64,6 +64,7 @@ GlobalProperty hw_compat_11_0[] = {
     { "usb-ccid", "x-pin-support", "on" },
     { "usb-ccid", "x-t1-support", "off" },
     { "usb-ccid", "x-migrate-pending-answers", "off" },
+    { TYPE_VIRTIO_DEVICE, "x-cve-2026-50626-workaround", "on" },
 };
 const size_t hw_compat_11_0_len = G_N_ELEMENTS(hw_compat_11_0);
 

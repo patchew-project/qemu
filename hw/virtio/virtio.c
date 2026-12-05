@@ -3590,10 +3590,31 @@ virtio_load(VirtIODevice *vdev, QEMUFile *f, int version_id)
     for (i = 0; i < num; i++) {
         vdev->vq[i].vring.num = qemu_get_be32(f);
         if (vdev->vq[i].vring.num > vdev->vq[i].vring.num_default) {
-            error_report("VQ %d vring.num %u exceeds allocated max %u",
-                         i, vdev->vq[i].vring.num,
-                         vdev->vq[i].vring.num_default);
-            return -1;
+            /*
+             * In qemu versions prior to 11.1, virtio-mmio reported all queues
+             * to be of size 1024, no matter the size specified by guest, so
+             * it leads to OOB access when migrating to more recent versions
+             * (CVE-2026-50626).  11.1 introduced a workaround (a5cff318f06c)
+             * to always allocate queue of size 1024 for virtio-mmio device for
+             * older machines.  However, a back-port of this change to 10.0.13
+             * and 11.0.4 was wrong, resulted in queues for all virtio devices
+             * to be allocated of that size, which results in failed migration.
+             * from these bad stable versions to 11.1 and up.  Compensate for
+             * both problems by allowing reallocating queues on load for older
+             * machines.
+             */
+            if (!vdev->cve_2026_50626_workaround ||
+                !vdev->vq[i].vring.num_default ||
+                vdev->vq[i].vring.num > VIRTQUEUE_MAX_SIZE) {
+                error_report("VQ %d vring.num %u exceeds allocated max %u",
+                             i, vdev->vq[i].vring.num,
+                             vdev->vq[i].vring.num_default);
+                return -1;
+            }
+            g_free(vdev->vq[i].used_elems);
+            vdev->vq[i].used_elems = g_new0(VirtQueueElement,
+                                            vdev->vq[i].vring.num);
+            vdev->vq[i].vring.num_default = vdev->vq[i].vring.num;
         }
         if (k->has_variable_vring_alignment) {
             vdev->vq[i].vring.align = qemu_get_be32(f);
@@ -4352,6 +4373,8 @@ static const Property virtio_properties[] = {
     DEFINE_PROP_BOOL("use-disabled-flag", VirtIODevice, use_disabled_flag, true),
     DEFINE_PROP_BOOL("x-disable-legacy-check", VirtIODevice,
                      disable_legacy_check, false),
+    DEFINE_PROP_BOOL("x-cve-2026-50626-workaround", VirtIODevice,
+                     cve_2026_50626_workaround, false),
 };
 
 static int virtio_device_start_ioeventfd_impl(VirtIODevice *vdev)
