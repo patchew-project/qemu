@@ -211,6 +211,9 @@ void HELPER(wrmsr)(CPUX86State *env)
         break;
 #ifdef TARGET_X86_64
     case MSR_LSTAR:
+        if (!x86_is_canonical(val, cpu_x86_virtual_addr_width(env))) {
+            goto error;
+        }
         env->lstar = val;
         break;
     case MSR_CSTAR:
@@ -220,12 +223,21 @@ void HELPER(wrmsr)(CPUX86State *env)
         env->fmask = val;
         break;
     case MSR_FSBASE:
+        if (!x86_is_canonical(val, cpu_x86_virtual_addr_width(env))) {
+            goto error;
+        }
         env->segs[R_FS].base = val;
         break;
     case MSR_GSBASE:
+        if (!x86_is_canonical(val, cpu_x86_virtual_addr_width(env))) {
+            goto error;
+        }
         env->segs[R_GS].base = val;
         break;
     case MSR_KERNELGSBASE:
+        if (!x86_is_canonical(val, cpu_x86_virtual_addr_width(env))) {
+            goto error;
+        }
         env->kernelgsbase = val;
         break;
 #endif
