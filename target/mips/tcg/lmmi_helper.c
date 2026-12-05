@@ -307,13 +307,11 @@ uint64_t HELPER(packushb)(uint64_t fs, uint64_t ft)
 
     for (i = 0; i < 4; ++i) {
         int16_t tmp = fs >> (i * 16);
-        tmp = SATUB(tmp);
-        fd |= (uint64_t)(tmp & 0xff) << (i * 8);
+        fd |= (uint64_t)MIN(MAX(tmp, 0), UINT8_MAX) << (i * 8);
     }
     for (i = 0; i < 4; ++i) {
         int16_t tmp = ft >> (i * 16);
-        tmp = SATUB(tmp);
-        fd |= (uint64_t)(tmp & 0xff) << (i * 8 + 32);
+        fd |= (uint64_t)MIN(MAX(tmp, 0), UINT8_MAX) << (i * 8 + 32);
     }
 
     return fd;
