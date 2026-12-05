@@ -1,0 +1,15 @@
+QA output created by file-fua
+Formatting 'TEST_DIR/t.IMGFMT', fmt=IMGFMT size=1048576
+
+== FUA write with flush_to_disk error injection (aio=threads) ==
+qemu-io: write failed: Input/output error
+
+== FUA write-zeroes with flush_to_disk error injection (aio=threads) ==
+qemu-io: write failed: Input/output error
+
+== Direct blkdebug over file-posix (aio=threads) FUA write ==
+qemu-io: write failed: Input/output error
+
+== Direct blkdebug over file-posix (aio=threads) FUA write-zeroes ==
+qemu-io: write failed: Input/output error
+*** done

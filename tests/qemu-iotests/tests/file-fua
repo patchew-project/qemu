@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# group: rw auto quick
+#
+# Verify that FUA write and write-zeroes requests flush when FUA is emulated,
+# including file-posix under aio=threads.
+#
+# Regression test for:
+# https://gitlab.com/qemu-project/qemu/-/issues/5056
+#
+# Copyright (C) 2026 Akshat Rawat
+
+seq=$(basename "$0")
+echo "QA output created by $seq"
+
+status=1	# failure is the default!
+
+_cleanup()
+{
+    _cleanup_test_img
+    _rm_test_img "$TEST_IMG.raw"
+}
+trap "_cleanup; exit \$status" 0 1 2 3 15
+
+# get standard environment, filters and checks
+cd ..
+. ./common.rc
+. ./common.filter
+
+_supported_fmt raw qcow2
+_supported_proto file
+_require_drivers blkdebug
+
+size=1M
+_make_test_img $size
+$QEMU_IMG create -f raw "$TEST_IMG.raw" $size > /dev/null
+
+# Ignore the harness default --aio flag when testing aio=threads explicitly.
+QEMU_IO_OPTIONS=$(echo "$QEMU_IO_OPTIONS_NO_FMT" | sed 's/--aio [^ ]*//g')
+
+fmt_opts="driver=$IMGFMT,file.driver=blkdebug"
+fmt_opts+=",file.inject-error.0.event=flush_to_disk"
+fmt_opts+=",file.inject-error.0.errno=5"
+fmt_opts+=",file.inject-error.0.once=on"
+fmt_opts+=",file.image.driver=file"
+fmt_opts+=",file.image.filename=$TEST_IMG"
+fmt_opts+=",file.image.aio=threads"
+
+raw_opts="driver=blkdebug,inject-error.0.event=none"
+raw_opts+=",inject-error.0.iotype=flush"
+raw_opts+=",inject-error.0.errno=5"
+raw_opts+=",inject-error.0.once=on"
+raw_opts+=",image.driver=file"
+raw_opts+=",image.filename=$TEST_IMG.raw"
+raw_opts+=",image.aio=threads"
+
+echo
+echo "== FUA write with flush_to_disk error injection (aio=threads) =="
+$QEMU_IO -c "write -f 0 4k" --image-opts "$fmt_opts" 2>&1 | _filter_qemu_io
+
+echo
+echo "== FUA write-zeroes with flush_to_disk error injection (aio=threads) =="
+$QEMU_IO -c "write -z -f 0 4k" --image-opts "$fmt_opts" 2>&1 | _filter_qemu_io
+
+echo
+echo "== Direct blkdebug over file-posix (aio=threads) FUA write =="
+$QEMU_IO -c "write -f 0 4k" --image-opts "$raw_opts" 2>&1 | _filter_qemu_io
+
+echo
+echo "== Direct blkdebug over file-posix (aio=threads) FUA write-zeroes =="
+$QEMU_IO -c "write -z -f 0 4k" --image-opts "$raw_opts" 2>&1 | _filter_qemu_io
+
+# success, all done
+echo "*** done"
+rm -f "$seq.full"
+status=0
