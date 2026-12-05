@@ -844,11 +844,11 @@ static int raw_open_common(BlockDriverState *bs, QDict *options,
 #endif
     s->needs_alignment = raw_needs_alignment(bs);
 
-    bs->supported_write_flags = BDRV_REQ_FUA;
-    if (s->use_linux_aio && !laio_has_fua()) {
-        bs->supported_write_flags &= ~BDRV_REQ_FUA;
-    } else if (s->use_linux_io_uring && !luring_has_fua()) {
-        bs->supported_write_flags &= ~BDRV_REQ_FUA;
+    bs->supported_write_flags = 0;
+    if (s->use_linux_aio && laio_has_fua()) {
+        bs->supported_write_flags |= BDRV_REQ_FUA;
+    } else if (s->use_linux_io_uring && luring_has_fua()) {
+        bs->supported_write_flags |= BDRV_REQ_FUA;
     }
 
     bs->supported_zero_flags = BDRV_REQ_MAY_UNMAP | BDRV_REQ_NO_FALLBACK;
@@ -2656,8 +2656,12 @@ raw_co_prw(BlockDriverState *bs, int64_t *offset_ptr, uint64_t bytes,
     assert(qiov->size == bytes);
     ret = raw_thread_pool_submit(handle_aiocb_rw, &acb);
     if (ret == 0 && (flags & BDRV_REQ_FUA)) {
-        /* TODO Use pwritev2() instead if it's available */
-        ret = bdrv_co_flush(bs);
+        /*
+         * Native FUA fallback (e.g. misaligned O_DIRECT or libaio init
+         * failure): invoke raw_co_flush_to_disk() directly because
+         * bdrv_co_write_req_finish() has not updated bs->write_gen yet.
+         */
+        ret = raw_co_flush_to_disk(bs);
     }
     goto out; /* Avoid the compiler err of unused label */
 
