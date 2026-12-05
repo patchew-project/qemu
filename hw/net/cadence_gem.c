@@ -286,6 +286,7 @@ REG32(PTPPRXNS, 0x1ec) /* PTP Peer Frame Received (ns) */
 
 /* Design Configuration Registers */
 REG32(DESCONF, 0x280)
+    FIELD(DESCONF, IRQ_READ_CLEAR, 23, 1)
 REG32(DESCONF2, 0x284)
 REG32(DESCONF3, 0x288)
 REG32(DESCONF4, 0x28c)
@@ -295,6 +296,7 @@ REG32(DESCONF6, 0x294)
 REG32(DESCONF7, 0x298)
 
 REG32(INT_Q1_STATUS, 0x400)
+REG32(INT_Q7_STATUS, 0x418)
 REG32(INT_Q1_MASK, 0x640)
 
 REG32(TRANSMIT_Q1_PTR, 0x440)
@@ -602,11 +604,13 @@ static void gem_init_register_masks(CadenceGEMState *s)
     s->regs_ro[R_RXQBASE]  = 0x00000003;
     s->regs_ro[R_TXQBASE]  = 0x00000003;
     s->regs_ro[R_RXSTATUS] = 0xFFFFFFF0;
-    s->regs_ro[R_ISR]      = 0xFFFFFFFF;
+    s->regs_ro[R_ISR]      = s->irq_read_clear ? 0xFFFFFFFF : 0;
     s->regs_ro[R_IMR]      = 0xFFFFFFFF;
     s->regs_ro[R_MODID]    = 0xFFFFFFFF;
+    s->regs_ro[R_DESCONF]  = 0xFFFFFFFF;
     for (i = 0; i < num_additional_queues; i++) {
-        s->regs_ro[R_INT_Q1_STATUS + i] = 0xFFFFFFFF;
+        s->regs_ro[R_INT_Q1_STATUS + i] =
+            s->irq_read_clear ? 0xFFFFFFFF : ~0x00000CE6U;
         s->regs_ro[R_INT_Q1_ENABLE + i] = 0xFFFFF319;
         s->regs_ro[R_INT_Q1_DISABLE + i] = 0xFFFFF319;
         s->regs_ro[R_INT_Q1_MASK + i] = 0xFFFFFFFF;
@@ -614,15 +618,22 @@ static void gem_init_register_masks(CadenceGEMState *s)
 
     /* Mask of register bits which are clear on read */
     memset(&s->regs_rtc[0], 0, sizeof(s->regs_rtc));
-    s->regs_rtc[R_ISR]      = 0xFFFFFFFF;
+    s->regs_rtc[R_ISR]      = s->irq_read_clear ? 0xFFFFFFFF : 0;
     for (i = 0; i < num_additional_queues; i++) {
-        s->regs_rtc[R_INT_Q1_STATUS + i] = 0x00000CE6;
+        s->regs_rtc[R_INT_Q1_STATUS + i] =
+            s->irq_read_clear ? 0x00000CE6 : 0;
     }
 
     /* Mask of register bits which are write 1 to clear */
     memset(&s->regs_w1c[0], 0, sizeof(s->regs_w1c));
     s->regs_w1c[R_TXSTATUS] = 0x000001F7;
     s->regs_w1c[R_RXSTATUS] = 0x0000000F;
+    if (!s->irq_read_clear) {
+        s->regs_w1c[R_ISR] = 0xFFFFFFFF;
+        for (i = 0; i < num_additional_queues; i++) {
+            s->regs_w1c[R_INT_Q1_STATUS + i] = 0x00000CE6;
+        }
+    }
 
     /* Mask of register bits which are write only */
     memset(&s->regs_wo[0], 0, sizeof(s->regs_wo));
@@ -1494,7 +1505,8 @@ static void gem_reset(DeviceState *d)
     s->regs[R_TXPARTIALSF] = 0x000003ff;
     s->regs[R_RXPARTIALSF] = 0x000003ff;
     s->regs[R_MODID] = s->revision;
-    s->regs[R_DESCONF] = 0x02D00110;
+    s->regs[R_DESCONF] = FIELD_DP32(0x02D00110, DESCONF, IRQ_READ_CLEAR,
+                                  s->irq_read_clear);
     if (!s->pcs_enabled) {
         s->regs[R_DESCONF] |= 0x00000001;
     }
@@ -1630,7 +1642,7 @@ static uint64_t gem_read(void *opaque, hwaddr offset, unsigned size)
         retval = s->rx_desc_addr[offset - R_RECEIVE_Q1_PTR + 1];
         break;
     case R_ISR:
-        DB_PRINT("lowering irqs on ISR read\n");
+        DB_PRINT("ISR read, clear=%d\n", s->irq_read_clear);
         /* The interrupts get updated at the end of the function. */
         break;
     }
@@ -1701,6 +1713,8 @@ static void gem_write(void *opaque, hwaddr offset, uint64_t val,
         }
         break;
 
+    case R_ISR:
+    case R_INT_Q1_STATUS ... R_INT_Q7_STATUS:
     case R_TXSTATUS:
         gem_update_int_status(s);
         break;
@@ -1869,6 +1883,7 @@ static const Property gem_properties[] = {
                        jumbo_max_len, 10240),
     DEFINE_PROP_BOOL("pcs-enabled", CadenceGEMState,
                        pcs_enabled, false),
+    DEFINE_PROP_BOOL("irq-read-clear", CadenceGEMState, irq_read_clear, false),
     DEFINE_PROP_BOOL("phy-connected", CadenceGEMState, phy_connected, true),
     DEFINE_PROP_LINK("phy-consumer", CadenceGEMState, phy_consumer,
                      TYPE_CADENCE_GEM, CadenceGEMState *),
