@@ -441,6 +441,15 @@ void HELPER(cr4_testbit)(CPUX86State *env, uint32_t bit)
     }
 }
 
+void helper_canonical(CPUX86State *env, target_ulong val)
+{
+    int bits = (env->cr[4] & CR4_LA57_MASK) ? 57 : 48;
+
+    if (unlikely(!x86_is_canonical(val, bits))) {
+        raise_exception_err_ra(env, EXCP0D_GPF, 0, GETPC());
+    }
+}
+
 target_ulong HELPER(rdrand)(CPUX86State *env)
 {
     Error *err = NULL;

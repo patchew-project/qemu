@@ -55,6 +55,11 @@ static inline target_long lshift(target_long x, int n)
     }
 }
 
+static inline bool x86_is_canonical(uint64_t addr, int bits)
+{
+    return sextract64(addr, 0, bits) == (int64_t)addr;
+}
+
 /* translate.c */
 void tcg_x86_init(void);
 void x86_translate_code(CPUState *cs, TranslationBlock *tb,
