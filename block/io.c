@@ -48,7 +48,8 @@
 #define MAX_ZERO_CHECK_BUFFER (128 * KiB)
 
 static int coroutine_fn bdrv_co_do_pwrite_zeroes(BlockDriverState *bs,
-    int64_t offset, int64_t bytes, BdrvRequestFlags flags);
+    int64_t offset, int64_t bytes, BdrvRequestFlags flags,
+    bool *emulate_fua);
 
 static void coroutine_fn
 bdrv_wait_serialising_requests_locked(BdrvTrackedRequest *self);
@@ -1064,7 +1065,6 @@ bdrv_driver_pwritev(BlockDriverState *bs, int64_t offset, int64_t bytes,
                     BdrvRequestFlags flags)
 {
     BlockDriver *drv = bs->drv;
-    bool emulate_fua = false;
     int64_t sector_num;
     unsigned int nb_sectors;
     QEMUIOVector local_qiov;
@@ -1081,18 +1081,13 @@ bdrv_driver_pwritev(BlockDriverState *bs, int64_t offset, int64_t bytes,
         flags &= ~BDRV_REQ_FUA;
     }
 
-    if ((flags & BDRV_REQ_FUA) &&
-        (~bs->supported_write_flags & BDRV_REQ_FUA)) {
-        flags &= ~BDRV_REQ_FUA;
-        emulate_fua = true;
-    }
+    assert(!((flags & ~bs->supported_write_flags) & BDRV_REQ_FUA));
 
     flags &= bs->supported_write_flags;
 
     if (drv->bdrv_co_pwritev_part) {
-        ret = drv->bdrv_co_pwritev_part(bs, offset, bytes, qiov, qiov_offset,
-                                        flags);
-        goto emulate_flags;
+        return drv->bdrv_co_pwritev_part(bs, offset, bytes, qiov, qiov_offset,
+                                         flags);
     }
 
     if (qiov_offset > 0 || bytes != qiov->size) {
@@ -1102,7 +1097,7 @@ bdrv_driver_pwritev(BlockDriverState *bs, int64_t offset, int64_t bytes,
 
     if (drv->bdrv_co_pwritev) {
         ret = drv->bdrv_co_pwritev(bs, offset, bytes, qiov, flags);
-        goto emulate_flags;
+        goto out;
     }
 
     if (drv->bdrv_aio_pwritev) {
@@ -1119,7 +1114,7 @@ bdrv_driver_pwritev(BlockDriverState *bs, int64_t offset, int64_t bytes,
             qemu_coroutine_yield();
             ret = co.ret;
         }
-        goto emulate_flags;
+        goto out;
     }
 
     sector_num = offset >> BDRV_SECTOR_BITS;
@@ -1132,11 +1127,7 @@ bdrv_driver_pwritev(BlockDriverState *bs, int64_t offset, int64_t bytes,
     assert(drv->bdrv_co_writev);
     ret = drv->bdrv_co_writev(bs, sector_num, nb_sectors, qiov, flags);
 
-emulate_flags:
-    if (ret == 0 && emulate_fua) {
-        ret = bdrv_co_flush(bs);
-    }
-
+out:
     if (qiov == &local_qiov) {
         qemu_iovec_destroy(&local_qiov);
     }
@@ -1293,7 +1284,7 @@ bdrv_co_do_copy_on_readv(BdrvChild *child, int64_t offset, int64_t bytes,
                  * BDRV_REQ_MAY_UNMAP, if it will allow for a sparser copy
                  * that still correctly reads as zero? */
                 ret = bdrv_co_do_pwrite_zeroes(bs, align_offset, pnum,
-                                               BDRV_REQ_WRITE_UNCHANGED);
+                                               BDRV_REQ_WRITE_UNCHANGED, NULL);
             } else {
                 /* This does not change the data on the disk, it is not
                  * necessary to flush even in cache=writethrough mode.
@@ -1851,13 +1842,12 @@ fail:
 
 static int coroutine_fn GRAPH_RDLOCK
 bdrv_co_do_pwrite_zeroes(BlockDriverState *bs, int64_t offset, int64_t bytes,
-                         BdrvRequestFlags flags)
+                         BdrvRequestFlags flags, bool *emulate_fua)
 {
     BlockDriver *drv = bs->drv;
     QEMUIOVector qiov;
     void *buf = NULL;
     int ret = 0;
-    bool need_flush = false;
     int head = 0;
     int tail = 0;
 
@@ -1887,6 +1877,12 @@ bdrv_co_do_pwrite_zeroes(BlockDriverState *bs, int64_t offset, int64_t bytes,
     if (!(bs->open_flags & BDRV_O_UNMAP)) {
         flags &= ~BDRV_REQ_MAY_UNMAP;
     }
+
+    if (bs->open_flags & BDRV_O_NO_FLUSH) {
+        flags &= ~BDRV_REQ_FUA;
+    }
+
+    assert(!((flags & BDRV_REQ_FUA) && !emulate_fua));
 
     /* Invalidate the cached block-status data range if this write overlaps */
     bdrv_bsc_invalidate_range(bs, offset, bytes);
@@ -1928,7 +1924,7 @@ bdrv_co_do_pwrite_zeroes(BlockDriverState *bs, int64_t offset, int64_t bytes,
                                              flags & bs->supported_zero_flags);
             if (ret != -ENOTSUP && (flags & BDRV_REQ_FUA) &&
                 !(bs->supported_zero_flags & BDRV_REQ_FUA)) {
-                need_flush = true;
+                *emulate_fua = true;
             }
         } else {
             assert(!bs->supported_zero_flags);
@@ -1951,10 +1947,9 @@ bdrv_co_do_pwrite_zeroes(BlockDriverState *bs, int64_t offset, int64_t bytes,
 
             if ((flags & BDRV_REQ_FUA) &&
                 !(bs->supported_write_flags & BDRV_REQ_FUA)) {
-                /* No need for bdrv_driver_pwrite() to do a fallback
-                 * flush on each chunk; use just one at the end */
+                /* Let bdrv_aligned_pwritev() flush once after completion. */
                 write_flags &= ~BDRV_REQ_FUA;
-                need_flush = true;
+                *emulate_fua = true;
             }
             num = MIN(num, max_transfer);
             if (buf == NULL) {
@@ -1982,9 +1977,6 @@ bdrv_co_do_pwrite_zeroes(BlockDriverState *bs, int64_t offset, int64_t bytes,
     }
 
 fail:
-    if (ret == 0 && need_flush) {
-        ret = bdrv_co_flush(bs);
-    }
     qemu_vfree(buf);
     return ret;
 }
@@ -2101,6 +2093,7 @@ bdrv_aligned_pwritev(BdrvChild *child, BdrvTrackedRequest *req,
     BlockDriverState *bs = child->bs;
     BlockDriver *drv = bs->drv;
     int ret;
+    bool emulate_fua = false;
 
     int64_t bytes_remaining = bytes;
     int max_transfer;
@@ -2135,39 +2128,46 @@ bdrv_aligned_pwritev(BdrvChild *child, BdrvTrackedRequest *req,
         flags &= ~BDRV_REQ_REGISTERED_BUF;
     }
 
+    if (bs->open_flags & BDRV_O_NO_FLUSH) {
+        flags &= ~BDRV_REQ_FUA;
+    }
+
     if (ret < 0) {
         /* Do nothing, write notifier decided to fail this request */
     } else if (flags & BDRV_REQ_ZERO_WRITE) {
         bdrv_co_debug_event(bs, BLKDBG_PWRITEV_ZERO);
-        ret = bdrv_co_do_pwrite_zeroes(bs, offset, bytes, flags);
+        ret = bdrv_co_do_pwrite_zeroes(bs, offset, bytes, flags, &emulate_fua);
     } else if (flags & BDRV_REQ_WRITE_COMPRESSED) {
+        if (flags & BDRV_REQ_FUA) {
+            emulate_fua = true;
+        }
         ret = bdrv_driver_pwritev_compressed(bs, offset, bytes,
                                              qiov, qiov_offset);
-    } else if (bytes <= max_transfer) {
-        bdrv_co_debug_event(bs, BLKDBG_PWRITEV);
-        ret = bdrv_driver_pwritev(bs, offset, bytes, qiov, qiov_offset, flags);
     } else {
-        bdrv_co_debug_event(bs, BLKDBG_PWRITEV);
-        while (bytes_remaining) {
-            int num = MIN(bytes_remaining, max_transfer);
-            int local_flags = flags;
+        if ((flags & BDRV_REQ_FUA) &&
+            !(bs->supported_write_flags & BDRV_REQ_FUA)) {
+            flags &= ~BDRV_REQ_FUA;
+            emulate_fua = true;
+        }
+        if (bytes <= max_transfer) {
+            bdrv_co_debug_event(bs, BLKDBG_PWRITEV);
+            ret = bdrv_driver_pwritev(bs, offset, bytes, qiov, qiov_offset,
+                                      flags);
+        } else {
+            bdrv_co_debug_event(bs, BLKDBG_PWRITEV);
+            while (bytes_remaining) {
+                int num = MIN(bytes_remaining, max_transfer);
 
-            assert(num);
-            if (num < bytes_remaining && (flags & BDRV_REQ_FUA) &&
-                !(bs->supported_write_flags & BDRV_REQ_FUA)) {
-                /* If FUA is going to be emulated by flush, we only
-                 * need to flush on the last iteration */
-                local_flags &= ~BDRV_REQ_FUA;
+                assert(num);
+                ret = bdrv_driver_pwritev(bs, offset + bytes - bytes_remaining,
+                                          num, qiov,
+                                          qiov_offset + bytes - bytes_remaining,
+                                          flags);
+                if (ret < 0) {
+                    break;
+                }
+                bytes_remaining -= num;
             }
-
-            ret = bdrv_driver_pwritev(bs, offset + bytes - bytes_remaining,
-                                      num, qiov,
-                                      qiov_offset + bytes - bytes_remaining,
-                                      local_flags);
-            if (ret < 0) {
-                break;
-            }
-            bytes_remaining -= num;
         }
     }
     bdrv_co_debug_event(bs, BLKDBG_PWRITEV_DONE);
@@ -2176,6 +2176,15 @@ bdrv_aligned_pwritev(BdrvChild *child, BdrvTrackedRequest *req,
         ret = 0;
     }
     bdrv_co_write_req_finish(child, offset, bytes, req, ret);
+
+    /*
+     * Emulate FUA only after bdrv_co_write_req_finish() has incremented
+     * bs->write_gen; otherwise bdrv_co_flush() can see the generation as
+     * still flushed and skip flushing to disk.
+     */
+    if (ret == 0 && emulate_fua) {
+        ret = bdrv_co_flush(bs);
+    }
 
     return ret;
 }
