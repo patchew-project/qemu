@@ -88,6 +88,13 @@ tests += {
   }
 }
 
+tests += {
+  'test-ss-non-ss-page.S': {
+    'cflags': cflags + ['-march=rv64imafd_zicsr_zicfiss_zimop'],
+    'qemu_args': ['-cpu', 'rv64,zicfiss=true,zimop=true,zcmop=true', qemu_args],
+  },
+}
+
 if 'qemu-system-riscv64' in emulators
   tcg_tests += {
     'riscv64-softmmu': {
