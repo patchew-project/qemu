@@ -1107,6 +1107,12 @@
 #     provides additional protection but with runtime overhead.
 #     (default: false)
 #
+# @esmtp: Enable Enhanced SMT Protection support for the guest.  Adds
+#     corresponding VMSA feature bit to KVM_SEV_INIT2 vmsa_features so
+#     the host applies it to each vCPU's VMSA.  Opt-in feature as it
+#     provides additional protection but with runtime overhead.
+#     (default: false) (since 11.2)
+#
 # Features:
 #
 # @confidential-guest-reset: If present, the hypervisor supports
@@ -1126,7 +1132,8 @@
             '*vcek-disabled': 'bool',
             '*secure-tsc': 'bool',
             '*tsc-frequency': 'uint32',
-            '*smtp': 'bool' },
+            '*smtp': 'bool',
+            '*esmtp': 'bool' },
   'features': [ 'confidential-guest-reset' ] }
 
 ##

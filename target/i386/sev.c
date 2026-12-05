@@ -545,6 +545,12 @@ static int check_sev_features(SevCommonState *sev_common, uint64_t sev_features,
                        "SEV: TSC frequency can only be set if Secure TSC is enabled");
             return -1;
         }
+        if ((sev_features & SVM_SEV_FEAT_ESMTP) &&
+            (sev_features & SVM_SEV_FEAT_SMTP)) {
+            error_setg(errp,
+                       "SEV: SMT Protection and Enhanced SMT Protection are mutually exclusive");
+            return -1;
+        }
     } else {
         if (sev_features && sev_es_enabled()) {
             error_setg(errp,
@@ -3328,6 +3334,18 @@ sev_snp_guest_set_smtp(Object *obj, bool value, Error **errp)
     sev_set_feature(SEV_COMMON(obj), SVM_SEV_FEAT_SMTP, value);
 }
 
+static bool
+sev_snp_guest_get_esmtp(Object *obj, Error **errp)
+{
+    return is_sev_feature_set(SEV_COMMON(obj), SVM_SEV_FEAT_ESMTP);
+}
+
+static void
+sev_snp_guest_set_esmtp(Object *obj, bool value, Error **errp)
+{
+    sev_set_feature(SEV_COMMON(obj), SVM_SEV_FEAT_ESMTP, value);
+}
+
 static void
 sev_snp_guest_class_init(ObjectClass *oc, const void *data)
 {
@@ -3372,6 +3390,9 @@ sev_snp_guest_class_init(ObjectClass *oc, const void *data)
     object_class_property_add_bool(oc, "smtp",
                                    sev_snp_guest_get_smtp,
                                    sev_snp_guest_set_smtp);
+    object_class_property_add_bool(oc, "esmtp",
+                                   sev_snp_guest_get_esmtp,
+                                   sev_snp_guest_set_esmtp);
 }
 
 static void
