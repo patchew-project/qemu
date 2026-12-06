@@ -1073,6 +1073,9 @@ static void load_elf_image(const char *image_name, const ImageSource *src,
         align_size += align - 1;
     }
 
+    if (ehdr->e_type == ET_DYN && pinterp_name && !reserved_va) {
+        load_addr = pgb_find_elf_hint(load_addr, align_size, range.lo != 0);
+    }
     load_addr = target_mmap(load_addr, align_size, PROT_NONE,
                             MAP_PRIVATE | MAP_ANON | MAP_NORESERVE |
                             (ehdr->e_type == ET_EXEC ? MAP_FIXED_NOREPLACE : 0),

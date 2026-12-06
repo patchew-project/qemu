@@ -34,4 +34,7 @@ typedef struct PGBRange {
 void probe_guest_base(const char *image_name, const PGBRange *image_range,
                       const PGBRange *commpage_range);
 
+/* Select a load hint for a main PIE in an unreserved guest address space. */
+vaddr pgb_find_elf_hint(vaddr preferred, size_t size, bool prelinked);
+
 #endif

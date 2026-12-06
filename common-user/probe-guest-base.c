@@ -19,6 +19,8 @@
 #define MAP_FIXED_NOREPLACE  (MAP_FIXED | MAP_EXCL)
 #endif
 
+#define BRK_GAP (16 * MiB)
+
 uintptr_t guest_base;
 bool have_guest_base;
 
@@ -50,6 +52,16 @@ static int pgb_try_mmap(uintptr_t addr, uintptr_t addr_last, bool keep)
     return ret;
 }
 
+static uintptr_t pgb_brk_last(uintptr_t brk)
+{
+    return brk + MIN(UINTPTR_MAX - brk, (uintptr_t)BRK_GAP - 1);
+}
+
+static bool pgb_near_brk(uintptr_t addr, uintptr_t last, uintptr_t brk)
+{
+    return addr <= pgb_brk_last(brk) && brk <= last;
+}
+
 /**
  * pgb_try_mmap_skip_brk(uintptr_t addr, uintptr_t size, uintptr_t brk)
  * @addr: host address
@@ -61,10 +73,8 @@ static int pgb_try_mmap(uintptr_t addr, uintptr_t addr_last, bool keep)
 static int pgb_try_mmap_skip_brk(uintptr_t addr, uintptr_t addr_last,
                                  uintptr_t brk, bool keep)
 {
-    uintptr_t brk_last = brk + 16 * MiB - 1;
-
     /* Do not map anything close to the host brk. */
-    if (addr <= brk_last && brk <= addr_last) {
+    if (pgb_near_brk(addr, addr_last, brk)) {
         return 0;
     }
     return pgb_try_mmap(addr, addr_last, keep);
@@ -190,9 +200,10 @@ static void pgb_fixed(const char *image_name, const PGBRange *image_range,
  * if we don't have the benefit of being able to access /proc/self/map.
  * It can potentially take a very long time as we can only dumbly iterate
  * up the host address space seeing if the allocation would work.
+ * For an optional ELF hint, only try the first candidate.
  */
 static uintptr_t pgb_find_fallback(const PGBAddrs *ga, uintptr_t align,
-                                   uintptr_t brk)
+                                   uintptr_t brk, bool exhaustive)
 {
     /* TODO: come up with a better estimate of how much to skip. */
     uintptr_t skip = sizeof(uintptr_t) == 4 ? MiB : GiB;
@@ -202,7 +213,7 @@ static uintptr_t pgb_find_fallback(const PGBAddrs *ga, uintptr_t align,
         if (pgb_try_mmap_set(ga, base, brk)) {
             return base;
         }
-        if (base >= -skip) {
+        if (!exhaustive || base >= -skip) {
             return -1;
         }
     }
@@ -262,17 +273,83 @@ static uintptr_t pgb_find_itree(const PGBAddrs *ga, IntervalTreeRoot *root,
     return pgb_try_mmap_set(ga, base, brk) ? base : -1;
 }
 
-static void pgb_dynamic(const char *image_name, const PGBRange *image_range,
-                        const PGBRange *commpage_range, uintptr_t align)
+static uintptr_t pgb_find_hole(const PGBAddrs *ga, uintptr_t align,
+                               bool exhaustive)
 {
     IntervalTreeRoot *root;
     uintptr_t brk, ret;
+
+    root = read_self_maps();
+
+    /* Read brk after we've read the maps, which will malloc. */
+    brk = (uintptr_t)sbrk(0);
+
+    if (!root) {
+        ret = pgb_find_fallback(ga, align, brk, exhaustive);
+    } else {
+        /*
+         * Reserve the area close to the host brk.
+         * This will be freed with the rest of the tree.
+         */
+        IntervalTreeNode *b = g_new0(IntervalTreeNode, 1);
+        b->start = brk;
+        b->last = pgb_brk_last(brk);
+        interval_tree_insert(b, root);
+
+        ret = pgb_find_itree(ga, root, align, brk);
+        free_self_maps(root);
+    }
+
+    return ret;
+}
+
+vaddr pgb_find_elf_hint(vaddr preferred, size_t size, bool prelinked)
+{
+    PGBAddrs ga = { .nbounds = 1 };
+    uintptr_t limit = MIN(guest_addr_max, UINTPTR_MAX - guest_base);
+    uintptr_t brk = (uintptr_t)sbrk(0);
+    uintptr_t image_last = size - 1, last, preferred_last, hint;
+
+    assert(!reserved_va);
+
+    if (!size || image_last > limit) {
+        return 0;
+    }
+    if (preferred > limit - image_last ||
+        pgb_near_brk(guest_base + preferred,
+                     guest_base + preferred + image_last, brk)) {
+        preferred = 0;
+    }
+    /* Allow room above the image for initial guest brk growth. */
+    if (BRK_GAP > limit - image_last) {
+        return preferred;
+    }
+    last = image_last + BRK_GAP;
+    /* Honour a usable prelink address even if the space above it is tight. */
+    preferred_last = prelinked ? image_last : last;
+    /* PGB adds each candidate guest address to these host bounds. */
+    ga.bounds[0] = (PGBRange){ guest_base, guest_base + preferred_last };
+
+    if (preferred && preferred <= limit - preferred_last &&
+        pgb_try_mmap_set(&ga, preferred, brk)) {
+        return preferred;
+    }
+    ga.bounds[0].hi = guest_base + last;
+    hint = pgb_find_hole(&ga, MAX(qemu_real_host_page_size(), TARGET_PAGE_SIZE),
+                         false);
+    /* With a tight RLIMIT_AS the image alone may still fit at preferred. */
+    return hint <= limit - last ? hint : preferred;
+}
+
+static void pgb_dynamic(const char *image_name, const PGBRange *image_range,
+                        const PGBRange *commpage_range, uintptr_t align)
+{
+    uintptr_t ret;
     PGBAddrs ga;
 
     /* Try the identity map first. */
     if (pgb_addr_set(&ga, image_range, commpage_range, true)) {
-        brk = (uintptr_t)sbrk(0);
-        if (pgb_try_mmap_set(&ga, 0, brk)) {
+        if (pgb_try_mmap_set(&ga, 0, (uintptr_t)sbrk(0))) {
             guest_base = 0;
             return;
         }
@@ -284,26 +361,7 @@ static void pgb_dynamic(const char *image_name, const PGBRange *image_range,
      */
     pgb_addr_set(&ga, image_range, commpage_range, false);
 
-    root = read_self_maps();
-
-    /* Read brk after we've read the maps, which will malloc. */
-    brk = (uintptr_t)sbrk(0);
-
-    if (!root) {
-        ret = pgb_find_fallback(&ga, align, brk);
-    } else {
-        /*
-         * Reserve the area close to the host brk.
-         * This will be freed with the rest of the tree.
-         */
-        IntervalTreeNode *b = g_new0(IntervalTreeNode, 1);
-        b->start = brk;
-        b->last = brk + 16 * MiB - 1;
-        interval_tree_insert(b, root);
-
-        ret = pgb_find_itree(&ga, root, align, brk);
-        free_self_maps(root);
-    }
+    ret = pgb_find_hole(&ga, align, true);
 
     if (ret == -1) {
         int w = target_long_bits() / 4;
