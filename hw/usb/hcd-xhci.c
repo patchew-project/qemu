@@ -1792,11 +1792,23 @@ static void xhci_calc_iso_kick(XHCIState *xhci, XHCITransfer *xfer,
             xfer->mfindex_kick = asap;
         }
     } else {
-        xfer->mfindex_kick = ((xfer->trbs[0].control >> TRB_TR_FRAMEID_SHIFT)
-                              & TRB_TR_FRAMEID_MASK) << 3;
-        xfer->mfindex_kick |= mfindex & ~0x3fff;
-        if (xfer->mfindex_kick + 0x100 < mfindex) {
-            xfer->mfindex_kick += 0x4000;
+        /*
+         * The Frame ID only gives the microframe index modulo 0x4000, so
+         * take the index nearest the current one. A TD that the guest is
+         * late with just after MFINDEX wraps then runs straight away,
+         * rather than a whole wrap later.
+         */
+        uint64_t frame = ((xfer->trbs[0].control >> TRB_TR_FRAMEID_SHIFT)
+                          & TRB_TR_FRAMEID_MASK) << 3;
+        int64_t delta = (int64_t)((frame - mfindex) & 0x3fff);
+
+        if (delta >= 0x2000) {
+            delta -= 0x4000;
+        }
+        if (delta < 0 && (uint64_t)-delta > mfindex) {
+            xfer->mfindex_kick = 0;
+        } else {
+            xfer->mfindex_kick = mfindex + delta;
         }
     }
 }
