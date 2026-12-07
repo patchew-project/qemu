@@ -1827,3 +1827,19 @@ void HELPER(guarded_page_bl)(CPUARMState *env, vaddr pc, uint32_t small_disp)
         env->btype = 6;
     }
 }
+
+void HELPER(guarded_page_cond)(CPUARMState *env, vaddr pc, uint32_t small_disp)
+{
+    bool is_gp = is_guarded_page(env, pc, GETPC());
+
+    if (is_gp) {
+        if (small_disp) {
+            /* Small displacement */
+            env->btype = 0;
+        } else {
+            env->btype = 5;
+        }
+    } else {
+        env->btype = 7;
+    }
+}
