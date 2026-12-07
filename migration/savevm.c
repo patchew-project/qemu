@@ -2964,17 +2964,17 @@ static bool postcopy_pause_incoming(MigrationIncomingState *mis)
 
     assert(migrate_postcopy_ram());
 
-    assert(mis->from_src_file);
-
     /*
-     * Unregister yank with either from/to src would work, since ioc behind it
-     * is the same
+     * Unregister yank with either from/to src would work, since ioc behind
+     * it is the same
      */
-    migration_ioc_unregister_yank_from_file(mis->from_src_file);
+    migration_ioc_unregister_yank_from_file(mis->to_src_file);
 
-    qemu_file_shutdown(mis->from_src_file);
-    qemu_fclose(mis->from_src_file);
-    mis->from_src_file = NULL;
+    if (mis->from_src_file) {
+        qemu_file_shutdown(mis->from_src_file);
+        qemu_fclose(mis->from_src_file);
+        mis->from_src_file = NULL;
+    }
 
     assert(mis->to_src_file);
     qemu_file_shutdown(mis->to_src_file);
