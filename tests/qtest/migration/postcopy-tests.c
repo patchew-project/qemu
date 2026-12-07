@@ -111,7 +111,7 @@ void migration_test_add_postcopy(MigrationTestEnv *env)
                            test_postcopy_preempt_recovery);
 
         migration_test_add(
-            "/migration/postcopy/recovery/double-failures/handshake",
+            "/migration/postcopy/recovery/double-failures/during-process",
             test_postcopy_recovery_fail_handshake);
 
         migration_test_add(
