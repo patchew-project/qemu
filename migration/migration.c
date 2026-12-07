@@ -3778,8 +3778,8 @@ static void *migration_thread(void *opaque)
 
     update_iteration_initial_status(s);
 
-    if (!multifd_send_setup()) {
-        goto out;
+    if (!multifd_send_setup(&local_err)) {
+        goto fail;
     }
 
     /*

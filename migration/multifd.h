@@ -35,7 +35,7 @@ typedef enum {
     MULTIFD_SYNC_ALL,
 } MultiFDSyncReq;
 
-bool multifd_send_setup(void);
+bool multifd_send_setup(Error **errp);
 void multifd_send_shutdown(void);
 void multifd_send_channel_created(void);
 int multifd_recv_setup(Error **errp);

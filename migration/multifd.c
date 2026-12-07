@@ -915,10 +915,11 @@ static bool multifd_new_send_channel_create(gpointer opaque, Error **errp)
     return true;
 }
 
-bool multifd_send_setup(void)
+bool multifd_send_setup(Error **errp)
 {
-    MigrationState *s = migrate_get_current();
-    int thread_count, ret = 0;
+    ERRP_GUARD();
+
+    int thread_count, channel_created = 0, ret = 0;
     uint32_t page_count = multifd_ram_page_count();
     bool use_packets = multifd_use_packets();
     uint8_t i;
@@ -938,7 +939,6 @@ bool multifd_send_setup(void)
 
     for (i = 0; i < thread_count; i++) {
         MultiFDSendParams *p = &multifd_send_state->params[i];
-        Error *local_err = NULL;
 
         qemu_sem_init(&p->sem, 0);
         qemu_sem_init(&p->sem_sync, 0);
@@ -956,9 +956,14 @@ bool multifd_send_setup(void)
         p->name = g_strdup_printf(MIGRATION_THREAD_SRC_MULTIFD, i);
         p->write_flags = 0;
 
-        if (!multifd_new_send_channel_create(p, &local_err)) {
-            migrate_error_propagate(s, local_err);
-            ret = -1;
+        if (!*errp) {
+            /*
+             * Only try to create new channels if no error before; count so
+             * we know how much to wait.  Capture the 1st error.
+             */
+            if (multifd_new_send_channel_create(p, errp)) {
+                channel_created++;
+            }
         }
     }
 
@@ -967,34 +972,33 @@ bool multifd_send_setup(void)
      * creation can still fail, but no more channels will be created
      * past this point.
      */
-    for (i = 0; i < thread_count; i++) {
+    for (i = 0; i < channel_created; i++) {
         qemu_sem_wait(&multifd_send_state->channels_created);
     }
 
-    if (ret) {
-        goto err;
+    if (channel_created < thread_count) {
+        /* Error must have happened once and only once */
+        assert(*errp);
+        return false;
     }
+
+    /* Then we have created all the threads successfully, no error */
+    assert(thread_count == channel_created);
+    assert(*errp == NULL);
 
     for (i = 0; i < thread_count; i++) {
         MultiFDSendParams *p = &multifd_send_state->params[i];
-        Error *local_err = NULL;
 
-        ret = multifd_send_state->ops->send_setup(p, &local_err);
+        /* TODO: switch send_setup() to use bool retval */
+        ret = multifd_send_state->ops->send_setup(p, errp);
         if (ret) {
-            migrate_error_propagate(s, local_err);
-            goto err;
+            return false;
         }
         assert(p->iov);
     }
 
     multifd_device_state_send_setup();
-
     return true;
-
-err:
-    migrate_set_state(&s->state, MIGRATION_STATUS_SETUP,
-                      MIGRATION_STATUS_FAILING);
-    return false;
 }
 
 bool multifd_recv(void)
