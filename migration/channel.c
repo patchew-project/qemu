@@ -539,6 +539,38 @@ migration_channel_process_incoming_one(MigrationIncomingState *mis,
     }
 }
 
+static void
+migration_channel_process_handshake(MigrationIncomingState *mis,
+                                    QIOChannel *ioc, Error **errp)
+{
+    MigChannelType ch = mis->handshake.channel_current;
+
+    /*
+     * Whenever reaching here, the handshake core should be waiting for a
+     * specific type of channel to arrive.
+     */
+    assert(ch != CH_NONE);
+    assert(mis->handshake.channel_remaining != 0);
+
+    if (!migration_incoming_setup_channel(ioc, ch, errp)) {
+        return;
+    }
+
+    if (--mis->handshake.channel_remaining == 0) {
+        /* Tell the handshake core that we're finished */
+        mig_event_set(&mis->handshake.channel_done);
+    }
+
+    /*
+     * When handshake is enabled, kickoff incoming process right after
+     * getting the main channel rather than waiting for anything else,
+     * because handshake happens there.
+     */
+    if (ch == CH_MAIN) {
+        migration_start_incoming();
+    }
+}
+
 /**
  * @migration_channel_process_incoming - Create new incoming migration channel
  *
@@ -557,6 +589,8 @@ void migration_channel_process_incoming(QIOChannel *ioc)
 
     if (migrate_channel_requires_tls_upgrade(ioc)) {
         migration_tls_channel_process_incoming(ioc, &local_err);
+    } else if (migrate_handshake()) {
+        migration_channel_process_handshake(mis, ioc, &local_err);
     } else {
         migration_channel_process_incoming_one(mis, ioc, &local_err);
     }

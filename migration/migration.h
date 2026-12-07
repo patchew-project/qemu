@@ -28,6 +28,7 @@
 #include "postcopy-ram.h"
 #include "system/runstate.h"
 #include "migration/misc.h"
+#include "handshake.h"
 
 #define  MIGRATION_THREAD_SNAPSHOT          "mig/snapshot"
 #define  MIGRATION_THREAD_DIRTY_RATE        "mig/dirtyrate"
@@ -290,6 +291,9 @@ struct MigrationIncomingState {
      * then we can drop this.
      */
     MigEarlyIncomingChannels channels_early;
+
+    /* Used for handshake process */
+    MigIncomingHandshakeState handshake;
 };
 
 MigrationIncomingState *migration_incoming_get_current(void);

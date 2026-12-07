@@ -168,6 +168,11 @@ void socket_connect_incoming(SocketAddress *saddr, Error **errp)
 
     migration_handshake_enable();
 
+    if (migrate_handshake()) {
+        /* Setup the next channel to be the main channel */
+        migration_handshake_channel_prepare(mis, CH_MAIN, 1);
+    }
+
     qio_net_listener_set_name(listener, "migration-socket-listener");
 
     if (qio_net_listener_open_sync(listener, saddr, num, errp) < 0) {

@@ -2274,8 +2274,10 @@ int postcopy_preempt_establish_channel(MigrationState *s)
      * Kick off async task to establish preempt channel.  Only do so with
      * 8.0+ machines, because 7.1/7.2 require the channel to be created in
      * setup phase of migration (even if racy in an unreliable network).
+     *
+     * When handshake is enabled, the channel should be there already.
      */
-    if (!s->preempt_pre_7_2) {
+    if (!s->preempt_pre_7_2 && !migrate_handshake()) {
         postcopy_preempt_setup(s);
     }
 

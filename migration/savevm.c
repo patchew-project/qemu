@@ -2958,11 +2958,18 @@ void qemu_loadvm_state_cleanup(MigrationIncomingState *mis)
 /* Return true if we should continue the migration, or false. */
 static bool postcopy_pause_incoming(MigrationIncomingState *mis)
 {
+    Error *local_err = NULL;
     int i;
 
+start:
     trace_postcopy_pause_incoming();
 
     assert(migrate_postcopy_ram());
+
+    /* Keep the old behavior not closing multifd channels, fix it for new */
+    if (migrate_multifd() && migrate_handshake()) {
+        multifd_recv_cleanup();
+    }
 
     /*
      * Unregister yank with either from/to src would work, since ioc behind
@@ -3028,6 +3035,14 @@ static bool postcopy_pause_incoming(MigrationIncomingState *mis)
     assert(mis->from_src_file);
     /* Postcopy has standalone thread to do vm load */
     qemu_file_set_blocking(mis->from_src_file, true, &error_abort);
+
+    if (migrate_handshake()) {
+        if (!migration_handshake_incoming(mis, &local_err)) {
+            /* Pause again, return path hasn't yet setup, but it's fine */
+            g_clear_pointer(&local_err, error_report_err);
+            goto start;
+        }
+    }
 
     /* Re-configure the return path */
     mis->to_src_file = qemu_file_get_return_path(mis->from_src_file);

@@ -407,3 +407,4 @@ migration_block_activation(const char *name) "%s"
 # handshake.c
 mig_handshake_msg_send(const char *msg) "%s"
 mig_handshake_msg_recv(const char *msg) "%s"
+mig_handshake_channel_wait(const char *type, bool ready) "channel-type '%s' state %d"

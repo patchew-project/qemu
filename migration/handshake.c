@@ -11,7 +11,9 @@
 #include "handshake.h"
 #include "io/channel.h"
 #include "migration.h"
+#include "multifd.h"
 #include "options.h"
+#include "postcopy-ram.h"
 #include "qapi/error.h"
 #include "qemu-file.h"
 #include "qemu/error-report.h"
@@ -49,12 +51,105 @@ typedef struct {
     bool incoming_enabled;
 } MigHandshakeFeature;
 
+static bool handshake_channel_sync_outgoing(MigrationState *s,
+                                            QIOChannel *ioc,
+                                            Error **errp);
+static bool handshake_channel_sync_incoming(MigrationIncomingState *mis,
+                                            QIOChannel *ioc,
+                                            Error **errp);
+
 static MigHandshakeFeature handshake_features[] = {
+    {
+        .name = "channel-sync",
+        /* This feature needs to run during a postcopy recovery */
+        .postcopy_recovery_enabled = true,
+        .outgoing_handler = handshake_channel_sync_outgoing,
+        .incoming_handler = handshake_channel_sync_incoming,
+    },
     { 0 },
+};
+
+typedef struct {
+    const char *name;
+    bool setup_done;
+    bool (*enabled)(void);
+} MigChannelInfo;
+
+static MigChannelInfo handshake_channels[CH_NUM] = {
+    [CH_MULTIFD] = {
+        .name = "multifd",
+        .enabled = migrate_multifd,
+    },
+    [CH_POSTCOPY] = {
+        .name = "postcopy-preempt",
+        .enabled = migrate_postcopy_preempt,
+    },
 };
 
 #define  HANDSHAKE_FEATURES_FOREACH(feature)  \
     for (feature = handshake_features; feature->name; feature++)
+
+/*
+ * We don't care about MAIN channel here, only the rest, because handshake
+ * happens on the main channel.
+ */
+#define  HANDSHAKE_CHANNEL_FOREACH(chan)            \
+    for (chan = &handshake_channels[CH_MAIN + 1];   \
+         chan <= &handshake_channels[CH_NUM - 1];    \
+         chan++)
+
+static void co_event_ready(EventNotifier *e)
+{
+    CoEvent *ev = container_of(e, CoEvent, e);
+
+    aio_set_event_notifier(ev->ctx, &ev->e, NULL, NULL, NULL);
+    aio_co_wake(ev->co);
+}
+
+static void coroutine_fn co_event_wait(CoEvent *ev)
+{
+    assert(qemu_in_coroutine());
+    ev->ctx = qemu_get_current_aio_context();
+    ev->co = qemu_coroutine_self();
+    aio_set_event_notifier(ev->ctx, &ev->e, co_event_ready, NULL, NULL);
+    qemu_coroutine_yield();
+}
+
+void mig_event_init(MigEvent *event)
+{
+    event_notifier_init(&event->co_event.e, 0);
+    qemu_event_init(&event->thread_event, 0);
+}
+
+void mig_event_reset(MigEvent *event)
+{
+    /* Always reset both... even if only one will be used depending on ctx */
+    event_notifier_test_and_clear(&event->co_event.e);
+    qemu_event_reset(&event->thread_event);
+}
+
+void mig_event_set(MigEvent *event)
+{
+    event_notifier_set(&event->co_event.e);
+    qemu_event_set(&event->thread_event);
+}
+
+/* This works for either a coroutine or a thread! */
+void mig_event_wait(MigEvent *event)
+{
+    if (qemu_in_coroutine()) {
+        co_event_wait(&event->co_event);
+    } else {
+        qemu_event_wait(&event->thread_event);
+    }
+}
+
+void migration_handshake_incoming_state_init(MigIncomingHandshakeState *hs)
+{
+    hs->channel_current = CH_NONE;
+    hs->channel_remaining = 0;
+    mig_event_init(&hs->channel_done);
+}
 
 /*
  * Send one handshake message ({"type": TYPE, "contents": CONTENTS }).
@@ -304,6 +399,21 @@ static bool handshake_ok_recv(QIOChannel *ioc, Error **errp)
 
     if (strcmp(type, "ok")) {
         error_setg(errp, "Expected 'ok' response, get '%s'", type);
+        return false;
+    }
+
+    return true;
+}
+
+/* Send a message, waiting for an OK message afterwards */
+static bool handshake_msg_send_ack(QIOChannel *ioc, const char *type,
+                                   Error **errp)
+{
+    if (!handshake_msg_send(ioc, type, NULL, errp)) {
+        return false;
+    }
+
+    if (!handshake_ok_recv(ioc, errp)) {
         return false;
     }
 
@@ -869,6 +979,256 @@ bool migration_handshake_incoming(MigrationIncomingState *mis, Error **errp)
     }
 
     if (!migration_handshake_v1_incoming(mis, ioc, errp)) {
+        return false;
+    }
+
+    return true;
+}
+
+void migration_handshake_channel_prepare(MigrationIncomingState *mis,
+                                         MigChannelType ch, unsigned int num)
+{
+    MigIncomingHandshakeState *hs = &mis->handshake;
+
+    hs->channel_current = ch;
+    hs->channel_remaining = num;
+    mig_event_reset(&hs->channel_done);
+}
+
+/*
+ * After this function returns successfully, the dest QEMU should be ready
+ * to receive the connect()s from this specific type of channel.
+ */
+static bool handshake_channel_sync_setup(QIOChannel *ioc, const char *type,
+                                         int64_t num, Error **errp)
+{
+    g_autoptr(QDict) dict = qdict_new();
+
+    qdict_put_str(dict, "channel-type", type);
+    qdict_put_int(dict, "channel-num", num);
+
+    if (!handshake_msg_send(ioc, "setup-channels-start", dict, errp)) {
+        return false;
+    }
+
+    if (!handshake_ok_recv(ioc, errp)) {
+        return false;
+    }
+
+    return true;
+}
+
+/*
+ * After this function returns, all the channels of this type should have
+ * been established properly on both sides (including accept()s).
+ */
+static bool handshake_channel_sync_ready(QIOChannel *ioc, Error **errp)
+{
+    return handshake_msg_send_ack(ioc, "setup-channels-ready", errp);
+}
+
+static bool handshake_channel_sync_complete(QIOChannel *ioc, Error **errp)
+{
+    return handshake_msg_send_ack(ioc, "setup-channels-complete", errp);
+}
+
+/*
+ * # Source request for channel setup for a specific type
+ * Send: { "type": "setup-channels-start",
+ *         "contents": { "channel-type": "multifd", "channel-num": 8 } }
+ *
+ * # Dest responds, after this, source can safely start connect()s
+ * Recv: { "type": "ok" }
+ *
+ * (Source initiates connections to the other side...)
+ *
+ * # Source sends ready event saying all connections initiated
+ * Send: { "type": "setup-channels-ready" }
+ *
+ * (Dest accept()s the channels one by one until all done...)
+ *
+ * # Dest ack, all connections are correctly established
+ * Recv: { "type": "ok" }
+ *
+ * (Source repeats setup all kinds of channels... finally...)
+ *
+ * # This is the ending message.
+ * Send: { "type": "setup-channels-complete" }
+ *
+ * # Dest ack
+ * Recv: { "type": "ok" }
+ */
+static bool handshake_channel_sync_outgoing(MigrationState *s,
+                                            QIOChannel *ioc,
+                                            Error **errp)
+{
+    if (migrate_multifd()) {
+        if (!handshake_channel_sync_setup(ioc, "multifd",
+                                          migrate_multifd_channels(), errp)) {
+            return false;
+        }
+
+        if (!multifd_send_setup(errp)) {
+            return false;
+        }
+
+        if (!handshake_channel_sync_ready(ioc, errp)) {
+            return false;
+        }
+    }
+
+    if (migrate_postcopy_preempt()) {
+        if (!handshake_channel_sync_setup(ioc, "postcopy-preempt",
+                                          1, errp)) {
+            return false;
+        }
+
+        /*
+         * Note: here we should only setup the channel, rather than
+         * postcopy_preempt_channel_wait(): it's done later.
+         */
+        postcopy_preempt_setup(s);
+
+        if (!handshake_channel_sync_ready(ioc, errp)) {
+            return false;
+        }
+    }
+
+    if (!handshake_channel_sync_complete(ioc, errp)) {
+        return false;
+    }
+
+    return true;
+}
+
+static MigChannelInfo *handshake_channel_find(const char *name)
+{
+    MigChannelInfo *channel;
+
+    HANDSHAKE_CHANNEL_FOREACH(channel) {
+        if (!strcmp(channel->name, name)) {
+            return channel;
+        }
+    }
+
+    return NULL;
+}
+
+static bool handshake_channel_sync_incoming(MigrationIncomingState *mis,
+                                            QIOChannel *ioc,
+                                            Error **errp)
+{
+    g_autofree const char *type = NULL;
+    g_autoptr(QDict) dict = NULL;
+    MigChannelInfo *channel;
+
+    /* Normally incoming shouldn't happen twice, but just in case */
+    HANDSHAKE_CHANNEL_FOREACH(channel) {
+        channel->setup_done = false;
+    }
+
+    /* Establish all channels required, driven by source QEMU */
+    while (1) {
+        const char *channel_type;
+        int64_t num;
+
+        if (!handshake_msg_recv(ioc, &type, &dict, errp)) {
+            return false;
+        }
+
+        if (!strcmp(type, "setup-channels-complete")) {
+            /* all done */
+            break;
+        } else if (strcmp(type, "setup-channels-start")) {
+            error_setg(errp, "Unknown message: '%s'", type);
+            return false;
+        }
+
+        if (!dict) {
+            error_setg(errp, "Expected parameters for 'setup-channels-start'");
+            return false;
+        }
+
+        channel_type = qdict_get_try_str(dict, "channel-type");
+        if (!channel_type) {
+            error_setg(errp, "Invalid 'channel-type' in 'setup-channels'");
+            return false;
+        }
+
+        num = qdict_get_try_int(dict, "channel-num", -1);
+        if (num < 0) {
+            error_setg(errp, "Invalid 'channel-num' in 'setup-channels'");
+            return false;
+        }
+
+        channel = handshake_channel_find(channel_type);
+        if (!channel) {
+            error_setg(errp, "Unknown channel type: '%s'", channel_type);
+            return false;
+        }
+
+        if (channel->setup_done) {
+            error_setg(errp, "Channel '%s' already setup", channel_type);
+            return false;
+        }
+
+        if (!channel->enabled()) {
+            error_setg(errp, "Feature '%s' not enabled", channel->name);
+            return false;
+        }
+
+        migration_handshake_channel_prepare(mis,
+                                            channel - handshake_channels,
+                                            num);
+
+        /*
+         * Send OK only after listen ports all ready; source can start
+         * connections right after getting it.
+         */
+        if (!handshake_ok_send(ioc, errp)) {
+            return false;
+        }
+
+        g_clear_pointer((char **)&type, g_free);
+        if (!handshake_msg_recv(ioc, &type, NULL, errp)) {
+            return false;
+        }
+
+        if (strcmp(type, "setup-channels-ready")) {
+            error_setg(errp, "Expecting 'setup-channels-ready', got '%s'",
+                       type);
+            return false;
+        }
+
+        /* Now source sends all connect()s, wait for them to all establish */
+        trace_mig_handshake_channel_wait(channel->name, 0);
+        mig_event_wait(&mis->handshake.channel_done);
+        trace_mig_handshake_channel_wait(channel->name, 1);
+
+        if (!handshake_ok_send(ioc, errp)) {
+            return false;
+        }
+
+        channel->setup_done = true;
+
+        qobject_unref(dict);
+        dict = NULL;
+        g_clear_pointer((char **)&type, g_free);
+    }
+
+    /* At completion, making sure all required channels are setup */
+    HANDSHAKE_CHANNEL_FOREACH(channel) {
+        if (channel->enabled() && !channel->setup_done) {
+            error_setg(errp, "Channel '%s' required but not setup",
+                       channel->name);
+            return false;
+        }
+    }
+
+    /* Reset channel info to catch bug */
+    migration_handshake_channel_prepare(mis, CH_NONE, 0);
+
+    if (!handshake_ok_send(ioc, errp)) {
         return false;
     }
 

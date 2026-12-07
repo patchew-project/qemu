@@ -348,6 +348,7 @@ void migration_object_init(void)
     current_incoming->channels_early.channels =
         g_array_new(FALSE, TRUE, sizeof(MigEarlyIncomingChannel));
     qemu_mutex_init(&current_incoming->channels_early.mutex);
+    migration_handshake_incoming_state_init(&current_incoming->handshake);
 
     migration_object_check(current_migration, &error_fatal);
 
@@ -3105,6 +3106,12 @@ static bool postcopy_do_resume(MigrationState *s, Error **errp)
         return false;
     }
 
+    if (migrate_handshake()) {
+        if (!migration_handshake_outgoing(s, errp)) {
+            return false;
+        }
+    }
+
     migration_rate_set(migrate_max_postcopy_bandwidth());
     open_return_path_on_source(s);
 
@@ -3156,6 +3163,20 @@ static MigThrError postcopy_pause(MigrationState *s)
 
     while (true) {
         QEMUFile *file;
+
+        if (migrate_handshake() && migrate_multifd()) {
+            /*
+             * NOTE: we should shutdown multifd channels / threads always,
+             * but we only do it when handshake enabled.  Such misalignment
+             * existed only because old binaries have this weird behavior
+             * keeping dead threads / channels during postcopy recovery.
+             *
+             * Changing that will be an ABI change, so can only start to do
+             * right with handshake feature, which is to properly shutdown
+             * all channels, and re-initiate them when resume.
+             */
+            multifd_send_shutdown();
+        }
 
         /*
          * We're already pausing, so ignore any errors on the return
@@ -3790,25 +3811,26 @@ static void *migration_thread(void *opaque)
         if (!migration_handshake_outgoing(s, &local_err)) {
             goto fail;
         }
-    }
+    } else {
+        /* Setup channel in legacy way */
+        if (!multifd_send_setup(&local_err)) {
+            goto fail;
+        }
 
-    if (!multifd_send_setup(&local_err)) {
-        goto fail;
-    }
-
-    /*
-     * Only for old 7.1/7.2 machine types (preempt mode supported since
-     * 7.1).  Connect the preempt channel only after multifd channels,
-     * because some QEMU versions (v10.1 to v11.1) will assume the order of
-     * channels to be: (1) main, then (2) multifd channels, then (3)
-     * preempt channel.  IOW, (3) must be after (2).
-     *
-     * multifd_send_setup() makes sure all multifd channels be connected
-     * first, then initiate preempt channel here guarantees the ordering to
-     * those QEMU binaries.
-     */
-    if (migrate_postcopy_preempt() && s->preempt_pre_7_2) {
-        postcopy_preempt_setup(s);
+        /*
+         * Only for old 7.1/7.2 machine types (preempt mode supported since
+         * 7.1).  Connect the preempt channel only after multifd channels,
+         * because some QEMU versions (v10.1 to v11.1) will assume the order of
+         * channels to be: (1) main, then (2) multifd channels, then (3)
+         * preempt channel.  IOW, (3) must be after (2).
+         *
+         * multifd_send_setup() makes sure all multifd channels be connected
+         * first, then initiate preempt channel here guarantees the ordering to
+         * those QEMU binaries.
+         */
+        if (migrate_postcopy_preempt() && s->preempt_pre_7_2) {
+            postcopy_preempt_setup(s);
+        }
     }
 
     bql_lock();
