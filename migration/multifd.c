@@ -557,6 +557,7 @@ static bool multifd_send_cleanup_channel(MultiFDSendParams *p, Error **errp)
 
 static void multifd_send_cleanup_state(void)
 {
+    trace_multifd_send_cleanup_state();
     file_cleanup_outgoing_migration();
     socket_cleanup_outgoing_migration();
     multifd_device_state_send_cleanup();
@@ -928,6 +929,8 @@ bool multifd_send_setup(Error **errp)
         return true;
     }
 
+    trace_multifd_send_setup();
+
     thread_count = migrate_multifd_channels();
     multifd_send_state = g_malloc0(sizeof(*multifd_send_state));
     multifd_send_state->params = g_new0(MultiFDSendParams, thread_count);
@@ -1146,6 +1149,7 @@ static void multifd_recv_cleanup_channel(MultiFDRecvParams *p)
 
 static void multifd_recv_cleanup_state(void)
 {
+    trace_multifd_recv_cleanup_state();
     qemu_sem_destroy(&multifd_recv_state->sem_sync);
     g_free(multifd_recv_state->params);
     multifd_recv_state->params = NULL;
@@ -1473,6 +1477,8 @@ int multifd_recv_setup(Error **errp)
     if (multifd_recv_state || !migrate_multifd()) {
         return 0;
     }
+
+    trace_multifd_recv_setup();
 
     thread_count = migrate_multifd_channels();
     multifd_recv_state = g_malloc0(sizeof(*multifd_recv_state));
