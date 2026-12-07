@@ -820,6 +820,7 @@
            'direct-io',
            { 'name': 'x-rdma-chunk-size', 'features': [ 'unstable' ] },
            'cpr-exec-command',
+           'handshake',
            { 'name': 'local', 'features': [ 'unstable' ] } ] }
 
 ##
@@ -1011,6 +1012,12 @@
 #     local migration optimizations.  This will be documented against
 #     the device backends where it applies.  (Since 11.2)
 #
+# @handshake: Enable the handshake process at setup phase.  Only
+#     used in socket based migrations and ignored otherwise.  During
+#     the handshake phase, both source and destination QEMUs will
+#     communicate and define the protocols to be used in the follow
+#     up migration procedure.  (Since 12.0)
+#
 # Features:
 #
 # @unstable: Members @local, @x-checkpoint-delay, @x-rdma-chunk-size,
@@ -1053,6 +1060,7 @@
             '*x-rdma-chunk-size': { 'type': 'uint64',
                                     'features': [ 'unstable' ] },
             '*cpr-exec-command': [ 'str' ],
+            '*handshake': 'bool',
             '*local': { 'type': 'bool',
                         'features': [ 'unstable' ] } } }
 

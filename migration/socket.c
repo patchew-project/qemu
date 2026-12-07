@@ -30,6 +30,7 @@
 #include "options.h"
 #include "qapi/clone-visitor.h"
 #include "qapi/qapi-visit-sockets.h"
+#include "handshake.h"
 
 struct SocketOutgoingArgs {
     SocketAddress *saddr;
@@ -86,6 +87,8 @@ void socket_connect_outgoing(MigrationState *s, SocketAddress *saddr,
     QIOChannelSocket *sioc = qio_channel_socket_new();
     struct SocketConnectData *data = g_new0(struct SocketConnectData, 1);
     SocketAddress *addr = QAPI_CLONE(SocketAddress, saddr);
+
+    migration_handshake_enable();
 
     data->s = s;
 
@@ -162,6 +165,8 @@ void socket_connect_incoming(SocketAddress *saddr, Error **errp)
     MigrationIncomingState *mis = migration_incoming_get_current();
     size_t i;
     int num = socket_get_max_channels();
+
+    migration_handshake_enable();
 
     qio_net_listener_set_name(listener, "migration-socket-listener");
 

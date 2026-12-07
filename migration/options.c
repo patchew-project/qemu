@@ -134,6 +134,8 @@ const Property migration_properties[] = {
                       DEFAULT_MIGRATE_CPU_THROTTLE_INCREMENT),
     DEFINE_PROP_BOOL("x-cpu-throttle-tailslow", MigrationState,
                       parameters.cpu_throttle_tailslow, false),
+    DEFINE_PROP_BOOL("handshake", MigrationState,
+                     parameters.handshake, false),
     DEFINE_PROP_SIZE("x-max-bandwidth", MigrationState,
                       parameters.max_bandwidth, MAX_THROTTLE),
     DEFINE_PROP_SIZE("avail-switchover-bandwidth", MigrationState,
@@ -974,6 +976,13 @@ int migrate_multifd_zlib_level(void)
     return s->parameters.multifd_zlib_level;
 }
 
+bool migrate_handshake(void)
+{
+    MigrationState *s = migrate_get_current();
+
+    return s->handshake_enabled;
+}
+
 int migrate_multifd_qatzip_level(void)
 {
     MigrationState *s = migrate_get_current();
@@ -1163,6 +1172,7 @@ static void migrate_mark_all_params_present(MigrationParameters *p)
         &p->has_x_vcpu_dirty_limit_period, &p->has_vcpu_dirty_limit,
         &p->has_mode, &p->has_zero_page_detection, &p->has_direct_io,
         &p->has_x_rdma_chunk_size, &p->has_cpr_exec_command, &p->has_local,
+        &p->has_handshake,
     };
 
     len = ARRAY_SIZE(has_fields);

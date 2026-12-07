@@ -754,6 +754,10 @@ void hmp_migrate_set_parameter(MonitorHMP *hmp, const QDict *qdict)
         p->has_x_rdma_chunk_size = true;
         visit_type_size(v, param, &p->x_rdma_chunk_size, &err);
         break;
+    case MIGRATION_PARAMETER_HANDSHAKE:
+        p->has_handshake = true;
+        visit_type_bool(v, param, &p->handshake, &err);
+        break;
     case MIGRATION_PARAMETER_CPR_EXEC_COMMAND: {
         /*
          * NOTE: g_autofree will only auto g_free() the strv array when

@@ -584,6 +584,14 @@ struct MigrationState {
      * anything as input.
      */
     bool has_block_bitmap_mapping;
+
+    /*
+     * NOTE: the @handshake parameter in migration parameters controls
+     * general enablement of the feature.  Here, @handshake_enabled is set
+     * only if finally enabled in this migration (e.g. only set on socket
+     * migrations).
+     */
+    bool handshake_enabled;
 };
 
 void migrate_set_state(MigrationStatus *state, MigrationStatus old_state,
