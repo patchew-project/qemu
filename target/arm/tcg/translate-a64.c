@@ -544,6 +544,9 @@ static inline bool use_goto_tb(DisasContext *s, uint64_t dest)
     if (s->ss_active) {
         return false;
     }
+    if (s->tbflags_invalid) {
+        return false;
+    }
     return translator_use_goto_tb(&s->base, dest);
 }
 
