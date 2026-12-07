@@ -3075,6 +3075,37 @@ static int postcopy_resume_handshake(MigrationState *s)
     return -1;
 }
 
+static bool migration_outgoing_resume(MigrationState *s, Error **errp)
+{
+    ERRP_GUARD();
+
+    /* Resume only happens with postcopy */
+    migration_rate_set(migrate_max_postcopy_bandwidth());
+
+    if (!qemu_file_set_blocking(s->to_dst_file, true, errp)) {
+        return false;
+    }
+
+    assert(migrate_postcopy_ram());
+    open_return_path_on_source(s);
+
+    /*
+     * This needs to be done before resuming a postcopy.  Note: for newer
+     * QEMUs we will delay the channel creation until postcopy_start(), to
+     * avoid disorder of channel creations.
+     */
+    if (migrate_postcopy_preempt() && s->preempt_pre_7_2) {
+        postcopy_preempt_setup(s);
+    }
+
+    /* Wakeup the main migration thread to do the recovery */
+    migrate_set_state(&s->state, MIGRATION_STATUS_POSTCOPY_RECOVER_SETUP,
+                      MIGRATION_STATUS_POSTCOPY_RECOVER);
+    qemu_sem_post(&s->postcopy_pause_sem);
+
+    return true;
+}
+
 /* Return zero if success, or <0 for error */
 static int postcopy_do_resume(MigrationState *s)
 {
@@ -4003,24 +4034,22 @@ done:
 void migration_start_outgoing(MigrationState *s)
 {
     Error *local_err = NULL;
-    uint64_t rate_limit;
-    bool resume = (s->state == MIGRATION_STATUS_POSTCOPY_RECOVER_SETUP);
     int ret;
 
-    if (resume) {
-        /* This is a resumed migration */
-        rate_limit = migrate_max_postcopy_bandwidth();
-    } else {
-        /* This is a fresh new migration */
-        rate_limit = migrate_max_bandwidth();
-
-        /* Notify before starting migration thread */
-        if (migration_call_notifiers(MIG_EVENT_SETUP, &local_err)) {
+    if (s->state == MIGRATION_STATUS_POSTCOPY_RECOVER_SETUP) {
+        if (!migration_outgoing_resume(s, &local_err)) {
             goto fail;
         }
+        /* If resume succeeded, we're done */
+        return;
     }
 
-    migration_rate_set(rate_limit);
+    /* Notify before starting migration thread */
+    if (migration_call_notifiers(MIG_EVENT_SETUP, &local_err)) {
+        goto fail;
+    }
+
+    migration_rate_set(migrate_max_bandwidth());
     if (!qemu_file_set_blocking(s->to_dst_file, true, &local_err)) {
         goto fail;
     }
@@ -4032,23 +4061,6 @@ void migration_start_outgoing(MigrationState *s)
      */
     if (migrate_postcopy_ram() || migrate_return_path()) {
         open_return_path_on_source(s);
-    }
-
-    if (resume) {
-        /*
-         * This needs to be done before resuming a postcopy.  Note: for newer
-         * QEMUs we will delay the channel creation until postcopy_start(), to
-         * avoid disorder of channel creations.
-         */
-        if (migrate_postcopy_preempt() && s->preempt_pre_7_2) {
-            postcopy_preempt_setup(s);
-        }
-
-        /* Wakeup the main migration thread to do the recovery */
-        migrate_set_state(&s->state, MIGRATION_STATUS_POSTCOPY_RECOVER_SETUP,
-                          MIGRATION_STATUS_POSTCOPY_RECOVER);
-        qemu_sem_post(&s->postcopy_pause_sem);
-        return;
     }
 
     if (migrate_mode_is_cpr()) {
