@@ -61,6 +61,7 @@ struct NBDClientConnection {
     /* All further fields are accessed only under mutex */
     bool running; /* thread is running now */
     bool detached; /* thread is detached and should cleanup the state */
+    guint channel_tag; /* parked channel watched tag, 0 if not watched */
 
     /*
      * wait_co: if non-NULL, which coroutine to wake in
@@ -106,11 +107,42 @@ NBDClientConnection *nbd_client_connection_new(const SocketAddress *saddr,
     return conn;
 }
 
+/* Called with conn->mutex held. */
+static void nbd_client_connection_unwatch_close(NBDClientConnection *conn)
+{
+    if (conn->channel_tag == 0) {
+        return;
+    }
+
+    g_source_remove(conn->channel_tag);
+    conn->channel_tag = 0;
+}
+
+/*
+ * Called with conn->mutex held, or by the connect thread while it owns the
+ * channels.
+ */
+static void nbd_client_connection_drop_channel(NBDClientConnection *conn)
+{
+    QIOChannel *ioc;
+
+    assert(conn->sioc);
+    ioc = conn->ioc ?: QIO_CHANNEL(conn->sioc);
+
+    nbd_client_connection_unwatch_close(conn);
+
+    qio_channel_close(ioc, NULL);
+    object_unref(OBJECT(conn->ioc));
+    object_unref(OBJECT(conn->sioc));
+
+    conn->ioc = NULL;
+    conn->sioc = NULL;
+}
+
 static void nbd_client_connection_do_free(NBDClientConnection *conn)
 {
     if (conn->sioc) {
-        qio_channel_close(QIO_CHANNEL(conn->sioc), NULL);
-        object_unref(OBJECT(conn->sioc));
+        nbd_client_connection_drop_channel(conn);
     }
     error_free(conn->err);
     qapi_free_SocketAddress(conn->saddr);
@@ -119,6 +151,50 @@ static void nbd_client_connection_do_free(NBDClientConnection *conn)
     g_free(conn->initial_info.x_dirty_bitmap);
     g_free(conn->initial_info.name);
     g_free(conn);
+}
+
+static gboolean nbd_client_connection_watch_close_cb(QIOChannel *ioc,
+                                                     GIOCondition cond,
+                                                     gpointer opaque)
+{
+    NBDClientConnection *conn = opaque;
+    char c;
+    ssize_t len;
+    QIOChannel *conn_ioc;
+
+    WITH_QEMU_LOCK_GUARD(&conn->mutex) {
+        if (g_source_is_destroyed(g_main_current_source())) {
+            return G_SOURCE_REMOVE;   /* stale: don't touch conn */
+        }
+        assert(!conn->running && conn->sioc);
+
+        if (cond & G_IO_IN) {
+            conn_ioc = conn->ioc ?: QIO_CHANNEL(conn->sioc);
+            len = qio_channel_read(conn_ioc, &c, 1, NULL);
+            if (len == QIO_CHANNEL_ERR_BLOCK) {
+                return G_SOURCE_CONTINUE;
+            }
+        }
+
+        nbd_client_connection_drop_channel(conn);
+    }
+    return G_SOURCE_REMOVE;
+}
+
+/* Called with conn->mutex held. */
+static void nbd_client_connection_watch_close(NBDClientConnection *conn)
+{
+    QIOChannel *ioc;
+
+    if (!conn->sioc || !conn->do_negotiation) {
+        return;
+    }
+
+    ioc = conn->ioc ?: QIO_CHANNEL(conn->sioc);
+    assert(!conn->channel_tag);
+    conn->channel_tag = qio_channel_add_watch(
+        ioc, G_IO_HUP | G_IO_IN,
+        nbd_client_connection_watch_close_cb, conn, NULL);
 }
 
 /*
@@ -195,6 +271,13 @@ static void *connect_thread_func(void *opaque)
                           conn->tlscreds, conn->tlshostname,
                           &conn->ioc, &local_err);
 
+        if (ret == 0 &&
+            !qio_channel_set_blocking(
+                conn->ioc ?: QIO_CHANNEL(conn->sioc), false, &local_err)) {
+            nbd_client_connection_drop_channel(conn);
+            ret = -1;
+        }
+
         /*
          * conn->updated_info will finally be returned to the user. Clear the
          * pointers to our internally allocated strings, which are IN parameters
@@ -226,6 +309,7 @@ static void *connect_thread_func(void *opaque)
             }
         }
 
+        nbd_client_connection_watch_close(conn);
         break;
     }
 
@@ -279,6 +363,8 @@ static QIOChannel *
 nbd_client_connection_take_channel(NBDClientConnection *conn,
                                    NBDExportInfo *info)
 {
+    nbd_client_connection_unwatch_close(conn);
+
     if (conn->do_negotiation) {
         memcpy(info, &conn->updated_info, sizeof(*info));
         if (conn->ioc) {
