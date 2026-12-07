@@ -71,6 +71,7 @@ static NotifierList exit_notifiers =
     NOTIFIER_LIST_INITIALIZER(exit_notifiers);
 
 static RunState current_run_state = RUN_STATE_PRELAUNCH;
+static bool guest_state_rebuilt;
 
 /* We use RUN_STATE__MAX but any invalid value will do */
 static RunState vmstop_requested = RUN_STATE__MAX;
@@ -197,6 +198,11 @@ static bool runstate_valid_transitions[RUN_STATE__MAX][RUN_STATE__MAX];
 bool runstate_check(RunState state)
 {
     return current_run_state == state;
+}
+
+bool guest_state_was_rebuilt(void)
+{
+    return guest_state_rebuilt;
 }
 
 static void transitions_set_valid(const RunStateTransition *rst)
@@ -672,7 +678,7 @@ void qemu_system_reset(ShutdownCause reason)
     AccelClass *ac = ACCEL_GET_CLASS(current_accel());
     bool force_vmfd_change =
         current_machine ? current_machine->new_accel_vmfd_on_reset : false;
-    bool guest_state_rebuilt = false;
+    guest_state_rebuilt = false;
     int ret;
     ResetType type;
 
