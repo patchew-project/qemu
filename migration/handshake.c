@@ -18,7 +18,9 @@
 #include "qobject/json-parser.h"
 #include "qobject/qjson.h"
 #include "qobject/qdict.h"
+#include "qobject/qlist.h"
 #include "qobject/qobject.h"
+#include "qobject/qstring.h"
 #include "trace.h"
 
 /* Magic for all messages to "eXchange MIGration" information, aka, handshake */
@@ -33,6 +35,26 @@ typedef struct {
     uint32_t magic;
     uint32_t len;
 } QEMU_PACKED MigHandshakeMsgHeader;
+
+typedef struct {
+    const char *name;
+    outgoing_handler outgoing_handler;
+    incoming_handler incoming_handler;
+    /*
+     * If this feature needs to happen during a postcopy recovery?
+     * In most cases, this should be no..
+     */
+    bool postcopy_recovery_enabled;
+    /* Internally used only, feature provider can ignore this */
+    bool incoming_enabled;
+} MigHandshakeFeature;
+
+static MigHandshakeFeature handshake_features[] = {
+    { 0 },
+};
+
+#define  HANDSHAKE_FEATURES_FOREACH(feature)  \
+    for (feature = handshake_features; feature->name; feature++)
 
 /*
  * Send one handshake message ({"type": TYPE, "contents": CONTENTS }).
@@ -207,6 +229,66 @@ static bool handshake_msg_recv(QIOChannel *ioc, const char **typep,
     return true;
 }
 
+/**
+ * qlist_str_contains(): Whether @qlist contains the string @str
+ *
+ * Entries that are not QString are ignored.  A NULL @qlist or @str
+ * contains nothing.  It doesn't care how many times a string entry will
+ * appear (once or multiple times).
+ */
+static bool qlist_str_contains(const QList *qlist, const char *str)
+{
+    QListEntry *entry;
+
+    if (!qlist || !str) {
+        return false;
+    }
+
+    QLIST_FOREACH_ENTRY(qlist, entry) {
+        QString *qstr = qobject_to(QString, qlist_entry_obj(entry));
+
+        if (qstr && strcmp(qstring_get_str(qstr), str) == 0) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/**
+ * qlist_str_subset(): Intersection of the strings in @qlist1 and @qlist2
+ *
+ * Returns a new QList containing the strings found in both lists, with no
+ * duplications.  Entries that are not QString are ignored.
+ */
+static QList *qlist_str_subset(const QList *qlist1, const QList *qlist2)
+{
+    QList *result = qlist_new();
+    QListEntry *entry;
+
+    if (!qlist1 || !qlist2) {
+        return result;
+    }
+
+    QLIST_FOREACH_ENTRY(qlist1, entry) {
+        QString *qstr = qobject_to(QString, qlist_entry_obj(entry));
+        const char *val;
+
+        if (!qstr) {
+            continue;
+        }
+        val = qstring_get_str(qstr);
+
+        /* Check qlist2 and guard against duplicates in result */
+        if (qlist_str_contains(qlist2, val) &&
+            !qlist_str_contains(result, val)) {
+            qlist_append_str(result, val);
+        }
+    }
+
+    return result;
+}
+
 static bool handshake_ok_send(QIOChannel *ioc, Error **errp)
 {
     return handshake_msg_send(ioc, "ok", NULL, errp);
@@ -358,6 +440,218 @@ static bool migration_handshake_init_incoming(QIOChannel *ioc, Error **errp)
     return true;
 }
 
+static bool handshake_features_list_send(QIOChannel *ioc, QList *list,
+                                         Error **errp)
+{
+    g_autoptr(QDict) dict = qdict_new();
+
+    qdict_put_obj(dict, "features", qobject_ref(QOBJECT(list)));
+
+    if (!handshake_msg_send(ioc, "features-list", dict, errp)) {
+        return false;
+    }
+
+    return true;
+}
+
+static bool handshake_features_list_recv(QIOChannel *ioc, QList **listp,
+                                         Error **errp)
+{
+    g_autofree const char *type = NULL;
+    g_autoptr(QDict) dict = NULL;
+    QList *list;
+
+    if (!handshake_msg_recv(ioc, &type, &dict, errp)) {
+        return false;
+    }
+
+    if (strcmp(type, "features-list")) {
+        error_setg(errp, "Expected message 'features-list' (rather than '%s')",
+                   type);
+        return false;
+    }
+
+    if (!dict) {
+        error_setg(errp, "Expected 'features' for 'features-list' message");
+        return false;
+    }
+
+    list = qobject_to(QList, qdict_get(dict, "features"));
+    if (!list) {
+        error_setg(errp, "Missing 'features' in 'features-list' message");
+        return false;
+    }
+
+    if (listp) {
+        *listp = qobject_ref(list);
+    }
+
+    return true;
+}
+
+static MigHandshakeFeature *handshake_feature_get(const char *name)
+{
+    MigHandshakeFeature *feature;
+
+    HANDSHAKE_FEATURES_FOREACH(feature) {
+        if (!strcmp(feature->name, name)) {
+            return feature;
+        }
+    }
+
+    return NULL;
+}
+
+static bool
+handshake_feature_msg_send(QIOChannel *ioc, const char *type,
+                           const char *feat, Error **errp)
+{
+    g_autoptr(QDict) dict = qdict_new();
+
+    qdict_put_obj(dict, "name", QOBJECT(qstring_from_str(feat)));
+
+    if (!handshake_msg_send(ioc, type, dict, errp)) {
+        return false;
+    }
+
+    if (!handshake_ok_recv(ioc, errp)) {
+        return false;
+    }
+
+    return true;
+}
+
+/* Caller needs to g_free() the string when returned */
+static const char *
+handshake_feature_msg_recv(QIOChannel *ioc, const char *expected, Error **errp)
+{
+    g_autoptr(QDict) dict = NULL;
+    g_autofree const char *type = NULL;
+    const char *name;
+
+    if (!handshake_msg_recv(ioc, &type, &dict, errp)) {
+        return NULL;
+    }
+
+    if (strcmp(type, expected)) {
+        error_setg(errp, "Expected message '%s', got '%s' instead",
+                   expected, type);
+        return NULL;
+    }
+
+    if (!dict) {
+        error_setg(errp, "Expected 'name' for '%s' message", expected);
+        return NULL;
+    }
+
+    name = qdict_get_try_str(dict, "name");
+    if (!name) {
+        error_setg(errp, "No feature name found");
+        return NULL;
+    }
+
+    if (!handshake_feature_get(name)) {
+        error_setg(errp, "Feature '%s' unsupported", name);
+        return NULL;
+    }
+
+    if (!handshake_ok_send(ioc, errp)) {
+        return NULL;
+    }
+
+    return g_strdup(name);
+}
+
+static bool
+handshake_feature_outgoing(MigrationState *s, QIOChannel *ioc,
+                           const char *name, Error **errp)
+{
+    MigHandshakeFeature *feature = handshake_feature_get(name);
+
+    /*
+     * Since we're initiating the handshake, when reaching here, we must
+     * have verified the feature exists
+     */
+    assert(feature);
+
+    if (!handshake_feature_msg_send(ioc, "feature-start", name, errp)) {
+        return false;
+    }
+
+    if (!feature->outgoing_handler(s, ioc, errp)) {
+        return false;
+    }
+
+    if (!handshake_feature_msg_send(ioc, "feature-end", name, errp)) {
+        return false;
+    }
+
+    return true;
+}
+
+static bool
+handshake_feature_incoming(MigrationIncomingState *mis, QIOChannel *ioc,
+                           Error **errp)
+{
+    g_autofree const char *name = NULL;
+    g_autofree const char *name2 = NULL;
+    MigHandshakeFeature *feature;
+
+    name = handshake_feature_msg_recv(ioc, "feature-start", errp);
+    if (!name) {
+        return false;
+    }
+
+    feature = handshake_feature_get(name);
+    if (!feature) {
+        /*
+         * This shouldn't happen, but still be careful on incoming side
+         * because logically anything can happen
+         */
+        error_setg(errp, "Feature '%s' unsupported", name);
+        return false;
+    }
+
+    if (!feature->incoming_handler(mis, ioc, errp)) {
+        return false;
+    }
+
+    name2 = handshake_feature_msg_recv(ioc, "feature-end", errp);
+    if (!name2) {
+        return false;
+    }
+
+    if (strcmp(name, name2)) {
+        error_setg(errp, "Getting unpaired 'feature-end' (%s != %s)",
+                   name, name2);
+        return false;
+    }
+
+    return true;
+}
+
+/* Owner needs to free the QList* returned */
+static QList *handshake_features_list_get(void)
+{
+    MigHandshakeFeature *feature;
+    QList *qlist = qlist_new();
+
+    HANDSHAKE_FEATURES_FOREACH(feature) {
+        if (migration_in_postcopy()) {
+            /*
+             * Handshake only happens during postcopy recovery, only
+             * select the ones that are enabled for it.
+             */
+            if (!feature->postcopy_recovery_enabled) {
+                continue;
+            }
+        }
+        qlist_append_str(qlist, feature->name);
+    }
+
+    return qlist;
+}
+
 void migration_handshake_enable(void)
 {
     MigrationState *s = migrate_get_current();
@@ -366,6 +660,181 @@ void migration_handshake_enable(void)
     if (s->parameters.handshake) {
         s->handshake_enabled = true;
     }
+}
+
+/*
+ * Implementation of handshake v1: exchange list of sub-features, and run
+ * each of them.  After both sides know features supported on each other,
+ * they can find the subset of features and enable them.  Either side can
+ * remove some feature, or decide to fail the migration if some feature is
+ * required instead.
+ *
+ * # Source sends its own list of features
+ * Send: { "type": "features-list",
+ *         "contents": { "features": [ "feat1", "feat2", "feat3", ... ] } }
+ *
+ * # Dest responds with its preferred list of features
+ * Recv: { "type": "features-list",
+ *         "contents": { "features": [ "feat1", "feat2", "feat4", ... ] } }
+ *
+ * # Source sends final list of features to use
+ * Send: { "type": "features-list",
+ *         "contents": { "features": [ "feat1", "feat2" ] } }
+ *
+ * # Dest ack
+ * Recv: { "type": "ok" }
+ *
+ * (for each feature... do below)
+ *
+ * # Source starts handshake feature "feat1"
+ * Send: { "type": "feature-start", "contents": { "name": "feat1" } }
+ *
+ * # Dest ack
+ * Recv: { "type": "ok" }
+ *
+ * # (feature protocol happens...)
+ *
+ * # Source ends the handshake process of "feat1"
+ * Send: { "type": "feature-end", "contents": { "name": "feat1" } }
+ *
+ * # Dest ack
+ * Recv: { "type": "ok" }
+ *
+ * (after running all features...)
+ *
+ * # Source says, handshake all complete
+ * Send: { "type": "handshake-complete" }
+ *
+ * # Dest ack
+ * Recv: { "type": "ok" }
+ */
+static bool migration_handshake_v1(MigrationState *s, QIOChannel *ioc,
+                                   Error **errp)
+{
+    g_autoptr(QList) src_list = handshake_features_list_get();
+    g_autoptr(QList) dst_list = NULL;
+    g_autoptr(QList) min_list = NULL;
+    QListEntry *entry;
+
+    if (!handshake_features_list_send(ioc, src_list, errp)) {
+        return false;
+    }
+
+    if (!handshake_features_list_recv(ioc, &dst_list, errp)) {
+        return false;
+    }
+
+    /*
+     * Normally, dest QEMU should have already removed unsupported
+     * features, but still.. do not trust it to happen.
+     */
+    min_list = qlist_str_subset(src_list, dst_list);
+    if (!handshake_features_list_send(ioc, min_list, errp)) {
+        return false;
+    }
+
+    if (!handshake_ok_recv(ioc, errp)) {
+        return false;
+    }
+
+    QLIST_FOREACH_ENTRY(min_list, entry) {
+        QString *qstr = qobject_to(QString, qlist_entry_obj(entry));
+
+        if (!handshake_feature_outgoing(s, ioc, qstring_get_str(qstr), errp)) {
+            return false;
+        }
+    }
+
+    if (!handshake_msg_send(ioc, "handshake-complete", NULL, errp)) {
+        return false;
+    }
+
+    if (!handshake_ok_recv(ioc, errp)) {
+        return false;
+    }
+
+    return true;
+}
+
+static bool migration_handshake_v1_incoming(MigrationIncomingState *mis,
+                                            QIOChannel *ioc, Error **errp)
+{
+    g_autoptr(QList) src_list = NULL;
+    g_autoptr(QList) dst_list = handshake_features_list_get();
+    g_autoptr(QList) min_list = NULL;
+    g_autoptr(QList) final_list = NULL;
+    g_autofree const char *type = NULL;
+    MigHandshakeFeature *feature;
+    uint32_t features = 0;
+    QListEntry *entry;
+
+    if (!handshake_features_list_recv(ioc, &src_list, errp)) {
+        return false;
+    }
+
+    /* Currently use the simplest protocol: enable subset of features */
+    min_list = qlist_str_subset(src_list, dst_list);
+    if (!handshake_features_list_send(ioc, min_list, errp)) {
+        return false;
+    }
+
+    if (!handshake_features_list_recv(ioc, &final_list, errp)) {
+        return false;
+    }
+
+    /* Disable all and enable one by one */
+    HANDSHAKE_FEATURES_FOREACH(feature) {
+        feature->incoming_enabled = false;
+    }
+
+    /* Verify we support all features in the final list */
+    QLIST_FOREACH_ENTRY(final_list, entry) {
+        QString *qstr = qobject_to(QString, qlist_entry_obj(entry));
+        const char *name = qstring_get_str(qstr);
+
+        feature = handshake_feature_get(name);
+        if (!feature) {
+            error_setg(errp, "Feature '%s' in final list isn't supported",
+                       name);
+            return false;
+        }
+
+        if (feature->incoming_enabled) {
+            error_setg(errp, "Duplicated feature '%s' in the list",
+                       feature->name);
+            return false;
+        }
+
+        feature->incoming_enabled = true;
+        features++;
+    }
+
+    /* Verified all features, ACK */
+    if (!handshake_ok_send(ioc, errp)) {
+        return false;
+    }
+
+    /* Source QEMU can drive the handshake features in any order */
+    while (features--) {
+        if (!handshake_feature_incoming(mis, ioc, errp)) {
+            return false;
+        }
+    }
+
+    if (!handshake_msg_recv(ioc, &type, NULL, errp)) {
+        return false;
+    }
+
+    if (strcmp(type, "handshake-complete")) {
+        error_setg(errp, "Expected 'handshake-complete', got '%s'", type);
+        return false;
+    }
+
+    if (!handshake_ok_send(ioc, errp)) {
+        return false;
+    }
+
+    return true;
 }
 
 bool migration_handshake_outgoing(MigrationState *s, Error **errp)
@@ -377,6 +846,10 @@ bool migration_handshake_outgoing(MigrationState *s, Error **errp)
     assert(s->rp_state.from_dst_file == NULL);
 
     if (!migration_handshake_init(ioc, errp)) {
+        return false;
+    }
+
+    if (!migration_handshake_v1(s, ioc, errp)) {
         return false;
     }
 
@@ -392,6 +865,10 @@ bool migration_handshake_incoming(MigrationIncomingState *mis, Error **errp)
     assert(mis->to_src_file == NULL);
 
     if (!migration_handshake_init_incoming(ioc, errp)) {
+        return false;
+    }
+
+    if (!migration_handshake_v1_incoming(mis, ioc, errp)) {
         return false;
     }
 

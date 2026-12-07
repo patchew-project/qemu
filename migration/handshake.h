@@ -8,6 +8,13 @@
 #ifndef MIGRATION_HANDSHAKE_H
 #define MIGRATION_HANDSHAKE_H
 
+#include "channel.h"
+
+typedef bool (*outgoing_handler)(MigrationState *s, QIOChannel *ioc,
+                                 Error **errp);
+typedef bool (*incoming_handler)(MigrationIncomingState *mis, QIOChannel *ioc,
+                                 Error **errp);
+
 /* Source QEMU entrance of handshake code, who drives the handshake */
 bool migration_handshake_outgoing(MigrationState *s, Error **errp);
 
