@@ -480,6 +480,7 @@ static void e1000e_pci_realize(PCIDevice *pci_dev, Error **errp)
         hw_error("Failed to initialize AER capability");
     }
 
+    pcie_cap_deverr_init(pci_dev);
     pcie_dev_ser_num_init(pci_dev, e1000e_dsn_offset,
                           e1000e_gen_dsn(macaddr));
 

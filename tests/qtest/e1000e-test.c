@@ -25,6 +25,7 @@
 
 
 #include "qemu/osdep.h"
+#include "standard-headers/linux/pci_regs.h"
 #include "libqtest-single.h"
 #include "libqos/pci-pc.h"
 #include "net/eth.h"
@@ -181,6 +182,26 @@ static void test_e1000e_hotplug(void *obj, void *data, QGuestAllocator * alloc)
     qpci_unplug_acpi_device_test(qts, "e1000e_net", 0x06);
 }
 
+static void test_e1000e_aer(void *obj, void *data, QGuestAllocator *alloc)
+{
+    QE1000E_PCI *e1000e = obj;
+    QPCIDevice *dev = &e1000e->pci_dev;
+    uint8_t cap;
+    uint8_t devctl, error_mask;
+
+    cap = qpci_find_capability(dev, PCI_CAP_ID_EXP, 0);
+    g_assert_cmpuint(cap, !=, 0);
+
+    error_mask = PCI_EXP_DEVCTL_CERE | PCI_EXP_DEVCTL_NFERE |
+           PCI_EXP_DEVCTL_FERE | PCI_EXP_DEVCTL_URRE;
+
+    devctl = qpci_config_readw(dev, cap + PCI_EXP_DEVCTL);
+    qpci_config_writew(dev, cap + PCI_EXP_DEVCTL, devctl | error_mask);
+    g_assert_cmphex(qpci_config_readw(dev, cap + PCI_EXP_DEVCTL) & error_mask,
+                        ==, error_mask);
+
+}
+
 static void data_test_clear(void *sockets)
 {
     int *test_sockets = sockets;
@@ -216,6 +237,7 @@ static void register_e1000e_test(void)
     qos_add_test("multiple_transfers", "e1000e",
                       test_e1000e_multiple_transfers, &opts);
     qos_add_test("hotplug", "e1000e", test_e1000e_hotplug, &opts);
+    qos_add_test("aer", "e1000e", test_e1000e_aer, &opts);
 }
 
 libqos_init(register_e1000e_test);
