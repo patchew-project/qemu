@@ -42,24 +42,21 @@ enum VhostUserProtocolFeature {
 
 /**
  * VhostUserHostNotifier - notifier information for one queue
- * @rcu: rcu_head for cleanup
+ * @rcu: rcu_head for freeing the notifier only on destroy
  * @mr: memory region of notifier
  * @addr: current mapped address
- * @unmap_addr: address to be un-mapped
- * @idx: virtioqueue index
+ * @idx: virtqueue index
  *
- * The VhostUserHostNotifier entries are re-used. When an old mapping
- * is to be released it is moved to @unmap_addr and @addr is replaced.
- * Once the RCU process has completed the unmap @unmap_addr is
- * cleared.
+ * VhostUserHostNotifier entries are reused when a notifier's
+ * mapping is retired without waiting for the RCU grace period.
+ * A record is created to store the old address that is waiting
+ * for the RCU callback to run after the RCU grace period.
  */
 typedef struct VhostUserHostNotifier {
     struct rcu_head rcu;
     MemoryRegion mr;
     void *addr;
-    void *unmap_addr;
     int idx;
-    bool destroy;
 } VhostUserHostNotifier;
 
 /**

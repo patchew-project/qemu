@@ -314,6 +314,11 @@ typedef struct VhostUserMsg {
     VhostUserPayload payload;
 } QEMU_PACKED VhostUserMsg;
 
+typedef struct VhostUserRemoveAddr {
+    struct rcu_head rcu;
+    void *addr;
+} VhostUserRemoveAddr;
+
 static VhostUserMsg m __attribute__ ((unused));
 #define VHOST_USER_HDR_SIZE (sizeof(VhostUserHeader))
 
@@ -1298,23 +1303,26 @@ static int vhost_user_set_vring_num(struct vhost_dev *dev,
     return vhost_set_vring(dev, VHOST_USER_SET_VRING_NUM, ring, false);
 }
 
-static void vhost_user_host_notifier_free(VhostUserHostNotifier *n)
+static void vhost_user_remove_addr_free(VhostUserRemoveAddr *nra)
 {
-    if (n->unmap_addr) {
-        munmap(n->unmap_addr, qemu_real_host_page_size());
-        n->unmap_addr = NULL;
-    }
-    if (n->destroy) {
-        memory_region_transaction_begin();
-        object_unparent(OBJECT(&n->mr));
-        memory_region_transaction_commit();
-        g_free(n);
-    }
+    munmap(nra->addr, qemu_real_host_page_size());
+    g_free(nra);
+}
+
+static void vhost_user_host_notifier_destroy(VhostUserHostNotifier *n)
+{
+    memory_region_transaction_begin();
+    object_unparent(OBJECT(&n->mr));
+    memory_region_transaction_commit();
+    g_free(n);
 }
 
 /*
- * clean-up function for notifier, will finally free the structure
- * under rcu.
+ * Clean-up function for a notifier. A live mapping is removed and
+ * the address is stored in a record to be unmapped by RCU. An RCU
+ * callback destroys and frees the notifier struct and its memory
+ * region after the RCU grace period and when the destroy parameter
+ * is true.
  */
 static void vhost_user_host_notifier_remove(VhostUserHostNotifier *n,
                                             VirtIODevice *vdev, bool destroy)
@@ -1328,17 +1336,20 @@ static void vhost_user_host_notifier_remove(VhostUserHostNotifier *n,
     }
 
     if (n->addr) {
+        VhostUserRemoveAddr *n_rem_addr = g_new0(VhostUserRemoveAddr, 1);
         if (vdev) {
             memory_region_transaction_begin();
             virtio_queue_set_host_notifier_mr(vdev, n->idx, &n->mr, false);
             memory_region_transaction_commit();
         }
-        assert(!n->unmap_addr);
-        n->unmap_addr = n->addr;
+        n_rem_addr->addr = n->addr;
         n->addr = NULL;
+        call_rcu(n_rem_addr, vhost_user_remove_addr_free, rcu);
     }
-    n->destroy = destroy;
-    call_rcu(n, vhost_user_host_notifier_free, rcu);
+
+    if (destroy) {
+        call_rcu(n, vhost_user_host_notifier_destroy, rcu);
+    }
 }
 
 static int vhost_user_set_vring_base(struct vhost_dev *dev,
