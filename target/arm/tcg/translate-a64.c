@@ -1777,6 +1777,42 @@ static inline void gen_check_sp_alignment(DisasContext *s)
      */
 }
 
+static void set_btype_for_b(DisasContext *s, int64_t diff)
+{
+    if (dc_isar_feature(aa64_btie, s)) {
+        uint32_t small_disp = false;
+        if (diff >= -32768 && diff < 32768) {
+            small_disp = true;
+        }
+        TCGv_i64 pc = tcg_temp_new_i64();
+        gen_pc_plus_diff(s, pc, 0);
+        gen_helper_guarded_page_b(tcg_env, pc,
+            tcg_constant_i32(small_disp));
+        s->btype_set = true;
+        s->tbflags_invalid = true;
+    } else {
+        /* no BTIE: btype = 0 */
+    }
+}
+
+static void set_btype_for_bl(DisasContext *s, int64_t diff)
+{
+    if (dc_isar_feature(aa64_btie, s)) {
+        uint32_t small_disp = false;
+        if (diff >= -32768 && diff < 32768) {
+            small_disp = true;
+        }
+        TCGv_i64 pc = tcg_temp_new_i64();
+        gen_pc_plus_diff(s, pc, 0);
+        gen_helper_guarded_page_bl(tcg_env, pc,
+            tcg_constant_i32(small_disp));
+        s->btype_set = true;
+        s->tbflags_invalid = true;
+    } else {
+        /* no BTIE: btype = 0 */
+    }
+}
+
 /*
  * The instruction disassembly implemented here matches
  * the instruction encoding classifications in chapter C4
@@ -1787,7 +1823,7 @@ static inline void gen_check_sp_alignment(DisasContext *s)
 
 static bool trans_B(DisasContext *s, arg_i *a)
 {
-    reset_btype(s);
+    set_btype_for_b(s, a->imm);
     return gen_direct_branch(s, a->imm);
 }
 
@@ -1801,7 +1837,7 @@ static bool trans_BL(DisasContext *s, arg_i *a)
     }
     tcg_gen_mov_i64(cpu_reg(s, 30), link);
 
-    reset_btype(s);
+    set_btype_for_bl(s, a->imm);
     return gen_direct_branch(s, a->imm);
 }
 

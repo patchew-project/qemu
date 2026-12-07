@@ -1796,3 +1796,34 @@ void HELPER(guarded_page_br)(CPUARMState *env, vaddr pc)
      */
     env->btype = is_guarded_page(env, pc, GETPC()) ? 3 : 1;
 }
+
+/* These are only reached when FEAT_BTIE is enabled */
+void HELPER(guarded_page_b)(CPUARMState *env, vaddr pc, uint32_t small_disp)
+{
+    bool is_egp = is_enhanced_guarded_page(env, pc, GETPC());
+
+    if (is_egp) {
+        env->btype = 0;
+    } else if (small_disp) {
+        /* Small displacement */
+        env->btype = 0;
+    } else {
+        env->btype = 5;
+    }
+}
+
+void HELPER(guarded_page_bl)(CPUARMState *env, vaddr pc, uint32_t small_disp)
+{
+    bool is_egp = is_enhanced_guarded_page(env, pc, GETPC());
+
+    if (is_egp) {
+        if (small_disp) {
+            /* Small displacement */
+            env->btype = 0;
+        } else {
+            env->btype = 6;
+        }
+    } else {
+        env->btype = 6;
+    }
+}
