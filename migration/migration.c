@@ -3107,7 +3107,7 @@ static bool migration_outgoing_resume(MigrationState *s, Error **errp)
 }
 
 /* Return zero if success, or <0 for error */
-static int postcopy_do_resume(MigrationState *s)
+static bool postcopy_do_resume(MigrationState *s, Error **errp)
 {
     int ret;
 
@@ -3117,9 +3117,8 @@ static int postcopy_do_resume(MigrationState *s)
      */
     ret = qemu_savevm_state_resume_prepare(s);
     if (ret) {
-        error_report("%s: resume_prepare() failure detected: %d",
-                     __func__, ret);
-        return ret;
+        error_setg(errp, "resume_prepare() failure detected: %d", ret);
+        return false;
     }
 
     /*
@@ -3131,9 +3130,9 @@ static int postcopy_do_resume(MigrationState *s)
      */
     ret = postcopy_preempt_establish_channel(s);
     if (ret) {
-        error_report("%s: postcopy_preempt_establish_channel(): %d",
-                     __func__, ret);
-        return ret;
+        error_setg(errp, "postcopy_preempt_establish_channel() fail: %d",
+                   ret);
+        return false;
     }
 
     /*
@@ -3142,11 +3141,11 @@ static int postcopy_do_resume(MigrationState *s)
      */
     ret = postcopy_resume_handshake(s);
     if (ret) {
-        error_report("%s: handshake failed: %d", __func__, ret);
-        return ret;
+        error_setg(errp, "handshake failed: %d", ret);
+        return false;
     }
 
-    return 0;
+    return true;
 }
 
 /*
@@ -3203,10 +3202,11 @@ static MigThrError postcopy_pause(MigrationState *s)
         } while (postcopy_is_paused(s->state));
 
         if (s->state == MIGRATION_STATUS_POSTCOPY_RECOVER) {
+            Error *local_err = NULL;
             /* Woken up by a recover procedure. Give it a shot */
 
             /* Do the resume logic */
-            if (postcopy_do_resume(s) == 0) {
+            if (postcopy_do_resume(s, &local_err)) {
                 /* Let's continue! */
                 trace_postcopy_pause_continued();
                 return MIG_THR_ERR_RECOVERED;
@@ -3216,6 +3216,7 @@ static MigThrError postcopy_pause(MigrationState *s)
                  * pause again. Pause is always better than throwing
                  * data away.
                  */
+                error_report_err(local_err);
                 continue;
             }
         } else {
