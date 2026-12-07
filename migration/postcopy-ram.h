@@ -196,6 +196,7 @@ enum PostcopyChannels {
 void postcopy_preempt_new_channel(MigrationIncomingState *mis, QEMUFile *file);
 void postcopy_preempt_setup(MigrationState *s);
 int postcopy_preempt_establish_channel(MigrationState *s);
+int postcopy_preempt_channel_wait(MigrationState *s);
 bool postcopy_is_paused(MigrationStatus status);
 bool try_mark_postcopy_blocktime_begin(MigrationIncomingState *mis,
                                        RAMBlock *rb, ram_addr_t start,

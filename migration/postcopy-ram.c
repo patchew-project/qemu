@@ -2252,6 +2252,12 @@ out:
     postcopy_preempt_send_channel_done(s, ioc, local_err);
 }
 
+int postcopy_preempt_channel_wait(MigrationState *s)
+{
+    qemu_sem_wait(&s->postcopy_qemufile_src_sem);
+    return s->postcopy_qemufile_src ? 0 : -1;
+}
+
 /*
  * This function will kick off an async task to establish the preempt
  * channel, and wait until the connection setup completed.  Returns 0 if
@@ -2273,13 +2279,7 @@ int postcopy_preempt_establish_channel(MigrationState *s)
         postcopy_preempt_setup(s);
     }
 
-    /*
-     * We need the postcopy preempt channel to be established before
-     * starting doing anything.
-     */
-    qemu_sem_wait(&s->postcopy_qemufile_src_sem);
-
-    return s->postcopy_qemufile_src ? 0 : -1;
+    return postcopy_preempt_channel_wait(s);
 }
 
 void postcopy_preempt_setup(MigrationState *s)
