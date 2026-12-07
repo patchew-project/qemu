@@ -564,7 +564,7 @@ static void adjust_LMMIO_mapping(AstroState *s)
 
     /* read LMMIO distributed route and calculate size */
     map_route = s->ioc_ranges[(0x370 - 0x300) / 8] >> 58;
-    map_route = MIN(MAX(map_route, 20), 23);
+    map_route = CLAMP(map_route, 20, 23);
 
     /* calculate size of each mapping, sum of all is 8-64 MB */
     map_size  = 1ULL << map_route;
@@ -697,7 +697,7 @@ static void adjust_GMMIO_mapping(AstroState *s)
     s->ioc_ranges[(0x378 - 0x300) / 8] = map_addr | map_enabled;
 
     map_route = s->ioc_ranges[(0x388 - 0x300) / 8] >> 58; /* GMMIO_DIST_ROUTE */
-    map_route = MIN(MAX(map_route, 29), 33); /* between 4-16 GB total */
+    map_route = CLAMP(map_route, 29, 33); /* between 4-16 GB total */
     map_size  = 1ULL << map_route;      /* size of each mapping */
     align_mask = ~(map_size - 1);
 
