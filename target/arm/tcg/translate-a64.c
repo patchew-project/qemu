@@ -170,8 +170,13 @@ static void set_btype_raw(int val)
 
 static void set_btype(DisasContext *s, int val)
 {
-    /* BTYPE is a 2-bit field, and 0 should be done with reset_btype.  */
-    tcg_debug_assert(val >= 1 && val <= 3);
+    /* BTYPE is a 3-bit field for BTIE, and 0 should be done with reset_btype. */
+    if (dc_isar_feature(aa64_btie, s)) {
+        tcg_debug_assert(val >= 1 && val <= 0b111);
+    } else {
+        tcg_debug_assert(val >= 1 && val <= 3);
+    }
+
     set_btype_raw(val);
     DP_TBFLAG_A64(s->tbflags, BTYPE, val);
     s->btype_set = true;

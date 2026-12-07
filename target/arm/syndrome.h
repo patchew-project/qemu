@@ -452,7 +452,7 @@ static inline uint32_t syn_pactrap(void)
  * ISS encoding for an exception from a Branch Target Identification
  * instruction.
  */
-FIELD(BTI_ISS, BTYPE, 0, 2)
+FIELD(BTI_ISS, BTYPE, 0, 3)
 
 static inline uint32_t syn_btitrap(int btype)
 {
