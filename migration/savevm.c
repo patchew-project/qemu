@@ -3024,6 +3024,14 @@ static bool postcopy_pause_incoming(MigrationIncomingState *mis)
 
     trace_postcopy_pause_incoming_continued();
 
+    /* This should be set already in migration_incoming_setup() */
+    assert(mis->from_src_file);
+    /* Postcopy has standalone thread to do vm load */
+    qemu_file_set_blocking(mis->from_src_file, true, &error_abort);
+
+    /* Re-configure the return path */
+    mis->to_src_file = qemu_file_get_return_path(mis->from_src_file);
+
     return true;
 }
 
