@@ -2063,6 +2063,22 @@ static void sev_handle_reset(Object *obj, ResetType type)
     SevCommonState *sev_common = SEV_COMMON(MACHINE(qdev_get_machine())->cgs);
     SevCommonStateClass *klass = SEV_COMMON_GET_CLASS(sev_common);
 
+    /*
+     * This callback is meant to be executed only for sev-es and sev-snp
+     * guests that are being reset. When the confidential guest is
+     * first initialized, the reset callback is called from
+     * qemu_machine_creation_done() -> qdev_machine_creation_done() ->
+     * qemu_system_reset() -> pc_machine_reset() -> qemu_devices_reset()
+     * At that point, qmp_x_exit_preconfig() -> qmp_cont() -> vm_start()
+     * has not been called yet, so the state of the VM is not in running state
+     * yet.
+     * Therefore, this check makes sure that this function bails out in this
+     * case.
+     * launch_finish() in vm initialization case is called from
+     * qpm_cont() -> vm_start() -> vm_prepare_start() -> vm_state_notify()
+     * which calls handlers registered using qemu_add_vm_change_state_handler()
+     * including sev_vm_state_change().
+     */
     if (!runstate_is_running()) {
         return;
     }
