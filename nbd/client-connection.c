@@ -274,6 +274,27 @@ void nbd_client_connection_release(NBDClientConnection *conn)
     }
 }
 
+/* Called with conn->mutex held. */
+static QIOChannel *
+nbd_client_connection_take_channel(NBDClientConnection *conn,
+                                   NBDExportInfo *info)
+{
+    if (conn->do_negotiation) {
+        memcpy(info, &conn->updated_info, sizeof(*info));
+        if (conn->ioc) {
+            /* TLS channel now has own reference to parent */
+            object_unref(OBJECT(conn->sioc));
+            conn->sioc = NULL;
+
+            return g_steal_pointer(&conn->ioc);
+        }
+    }
+
+    assert(!conn->ioc);
+
+    return QIO_CHANNEL(g_steal_pointer(&conn->sioc));
+}
+
 /*
  * Get a new connection in context of @conn:
  *   if the thread is running, wait for completion
@@ -310,20 +331,7 @@ nbd_co_establish_connection(NBDClientConnection *conn, NBDExportInfo *info,
         if (!conn->running) {
             if (conn->sioc) {
                 /* Previous attempt finally succeeded in background */
-                if (conn->do_negotiation) {
-                    memcpy(info, &conn->updated_info, sizeof(*info));
-                    if (conn->ioc) {
-                        /* TLS channel now has own reference to parent */
-                        object_unref(OBJECT(conn->sioc));
-                        conn->sioc = NULL;
-
-                        return g_steal_pointer(&conn->ioc);
-                    }
-                }
-
-                assert(!conn->ioc);
-
-                return QIO_CHANNEL(g_steal_pointer(&conn->sioc));
+                return nbd_client_connection_take_channel(conn, info);
             }
 
             conn->running = true;
@@ -382,20 +390,7 @@ nbd_co_establish_connection(NBDClientConnection *conn, NBDExportInfo *info,
                 return NULL;
             }
 
-            if (conn->do_negotiation) {
-                memcpy(info, &conn->updated_info, sizeof(*info));
-                if (conn->ioc) {
-                    /* TLS channel now has own reference to parent */
-                    object_unref(OBJECT(conn->sioc));
-                    conn->sioc = NULL;
-
-                    return g_steal_pointer(&conn->ioc);
-                }
-            }
-
-            assert(!conn->ioc);
-
-            return QIO_CHANNEL(g_steal_pointer(&conn->sioc));
+            return nbd_client_connection_take_channel(conn, info);
         }
     }
 
