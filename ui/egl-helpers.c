@@ -16,6 +16,8 @@
  */
 #include "qemu/osdep.h"
 
+#include "qemu/bitops.h"
+#include "qemu/bswap.h"
 #include "qemu/drm.h"
 #include "qemu/error-report.h"
 #include "ui/console.h"
@@ -121,9 +123,9 @@ void egl_fb_setup_for_tex(egl_fb *fb, int width, int height,
         glGenFramebuffers(1, &fb->framebuffer);
     }
 
-    glBindFramebuffer(GL_FRAMEBUFFER_EXT, fb->framebuffer);
-    glFramebufferTexture2DEXT(GL_FRAMEBUFFER_EXT, GL_COLOR_ATTACHMENT0_EXT,
-                              GL_TEXTURE_2D, fb->texture, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, fb->framebuffer);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                           GL_TEXTURE_2D, fb->texture, 0);
 }
 
 void egl_fb_setup_new_tex(egl_fb *fb, int width, int height)
@@ -133,7 +135,7 @@ void egl_fb_setup_new_tex(egl_fb *fb, int width, int height)
     glGenTextures(1, &texture);
     glBindTexture(GL_TEXTURE_2D, texture);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height,
-                 0, GL_BGRA, GL_UNSIGNED_BYTE, 0);
+                 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
 
     egl_fb_setup_for_tex(fb, width, height, texture, true);
 }
@@ -188,10 +190,54 @@ static void egl_fb_read_desktop(DisplaySurface *dst, egl_fb *src,
     glPixelStorei(GL_PACK_ROW_LENGTH, 0);
 }
 
+void egl_fb_rgba_to_pixman(uint8_t *data, int stride, int width, int height)
+{
+    /* Convert RGBA bytes to native-endian ARGB, preserving alpha. */
+    for (int y = 0; y < height; y++) {
+        for (int x = 0; x < width; x++) {
+            uint8_t *pixel = data + y * stride + x * 4;
+
+            stl_he_p(pixel, ror32(ldl_be_p(pixel), 8));
+        }
+    }
+}
+
+static void egl_fb_read_gles(DisplaySurface *dst, egl_fb *src,
+                             int x, int y, int w, int h)
+{
+    int stride = surface_stride(dst);
+    uint8_t *data = (uint8_t *)surface_data(dst) + y * stride + x * 4;
+
+    assert(surface_format(dst) == PIXMAN_x8r8g8b8 ||
+           surface_format(dst) == PIXMAN_a8r8g8b8);
+    assert(stride % 4 == 0);
+
+    if (epoxy_gl_version() >= 30) {
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, src->framebuffer);
+        glReadBuffer(GL_COLOR_ATTACHMENT0);
+        glPixelStorei(GL_PACK_ROW_LENGTH, stride / 4);
+        glReadPixels(x, y, w, h, GL_RGBA, GL_UNSIGNED_BYTE, data);
+        glPixelStorei(GL_PACK_ROW_LENGTH, 0);
+    } else {
+        glBindFramebuffer(GL_FRAMEBUFFER, src->framebuffer);
+        for (int row = 0; row < h; row++) {
+            glReadPixels(x, y + row, w, 1, GL_RGBA, GL_UNSIGNED_BYTE,
+                         data + row * stride);
+        }
+    }
+    egl_fb_rgba_to_pixman(data, stride, w, h);
+}
+
 void egl_fb_read(DisplaySurface *dst, egl_fb *src)
 {
-    egl_fb_read_desktop(dst, src, 0, 0,
-                        surface_width(dst), surface_height(dst));
+    int w = surface_width(dst);
+    int h = surface_height(dst);
+
+    if (epoxy_is_desktop_gl()) {
+        egl_fb_read_desktop(dst, src, 0, 0, w, h);
+    } else {
+        egl_fb_read_gles(dst, src, 0, 0, w, h);
+    }
 }
 
 void egl_fb_read_rect(DisplaySurface *dst, egl_fb *src, int x, int y, int w, int h)
@@ -199,7 +245,11 @@ void egl_fb_read_rect(DisplaySurface *dst, egl_fb *src, int x, int y, int w, int
     assert(surface_width(dst) == src->width);
     assert(surface_height(dst) == src->height);
 
-    egl_fb_read_desktop(dst, src, x, y, w, h);
+    if (epoxy_is_desktop_gl()) {
+        egl_fb_read_desktop(dst, src, x, y, w, h);
+    } else {
+        egl_fb_read_gles(dst, src, x, y, w, h);
+    }
 }
 
 void egl_texture_blit(QemuGLShader *gls, egl_fb *dst, egl_fb *src, bool flip)

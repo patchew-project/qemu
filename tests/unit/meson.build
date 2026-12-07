@@ -175,6 +175,17 @@ if have_ga and host_os in ['freebsd', 'linux']
   test_deps += {'test-qga': qga}
 endif
 
+if opengl.found() and pixman.found()
+  egl_test_deps = [opengl, pixman]
+  if gbm.found()
+    egl_test_deps += [gbm]
+  endif
+  tests += {
+    'test-egl-readback': ['../../ui/egl-helpers.c', '../../ui/dmabuf.c',
+                          '../../ui/shader.c', '../../system/globals.c'] + egl_test_deps,
+  }
+endif
+
 test_env = environment()
 test_env.set('G_TEST_SRCDIR', meson.current_source_dir())
 test_env.set('G_TEST_BUILDDIR', meson.current_build_dir())

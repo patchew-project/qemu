@@ -3570,6 +3570,7 @@ F: qapi/ui.json
 F: util/drm.c
 F: docs/devel/ui.rst
 F: tests/functional/generic/test_vnc.py
+F: tests/unit/test-egl-readback.c
 
 Cocoa graphics
 M: Peter Maydell <peter.maydell@linaro.org>
