@@ -29,6 +29,7 @@
 #include "tcg/tcg-op-common.h"
 #include "tcg-internal.h"
 #include "tcg-has.h"
+#include "tcg/tcg.h"
 
 
 typedef struct MemCopyInfo {
@@ -426,12 +427,60 @@ static bool tcg_opt_gen_movi(OptContext *ctx, TCGOp *op,
     return tcg_opt_gen_mov(ctx, op, dst, arg_new_constant(ctx, val));
 }
 
-static BitInfo do_constant_folding_2(TCGOpcode op, TCGType type,
+static inline BitInfo lane_math(BitInfo lane_mask, unsigned shift_factor,
+                                TCGOp *op)
+{
+    bool is_add;
+    BitInfo lhs, rhs;
+
+    is_add = op->opc == INDEX_op_add_vec;
+
+    lhs = (arg_info(op->args[1])->z_mask & lane_mask) >> shift_factor;
+    rhs = (arg_info(op->args[2])->z_mask & lane_mask) >> shift_factor;
+
+    return is_add ? rhs + lhs : rhs - lhs;
+}
+
+static BitInfo fold_arith_vec(OptContext *ctx, TCGOp *op)
+{
+    unsigned lane_width, vec_width;
+    BitInfo lane_mask, lane_res, t;
+
+    lane_width = 8 << TCGOP_VECE(op);
+    lane_mask = (1 << lane_width) - 1;
+    switch (ctx->type) {
+    case TCG_TYPE_V64:
+        vec_width = 64;
+        break;
+    case TCG_TYPE_V128:
+        vec_width = 128;
+        break;
+    case TCG_TYPE_V256:
+        vec_width = 256;
+        break;
+    default:
+        g_assert_not_reached();
+    }
+
+    t = 0;
+    for (unsigned lane_no = 0; lane_no < vec_width / lane_width; lane_no++) {
+        lane_res = lane_math(lane_mask, lane_no * lane_width, op);
+        t &= ~(lane_mask << (lane_no * lane_width));
+        t |= (lane_res) << (lane_no * lane_width);
+    }
+    return t;
+}
+
+static BitInfo do_constant_folding_2(TCGOp *op, OptContext *ctx,
                                      BitInfo x, BitInfo y)
 {
     uint64_t l64, h64;
+    TCGType type = ctx->type;
 
-    switch (op) {
+    switch (op->opc) {
+    case INDEX_op_sub_vec:
+    case INDEX_op_add_vec:
+        return fold_arith_vec(ctx, op);
     case INDEX_op_add:
         return x + y;
 
@@ -628,11 +677,11 @@ static BitInfo do_constant_folding_2(TCGOpcode op, TCGType type,
     }
 }
 
-static BitInfo do_constant_folding(TCGOpcode op, TCGType type,
+static BitInfo do_constant_folding(TCGOp *op, OptContext *ctx,
                                    BitInfo x, BitInfo y)
 {
-    BitInfo res = do_constant_folding_2(op, type, x, y);
-    switch (type) {
+    BitInfo res = do_constant_folding_2(op, ctx, x, y);
+    switch (ctx->type) {
     case TCG_TYPE_I32:
         res = (unsigned _BitInt(32))res;
         break;
@@ -943,7 +992,7 @@ static bool fold_const1(OptContext *ctx, TCGOp *op)
     if (arg_is_const(op->args[1])) {
         BitInfo t = arg_const_val(op->args[1]);
 
-        t = do_constant_folding(op->opc, ctx->type, t, 0);
+        t = do_constant_folding(op, ctx, t, 0);
         return tcg_opt_gen_movi(ctx, op, op->args[0], t);
     }
     return false;
@@ -955,7 +1004,7 @@ static bool fold_const2(OptContext *ctx, TCGOp *op)
         BitInfo t1 = arg_const_val(op->args[1]);
         BitInfo t2 = arg_const_val(op->args[2]);
 
-        t1 = do_constant_folding(op->opc, ctx->type, t1, t2);
+        t1 = do_constant_folding(op, ctx, t1, t2);
         return tcg_opt_gen_movi(ctx, op, op->args[0], t1);
     }
     return false;
@@ -1559,12 +1608,12 @@ static bool fold_bswap(OptContext *ctx, TCGOp *op)
 
     if (ti_is_const(t1)) {
         return tcg_opt_gen_movi(ctx, op, op->args[0],
-                                do_constant_folding(op->opc, ctx->type,
+                                do_constant_folding(op, ctx,
                                                     ti_const_val(t1), flags));
     }
 
-    z_mask = do_constant_folding(op->opc, ctx->type, t1->z_mask, flags);
-    o_mask = do_constant_folding(op->opc, ctx->type, t1->o_mask, flags);
+    z_mask = do_constant_folding(op, ctx, t1->z_mask, flags);
+    o_mask = do_constant_folding(op, ctx, t1->o_mask, flags);
 
     if (flags & TCG_BSWAP_OS) {
         /* s_mask set */
@@ -1655,7 +1704,7 @@ static bool fold_count_zeros(OptContext *ctx, TCGOp *op)
         uint64_t t = ti_const_val(t1);
 
         if (t != 0) {
-            t = do_constant_folding(op->opc, ctx->type, t, 0);
+            t = do_constant_folding(op, ctx, t, 0);
             return tcg_opt_gen_movi(ctx, op, op->args[0], t);
         }
         return tcg_opt_gen_mov(ctx, op, op->args[0], op->args[2]);
@@ -2776,8 +2825,8 @@ static bool fold_shift(OptContext *ctx, TCGOp *op)
     if (ti_is_const(t2)) {
         int sh = ti_const_val(t2);
 
-        z_mask = do_constant_folding(op->opc, ctx->type, z_mask, sh);
-        o_mask = do_constant_folding(op->opc, ctx->type, o_mask, sh);
+        z_mask = do_constant_folding(op, ctx, z_mask, sh);
+        o_mask = do_constant_folding(op, ctx, o_mask, sh);
 
         switch (op->opc) {
         case INDEX_op_shr:
@@ -2793,7 +2842,7 @@ static bool fold_shift(OptContext *ctx, TCGOp *op)
 
         case INDEX_op_sar:
         case INDEX_op_shl:
-            s_mask = do_constant_folding(op->opc, ctx->type, s_mask, sh);
+            s_mask = do_constant_folding(op, ctx, s_mask, sh);
             return fold_masks_zos(ctx, op, z_mask, o_mask, s_mask);
 
         default:
