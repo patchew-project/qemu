@@ -403,3 +403,7 @@ cpu_throttle_dirty_sync(void) ""
 
 # block-active.c
 migration_block_activation(const char *name) "%s"
+
+# handshake.c
+mig_handshake_msg_send(const char *msg) "%s"
+mig_handshake_msg_recv(const char *msg) "%s"

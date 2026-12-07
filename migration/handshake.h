@@ -8,6 +8,12 @@
 #ifndef MIGRATION_HANDSHAKE_H
 #define MIGRATION_HANDSHAKE_H
 
+/* Source QEMU entrance of handshake code, who drives the handshake */
+bool migration_handshake_outgoing(MigrationState *s, Error **errp);
+
+/* Dest QEMU entrance of handshake code, who waits for the handshake */
+bool migration_handshake_incoming(MigrationIncomingState *s, Error **errp);
+
 /* Enable handshake for socket migrations (if machine supports) */
 void migration_handshake_enable(void);
 

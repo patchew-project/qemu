@@ -64,6 +64,7 @@
 #include "qemu/sockets.h"
 #include "system/kvm.h"
 #include "math.h"
+#include "handshake.h"
 
 #define NOTIFIER_ELEM_INIT(array, elem)    \
     [elem] = NOTIFIER_WITH_RETURN_LIST_INITIALIZER((array)[elem])
@@ -768,6 +769,12 @@ process_incoming_migration_co(void *opaque)
     Error *local_err = NULL;
 
     assert(mis->from_src_file);
+
+    if (migrate_handshake()) {
+        if (!migration_handshake_incoming(mis, &local_err)) {
+            goto fail;
+        }
+    }
 
     if (migrate_colo()) {
         if (ram_block_discard_disable(true)) {
@@ -3778,6 +3785,12 @@ static void *migration_thread(void *opaque)
     rcu_register_thread();
 
     update_iteration_initial_status(s);
+
+    if (migrate_handshake()) {
+        if (!migration_handshake_outgoing(s, &local_err)) {
+            goto fail;
+        }
+    }
 
     if (!multifd_send_setup(&local_err)) {
         goto fail;
