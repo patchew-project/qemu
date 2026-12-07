@@ -494,6 +494,51 @@ static void migration_incoming_channel_watch(MigrationIncomingState *mis,
     migration_incoming_early_channel_insert(mis, ioc, source);
 }
 
+static void
+migration_channel_process_incoming_one(MigrationIncomingState *mis,
+                                       QIOChannel *ioc, Error **errp)
+{
+    MigChannelType ch;
+
+    if (migration_has_main_and_multifd_channels()) {
+        /*
+         * If all main+multifd channels are present already, this must
+         * be the preempt channel.
+         *
+         * QEMU can't register an IO watch for it if there is only the
+         * last preempt channel left, because it means the IO watch
+         * will never fire and nobody will pick it up: we rely on the
+         * one before the last one to pick both.
+         *
+         * See comment in migration_incoming_channel_readable() on
+         * the migration_incoming_detect_preempt_channel() call.
+         */
+        migration_incoming_channel_preempt_setup(ioc);
+    } else {
+        if (qio_channel_is_peekable(ioc)) {
+            /*
+             * Register an IO watch for the peekable channel, deciding
+             * the type of channel later by peeking at it whenever
+             * possible.  migration_incoming_channel_install() will be
+             * postponed.
+             */
+            migration_incoming_channel_watch(mis, ioc);
+        } else {
+            /*
+             * Non-peekable channels (file, TLS, etc.), cannot register
+             * IO watch because (1) there's nothing to peek, (2) after
+             * registering IO watch, QEMU will lose the real ordering
+             * it gets from accept(), which is still so far the only
+             * source of truth to identify a channel in this case.
+             */
+            ch = migration_channel_identify(mis, ioc, errp);
+            if (ch) {
+                migration_incoming_channel_install(mis, ioc, ch, errp);
+            }
+        }
+    }
+}
+
 /**
  * @migration_channel_process_incoming - Create new incoming migration channel
  *
@@ -506,7 +551,6 @@ void migration_channel_process_incoming(QIOChannel *ioc)
 {
     MigrationIncomingState *mis = migration_incoming_get_current();
     Error *local_err = NULL;
-    MigChannelType ch;
 
     trace_migration_incoming_channel_process(
         ioc, object_get_typename(OBJECT(ioc)));
@@ -514,44 +558,7 @@ void migration_channel_process_incoming(QIOChannel *ioc)
     if (migrate_channel_requires_tls_upgrade(ioc)) {
         migration_tls_channel_process_incoming(ioc, &local_err);
     } else {
-        if (migration_has_main_and_multifd_channels()) {
-            /*
-             * If all main+multifd channels are present already, this must
-             * be the preempt channel.
-             *
-             * QEMU can't register an IO watch for it if there is only the
-             * last preempt channel left, because it means the IO watch
-             * will never fire and nobody will pick it up: we rely on the
-             * one before the last one to pick both.
-             *
-             * See comment in migration_incoming_channel_readable() on
-             * the migration_incoming_detect_preempt_channel() call.
-             */
-            migration_incoming_channel_preempt_setup(ioc);
-        } else {
-            if (qio_channel_is_peekable(ioc)) {
-                /*
-                 * Register an IO watch for the peekable channel, deciding
-                 * the type of channel later by peeking at it whenever
-                 * possible.  migration_incoming_channel_install() will be
-                 * postponed.
-                 */
-                migration_incoming_channel_watch(mis, ioc);
-            } else {
-                /*
-                 * Non-peekable channels (file, TLS, etc.), cannot register
-                 * IO watch because (1) there's nothing to peek, (2) after
-                 * registering IO watch, QEMU will lose the real ordering
-                 * it gets from accept(), which is still so far the only
-                 * source of truth to identify a channel in this case.
-                 */
-                ch = migration_channel_identify(mis, ioc, &local_err);
-                if (ch) {
-                    migration_incoming_channel_install(mis, ioc, ch,
-                                                       &local_err);
-                }
-            }
-        }
+        migration_channel_process_incoming_one(mis, ioc, &local_err);
     }
 
     if (local_err) {
