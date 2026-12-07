@@ -3749,6 +3749,28 @@ static void qemu_savevm_wait_unplug(MigrationState *s, int old_state,
     }
 }
 
+static bool migration_outgoing_setup_qemufiles(MigrationState *s, Error **errp)
+{
+    ERRP_GUARD();
+
+    migration_rate_set(migrate_max_bandwidth());
+
+    if (!qemu_file_set_blocking(s->to_dst_file, true, errp)) {
+        return false;
+    }
+
+    /*
+     * Open the return path. For postcopy, it is used exclusively. For
+     * precopy, only if user specified "return-path" capability would
+     * QEMU uses the return path.
+     */
+    if (migrate_postcopy_ram() || migrate_return_path()) {
+        open_return_path_on_source(s);
+    }
+
+    return true;
+}
+
 /*
  * Master migration thread on the source VM.
  * It drives the migration and pumps the data down the outgoing channel.
@@ -4031,43 +4053,22 @@ done:
     return NULL;
 }
 
-void migration_start_outgoing(MigrationState *s)
+static bool migration_outgoing_kickoff(MigrationState *s, Error **errp)
 {
-    Error *local_err = NULL;
     int ret;
 
-    if (s->state == MIGRATION_STATUS_POSTCOPY_RECOVER_SETUP) {
-        if (!migration_outgoing_resume(s, &local_err)) {
-            goto fail;
-        }
-        /* If resume succeeded, we're done */
-        return;
-    }
+    ERRP_GUARD();
 
     /* Notify before starting migration thread */
-    if (migration_call_notifiers(MIG_EVENT_SETUP, &local_err)) {
-        goto fail;
-    }
-
-    migration_rate_set(migrate_max_bandwidth());
-    if (!qemu_file_set_blocking(s->to_dst_file, true, &local_err)) {
-        goto fail;
-    }
-
-    /*
-     * Open the return path. For postcopy, it is used exclusively. For
-     * precopy, only if user specified "return-path" capability would
-     * QEMU uses the return path.
-     */
-    if (migrate_postcopy_ram() || migrate_return_path()) {
-        open_return_path_on_source(s);
+    if (migration_call_notifiers(MIG_EVENT_SETUP, errp)) {
+        return false;
     }
 
     if (migrate_mode_is_cpr()) {
         ret = migration_stop_vm(s, RUN_STATE_FINISH_MIGRATE);
         if (ret < 0) {
-            error_setg(&local_err, "migration_stop_vm failed, error %d", -ret);
-            goto fail;
+            error_setg(errp, "migration_stop_vm failed, error %d", -ret);
+            return false;
         }
     }
 
@@ -4087,7 +4088,30 @@ void migration_start_outgoing(MigrationState *s)
                 migration_thread, s, QEMU_THREAD_JOINABLE);
     }
     s->migration_thread_running = true;
-    return;
+
+    return true;
+}
+
+void migration_start_outgoing(MigrationState *s)
+{
+    Error *local_err = NULL;
+
+    if (s->state == MIGRATION_STATUS_POSTCOPY_RECOVER_SETUP) {
+        if (!migration_outgoing_resume(s, &local_err)) {
+            goto fail;
+        }
+        /* If resume succeeded, we're done */
+        return;
+    }
+
+    if (!migration_outgoing_setup_qemufiles(s, &local_err)) {
+        goto fail;
+    }
+
+    if (migration_outgoing_kickoff(s, &local_err)) {
+        /* If succeeded, we're done; otherwise, fallthrough */
+        return;
+    }
 
 fail:
     migration_connect_error_propagate(s, local_err);
