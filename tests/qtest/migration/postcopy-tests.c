@@ -14,11 +14,19 @@
 #include "libqtest.h"
 #include "migration/framework.h"
 #include "migration/migration-util.h"
+#include "migration/migration-qmp.h"
 #include "qobject/qlist.h"
 #include "qemu/module.h"
 #include "qemu/option.h"
 #include "qemu/range.h"
 #include "qemu/sockets.h"
+
+static void *migrate_hook_start_handshake(QTestState *from, QTestState *to)
+{
+    migrate_set_parameter_bool(from, "handshake", 1);
+    migrate_set_parameter_bool(to, "handshake", 1);
+    return NULL;
+}
 
 static void test_postcopy(char *name, MigrateCommon *args)
 {
@@ -34,6 +42,14 @@ static void test_postcopy_suspend(char *name, MigrateCommon *args)
 
 static void test_postcopy_preempt(char *name, MigrateCommon *args)
 {
+    args->start.caps[MIGRATION_CAPABILITY_POSTCOPY_PREEMPT] = true;
+
+    test_postcopy_common(args);
+}
+
+static void test_postcopy_preempt_handshake(char *name, MigrateCommon *args)
+{
+    args->start_hook = migrate_hook_start_handshake;
     args->start.caps[MIGRATION_CAPABILITY_POSTCOPY_PREEMPT] = true;
 
     test_postcopy_common(args);
@@ -89,6 +105,16 @@ static void test_multifd_postcopy_preempt(char *name, MigrateCommon *args)
     test_postcopy_common(args);
 }
 
+static void test_multifd_postcopy_preempt_handshake(char *name,
+                                                    MigrateCommon *args)
+{
+    args->start_hook = migrate_hook_start_handshake;
+    args->start.caps[MIGRATION_CAPABILITY_MULTIFD] = true;
+    args->start.caps[MIGRATION_CAPABILITY_POSTCOPY_PREEMPT] = true;
+
+    test_postcopy_common(args);
+}
+
 static void test_multifd_postcopy_preempt_recovery(char *name,
                                                    MigrateCommon *args)
 {
@@ -118,10 +144,15 @@ void migration_test_add_postcopy(MigrationTestEnv *env)
             "/migration/postcopy/recovery/double-failures/reconnect",
             test_postcopy_recovery_fail_reconnect);
 
+        migration_test_add("/migration/postcopy/preempt/handshake",
+                           test_postcopy_preempt_handshake);
+
         migration_test_add("/migration/multifd+postcopy/plain",
                            test_multifd_postcopy);
         migration_test_add("/migration/multifd+postcopy/preempt/plain",
                            test_multifd_postcopy_preempt);
+        migration_test_add("/migration/multifd+postcopy/preempt/handshake",
+                           test_multifd_postcopy_preempt_handshake);
         migration_test_add("/migration/multifd+postcopy/preempt/recovery/plain",
                            test_multifd_postcopy_preempt_recovery);
         if (env->is_x86) {

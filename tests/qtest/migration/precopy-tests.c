@@ -35,6 +35,13 @@
 
 static char *tmpfs;
 
+static void *migrate_hook_start_handshake(QTestState *from, QTestState *to)
+{
+    migrate_set_parameter_bool(from, "handshake", 1);
+    migrate_set_parameter_bool(to, "handshake", 1);
+    return NULL;
+}
+
 static void test_precopy_unix_plain(char *name, MigrateCommon *args)
 {
     /*
@@ -42,6 +49,12 @@ static void test_precopy_unix_plain(char *name, MigrateCommon *args)
      * get-dirty-log dirty tracking.
      */
     args->live = true;
+    test_precopy_unix_common(args);
+}
+
+static void test_precopy_unix_handshake(char *name, MigrateCommon *args)
+{
+    args->start_hook = migrate_hook_start_handshake;
     test_precopy_unix_common(args);
 }
 
@@ -401,6 +414,13 @@ static void test_multifd_tcp_channels_none(char *name, MigrateCommon *args)
 
     args->start.caps[MIGRATION_CAPABILITY_MULTIFD] = true;
 
+    test_precopy_common(args);
+}
+
+static void test_multifd_tcp_handshake(char *name, MigrateCommon *args)
+{
+    args->start_hook = migrate_hook_start_handshake;
+    args->start.caps[MIGRATION_CAPABILITY_MULTIFD] = true;
     test_precopy_common(args);
 }
 
@@ -1115,6 +1135,8 @@ void migration_test_add_precopy(MigrationTestEnv *env)
         return;
     }
 
+    migration_test_add("/migration/precopy/unix/handshake",
+                       test_precopy_unix_handshake);
     migration_test_add("/migration/precopy/tcp/plain/guest-memfd",
                        test_precopy_tcp_plain_gmemfd);
     migration_test_add("/migration/precopy/tcp/plain/switchover-ack",
@@ -1142,6 +1164,8 @@ void migration_test_add_precopy(MigrationTestEnv *env)
                        test_multifd_tcp_zero_page_legacy);
     migration_test_add("/migration/multifd/tcp/plain/zero-page/none",
                        test_multifd_tcp_no_zero_page);
+    migration_test_add("/migration/multifd/tcp/handshake",
+                       test_multifd_tcp_handshake);
     if (g_str_equal(env->arch, "x86_64")
         && env->has_kvm && env->has_dirty_ring) {
 

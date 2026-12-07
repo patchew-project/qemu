@@ -380,6 +380,26 @@ static void test_postcopy_preempt_tls_psk(char *name, MigrateCommon *args)
     test_postcopy_common(args);
 }
 
+static void *migrate_hook_start_tls_psk_handshake(QTestState *from,
+                                                  QTestState *to)
+{
+    migrate_set_parameter_bool(from, "handshake", 1);
+    migrate_set_parameter_bool(to, "handshake", 1);
+
+    return migrate_hook_start_tls_psk_match(from, to);
+}
+
+static void test_postcopy_preempt_all_handshake(char *name,
+                                                MigrateCommon *args)
+{
+    args->start_hook = migrate_hook_start_tls_psk_handshake;
+    args->end_hook = migrate_hook_end_tls_psk;
+
+    args->start.caps[MIGRATION_CAPABILITY_POSTCOPY_PREEMPT] = true;
+
+    test_postcopy_recovery_common(args, POSTCOPY_FAIL_NONE);
+}
+
 static void test_postcopy_recovery_tls_psk(char *name, MigrateCommon *args)
 {
     args->start_hook = migrate_hook_start_tls_psk_match;
@@ -414,6 +434,19 @@ static void test_multifd_postcopy_preempt_recovery_tls_psk(char *name,
                                                            MigrateCommon *args)
 {
     args->start_hook = migrate_hook_start_tls_psk_match;
+    args->end_hook = migrate_hook_end_tls_psk;
+
+    args->start.caps[MIGRATION_CAPABILITY_MULTIFD] = true;
+    args->start.caps[MIGRATION_CAPABILITY_POSTCOPY_PREEMPT] = true;
+
+    test_postcopy_recovery_common(args, POSTCOPY_FAIL_NONE);
+}
+
+static void
+test_multifd_postcopy_preempt_recovery_tls_psk_handshake(char *name,
+                                                         MigrateCommon *args)
+{
+    args->start_hook = migrate_hook_start_tls_psk_handshake;
     args->end_hook = migrate_hook_end_tls_psk;
 
     args->start.caps[MIGRATION_CAPABILITY_MULTIFD] = true;
@@ -741,11 +774,16 @@ void migration_test_add_tls(MigrationTestEnv *env)
                            test_postcopy_preempt_tls_psk);
         migration_test_add("/migration/postcopy/preempt/recovery/tls/psk",
                            test_postcopy_preempt_all);
+        migration_test_add("/migration/postcopy/preempt/recovery/tls/psk/handshake",
+                           test_postcopy_preempt_all_handshake);
         migration_test_add("/migration/multifd+postcopy/recovery/tls/psk",
                            test_multifd_postcopy_recovery_tls_psk);
         migration_test_add(
             "/migration/multifd+postcopy/preempt/recovery/tls/psk",
             test_multifd_postcopy_preempt_recovery_tls_psk);
+        migration_test_add(
+            "/migration/multifd+postcopy/preempt/recovery/tls/psk/handshake",
+            test_multifd_postcopy_preempt_recovery_tls_psk_handshake);
     }
 #ifdef CONFIG_TASN1
     migration_test_add("/migration/precopy/unix/tls/x509/default-host",
