@@ -3839,10 +3839,7 @@ static void *migration_thread(void *opaque)
      * devices to unplug. This to preserve migration state transitions.
      */
     if (ret) {
-        migrate_error_propagate(s, local_err);
-        migrate_set_state(&s->state, MIGRATION_STATUS_ACTIVE,
-                          MIGRATION_STATUS_FAILING);
-        goto out;
+        goto fail;
     }
 
     s->setup_time = qemu_clock_get_ms(QEMU_CLOCK_HOST) - setup_start;
@@ -3885,6 +3882,11 @@ out:
     object_unref(OBJECT(s));
     rcu_unregister_thread();
     return NULL;
+
+fail:
+    migrate_error_propagate(s, local_err);
+    migration_state_fail_unless_cancelling(s);
+    goto out;
 }
 
 static void bg_migration_vm_start_bh(void *opaque)
