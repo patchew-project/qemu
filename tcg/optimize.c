@@ -38,13 +38,15 @@ typedef struct MemCopyInfo {
     TCGType type;
 } MemCopyInfo;
 
+typedef unsigned _BitInt(256) BitInfo;
+
 typedef struct TempOptInfo {
     TCGTemp *prev_copy;
     TCGTemp *next_copy;
     QSIMPLEQ_HEAD(, MemCopyInfo) mem_copy;
-    uint64_t z_mask;  /* mask bit is 0 if and only if value bit is 0 */
-    uint64_t o_mask;  /* mask bit is 1 if and only if value bit is 1 */
-    uint64_t s_mask;  /* mask bit is 1 if value bit matches msb */
+    BitInfo z_mask;  /* mask bit is 0 if and only if value bit is 0 */
+    BitInfo o_mask;  /* mask bit is 1 if and only if value bit is 1 */
+    BitInfo s_mask;  /* mask bit is 1 if value bit matches msb */
 } TempOptInfo;
 
 typedef struct OptContext {
@@ -76,13 +78,13 @@ static inline bool ti_is_const(TempOptInfo *ti)
     return ti->z_mask == ti->o_mask;
 }
 
-static inline uint64_t ti_const_val(TempOptInfo *ti)
+static inline BitInfo ti_const_val(TempOptInfo *ti)
 {
     /* If constant, both z_mask and o_mask contain the value. */
     return ti->z_mask;
 }
 
-static inline bool ti_is_const_val(TempOptInfo *ti, uint64_t val)
+static inline bool ti_is_const_val(TempOptInfo *ti, BitInfo val)
 {
     return ti_is_const(ti) && ti_const_val(ti) == val;
 }
@@ -92,7 +94,7 @@ static inline bool ts_is_const(TCGTemp *ts)
     return ti_is_const(ts_info(ts));
 }
 
-static inline bool ts_is_const_val(TCGTemp *ts, uint64_t val)
+static inline bool ts_is_const_val(TCGTemp *ts, BitInfo val)
 {
     return ti_is_const_val(ts_info(ts), val);
 }
@@ -102,12 +104,12 @@ static inline bool arg_is_const(TCGArg arg)
     return ts_is_const(arg_temp(arg));
 }
 
-static inline uint64_t arg_const_val(TCGArg arg)
+static inline BitInfo arg_const_val(TCGArg arg)
 {
     return ti_const_val(arg_info(arg));
 }
 
-static inline bool arg_is_const_val(TCGArg arg, uint64_t val)
+static inline bool arg_is_const_val(TCGArg arg, BitInfo val)
 {
     return ts_is_const_val(arg_temp(arg), val);
 }
@@ -320,7 +322,7 @@ static TCGTemp *find_mem_copy_for(OptContext *ctx, TCGType type, intptr_t s)
     return NULL;
 }
 
-static TCGArg arg_new_constant(OptContext *ctx, uint64_t val)
+static TCGArg arg_new_constant(OptContext *ctx, BitInfo val)
 {
     TCGType type = ctx->type;
     TCGTemp *ts;
@@ -418,14 +420,14 @@ static bool tcg_opt_gen_mov(OptContext *ctx, TCGOp *op, TCGArg dst, TCGArg src)
 }
 
 static bool tcg_opt_gen_movi(OptContext *ctx, TCGOp *op,
-                             TCGArg dst, uint64_t val)
+                             TCGArg dst, BitInfo val)
 {
     /* Convert movi to mov with constant temp. */
     return tcg_opt_gen_mov(ctx, op, dst, arg_new_constant(ctx, val));
 }
 
-static uint64_t do_constant_folding_2(TCGOpcode op, TCGType type,
-                                      uint64_t x, uint64_t y)
+static BitInfo do_constant_folding_2(TCGOpcode op, TCGType type,
+                                     BitInfo x, BitInfo y)
 {
     uint64_t l64, h64;
 
@@ -626,12 +628,25 @@ static uint64_t do_constant_folding_2(TCGOpcode op, TCGType type,
     }
 }
 
-static uint64_t do_constant_folding(TCGOpcode op, TCGType type,
-                                    uint64_t x, uint64_t y)
+static BitInfo do_constant_folding(TCGOpcode op, TCGType type,
+                                   BitInfo x, BitInfo y)
 {
-    uint64_t res = do_constant_folding_2(op, type, x, y);
-    if (type == TCG_TYPE_I32) {
-        res = (int32_t)res;
+    BitInfo res = do_constant_folding_2(op, type, x, y);
+    switch (type) {
+    case TCG_TYPE_I32:
+        res = (unsigned _BitInt(32))res;
+        break;
+    case TCG_TYPE_V64:
+    case TCG_TYPE_I64:
+        res = (unsigned _BitInt(64))res;
+        break;
+    case TCG_TYPE_V128:
+    case TCG_TYPE_I128:
+        res = (unsigned _BitInt(128))res;
+        break;
+    case TCG_TYPE_V256:
+        res = (unsigned _BitInt(256))res;
+        break;
     }
     return res;
 }
@@ -737,8 +752,8 @@ static int do_constant_folding_cond(TCGType type, TCGArg x,
                                     TCGArg y, TCGCond c)
 {
     if (arg_is_const(x) && arg_is_const(y)) {
-        uint64_t xv = arg_const_val(x);
-        uint64_t yv = arg_const_val(y);
+        BitInfo xv = arg_const_val(x);
+        BitInfo yv = arg_const_val(y);
 
         switch (type) {
         case TCG_TYPE_I32:
@@ -926,7 +941,7 @@ static bool finish_folding(OptContext *ctx, TCGOp *op)
 static bool fold_const1(OptContext *ctx, TCGOp *op)
 {
     if (arg_is_const(op->args[1])) {
-        uint64_t t = arg_const_val(op->args[1]);
+        BitInfo t = arg_const_val(op->args[1]);
 
         t = do_constant_folding(op->opc, ctx->type, t, 0);
         return tcg_opt_gen_movi(ctx, op, op->args[0], t);
@@ -937,8 +952,8 @@ static bool fold_const1(OptContext *ctx, TCGOp *op)
 static bool fold_const2(OptContext *ctx, TCGOp *op)
 {
     if (arg_is_const(op->args[1]) && arg_is_const(op->args[2])) {
-        uint64_t t1 = arg_const_val(op->args[1]);
-        uint64_t t2 = arg_const_val(op->args[2]);
+        BitInfo t1 = arg_const_val(op->args[1]);
+        BitInfo t2 = arg_const_val(op->args[2]);
 
         t1 = do_constant_folding(op->opc, ctx->type, t1, t2);
         return tcg_opt_gen_movi(ctx, op, op->args[0], t1);
@@ -1090,7 +1105,7 @@ static bool fold_to_not(OptContext *ctx, TCGOp *op, int idx)
 }
 
 /* If the binary operation has first argument @i, fold to @i. */
-static bool fold_ix_to_i(OptContext *ctx, TCGOp *op, uint64_t i)
+static bool fold_ix_to_i(OptContext *ctx, TCGOp *op, BitInfo i)
 {
     if (arg_is_const_val(op->args[1], i)) {
         return tcg_opt_gen_movi(ctx, op, op->args[0], i);
@@ -1099,7 +1114,7 @@ static bool fold_ix_to_i(OptContext *ctx, TCGOp *op, uint64_t i)
 }
 
 /* If the binary operation has first argument @i, fold to NOT. */
-static bool fold_ix_to_not(OptContext *ctx, TCGOp *op, uint64_t i)
+static bool fold_ix_to_not(OptContext *ctx, TCGOp *op, BitInfo i)
 {
     if (arg_is_const_val(op->args[1], i)) {
         return fold_to_not(ctx, op, 2);
@@ -1108,7 +1123,7 @@ static bool fold_ix_to_not(OptContext *ctx, TCGOp *op, uint64_t i)
 }
 
 /* If the binary operation has second argument @i, fold to @i. */
-static bool fold_xi_to_i(OptContext *ctx, TCGOp *op, uint64_t i)
+static bool fold_xi_to_i(OptContext *ctx, TCGOp *op, BitInfo i)
 {
     if (arg_is_const_val(op->args[2], i)) {
         return tcg_opt_gen_movi(ctx, op, op->args[0], i);
@@ -1117,7 +1132,7 @@ static bool fold_xi_to_i(OptContext *ctx, TCGOp *op, uint64_t i)
 }
 
 /* If the binary operation has second argument @i, fold to identity. */
-static bool fold_xi_to_x(OptContext *ctx, TCGOp *op, uint64_t i)
+static bool fold_xi_to_x(OptContext *ctx, TCGOp *op, BitInfo i)
 {
     if (arg_is_const_val(op->args[2], i)) {
         return tcg_opt_gen_mov(ctx, op, op->args[0], op->args[1]);
@@ -1126,7 +1141,7 @@ static bool fold_xi_to_x(OptContext *ctx, TCGOp *op, uint64_t i)
 }
 
 /* If the binary operation has second argument @i, fold to NOT. */
-static bool fold_xi_to_not(OptContext *ctx, TCGOp *op, uint64_t i)
+static bool fold_xi_to_not(OptContext *ctx, TCGOp *op, BitInfo i)
 {
     if (arg_is_const_val(op->args[2], i)) {
         return fold_to_not(ctx, op, 1);
@@ -1135,7 +1150,7 @@ static bool fold_xi_to_not(OptContext *ctx, TCGOp *op, uint64_t i)
 }
 
 /* If the binary operation has both arguments equal, fold to @i. */
-static bool fold_xx_to_i(OptContext *ctx, TCGOp *op, uint64_t i)
+static bool fold_xx_to_i(OptContext *ctx, TCGOp *op, BitInfo i)
 {
     if (args_are_copies(op->args[1], op->args[2])) {
         return tcg_opt_gen_movi(ctx, op, op->args[0], i);
@@ -1289,7 +1304,7 @@ static bool fold_addcio(OptContext *ctx, TCGOp *op)
     /* Propagate the known carry-in into a constant, if possible. */
     max = ctx->type == TCG_TYPE_I32 ? UINT32_MAX : UINT64_MAX;
     if (ti_is_const(t2)) {
-        uint64_t v = ti_const_val(t2) & max;
+        BitInfo v = ti_const_val(t2) & max;
         if (v < max) {
             op->args[2] = arg_new_constant(ctx, v + 1);
             goto do_addco;
@@ -1298,7 +1313,7 @@ static bool fold_addcio(OptContext *ctx, TCGOp *op)
         carry_out = 1;
     }
     if (ti_is_const(t1)) {
-        uint64_t v = ti_const_val(t1) & max;
+        BitInfo v = ti_const_val(t1) & max;
         if (v < max) {
             op->args[1] = arg_new_constant(ctx, v + 1);
             goto do_addco;
