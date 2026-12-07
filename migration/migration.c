@@ -3075,19 +3075,10 @@ static int postcopy_resume_handshake(MigrationState *s)
     return -1;
 }
 
-static bool migration_outgoing_resume(MigrationState *s, Error **errp)
+static void migration_outgoing_resume(MigrationState *s)
 {
-    ERRP_GUARD();
-
     /* Resume only happens with postcopy */
-    migration_rate_set(migrate_max_postcopy_bandwidth());
-
-    if (!qemu_file_set_blocking(s->to_dst_file, true, errp)) {
-        return false;
-    }
-
     assert(migrate_postcopy_ram());
-    open_return_path_on_source(s);
 
     /*
      * This needs to be done before resuming a postcopy.  Note: for newer
@@ -3102,14 +3093,19 @@ static bool migration_outgoing_resume(MigrationState *s, Error **errp)
     migrate_set_state(&s->state, MIGRATION_STATUS_POSTCOPY_RECOVER_SETUP,
                       MIGRATION_STATUS_POSTCOPY_RECOVER);
     qemu_sem_post(&s->postcopy_pause_sem);
-
-    return true;
 }
 
 /* Return zero if success, or <0 for error */
 static bool postcopy_do_resume(MigrationState *s, Error **errp)
 {
     int ret;
+
+    if (!qemu_file_set_blocking(s->to_dst_file, true, errp)) {
+        return false;
+    }
+
+    migration_rate_set(migrate_max_postcopy_bandwidth());
+    open_return_path_on_source(s);
 
     /*
      * Call all the resume_prepare() hooks, so that modules can be
@@ -4098,10 +4094,7 @@ void migration_start_outgoing(MigrationState *s)
     Error *local_err = NULL;
 
     if (s->state == MIGRATION_STATUS_POSTCOPY_RECOVER_SETUP) {
-        if (!migration_outgoing_resume(s, &local_err)) {
-            goto fail;
-        }
-        /* If resume succeeded, we're done */
+        migration_outgoing_resume(s);
         return;
     }
 
@@ -4114,7 +4107,6 @@ void migration_start_outgoing(MigrationState *s)
         return;
     }
 
-fail:
     migration_connect_error_propagate(s, local_err);
     if (s->error) {
         error_report_err(error_copy(s->error));
