@@ -855,8 +855,7 @@ fail:
      * present) in migration_incoming_state_destroy(), or the exit().
      */
     migration_call_notifiers(MIG_EVENT_INCOMING_FAILED, NULL);
-    migrate_set_state(&mis->state, MIGRATION_STATUS_ACTIVE,
-                      MIGRATION_STATUS_FAILED);
+    migrate_set_state(&mis->state, mis->state, MIGRATION_STATUS_FAILED);
     migrate_error_propagate(s, local_err);
     migration_incoming_state_destroy();
 
