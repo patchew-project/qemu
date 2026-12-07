@@ -1,0 +1,14 @@
+Start NBD server
+=== NBD Device connected ===
+{"return": {}}
+Kill NBD server
+=== NBD server down. Detect the break and start the connect thread ===
+{"error": {"class": "GenericError", "desc": "write failed: Input/output error"}}
+=== Mock NBD server up ===
+{"error": {"class": "GenericError", "desc": "write failed: Input/output error"}}
+=== Mock NBD server down. `close_notify` sent ===
+Start NBD server
+=== NBD server up ===
+{"error": {"class": "GenericError", "desc": "write failed: Input/output error"}}
+{"return": {}}
+Kill NBD server
