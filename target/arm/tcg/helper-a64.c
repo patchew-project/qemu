@@ -1750,7 +1750,24 @@ static bool is_guarded_page(CPUARMState *env, vaddr addr, uintptr_t ra)
 #endif
 }
 
-void HELPER(guarded_page_check)(CPUARMState *env)
+static bool is_enhanced_guarded_page(CPUARMState *env, vaddr addr, uintptr_t ra)
+{
+#ifdef CONFIG_USER_ONLY
+    return false;
+#else
+    CPUTLBEntryFull *full;
+    void *host;
+    int mmu_idx = cpu_mmu_index(env_cpu(env), true);
+    int flags = probe_access_full(env, addr, 0, MMU_INST_FETCH, mmu_idx,
+                                  false, &host, &full, ra);
+
+    assert(!(flags & TLB_INVALID_MASK));
+    return full->extra.arm.enhanced_guarded;
+#endif
+}
+
+void HELPER(guarded_page_check)(CPUARMState *env,
+    uint32_t btype_ok_bti, uint32_t btype_ok_btie)
 {
     /*
      * We have already verified that bti is enabled, and that the
@@ -1758,9 +1775,16 @@ void HELPER(guarded_page_check)(CPUARMState *env)
      * the beginning of a block, so PC is always up-to-date and
      * no unwind is required.
      */
-    if (is_guarded_page(env, env->pc, 0)) {
-        raise_exception(env, EXCP_UDEF, syn_btitrap(env->btype),
+    if (is_enhanced_guarded_page(env, env->pc, 0)) {
+        if (!btype_ok_btie) {
+            raise_exception(env, EXCP_UDEF, syn_btitrap(env->btype),
                         exception_target_el(env));
+        }
+    } else if (is_guarded_page(env, env->pc, 0)) {
+        if (!btype_ok_bti) {
+            raise_exception(env, EXCP_UDEF, syn_btitrap(env->btype),
+                        exception_target_el(env));
+        }
     }
 }
 

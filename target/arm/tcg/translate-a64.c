@@ -11257,8 +11257,17 @@ static void aarch64_tr_translate_insn(DisasContextBase *dcbase, CPUState *cpu)
              * We can check all but the guarded page check here;
              * defer the latter to a helper.
              */
-            if (btype && !btype_destination_ok(insn, s->bt, btype)) {
-                gen_helper_guarded_page_check(tcg_env);
+            int32_t btype_ok_bti = btype_destination_ok(insn, s->bt, btype);
+            int32_t btype_ok_btie = true;
+
+            if (dc_isar_feature(aa64_btie, s)) {
+                btype_ok_btie = btype_destination_ok_btie(insn, btype);
+            }
+
+            if (btype && (!btype_ok_bti || !btype_ok_btie)) {
+                gen_helper_guarded_page_check(tcg_env,
+                    tcg_constant_i32(btype_ok_bti),
+                    tcg_constant_i32(btype_ok_btie));
             }
         } else {
             /* Not the first insn: btype must be 0.  */
