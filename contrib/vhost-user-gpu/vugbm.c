@@ -166,10 +166,13 @@ map_bo(struct vugbm_buffer *buf)
     buf->mmap = gbm_bo_map(buf->bo, 0, 0, buf->width, buf->height,
                            GBM_BO_TRANSFER_READ_WRITE, &stride,
                            &buf->mmap_data);
+    if (!buf->mmap) {
+        return false;
+    }
 
     assert(stride == buf->stride);
 
-    return buf->mmap != NULL;
+    return true;
 }
 
 static void
