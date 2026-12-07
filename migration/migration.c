@@ -3798,6 +3798,16 @@ static void *migration_thread(void *opaque)
     }
 
     bql_lock();
+    /*
+     * Do this with BQL only for open_return_path_on_source() and only on
+     * the very safe side, to avoid migration_cleanup() happening somehow
+     * concurrently in the main thread.  I didn't verify if this could
+     * happen, but only that it used to happen in main thread only.
+     */
+    if (!migration_outgoing_setup_qemufiles(s, &local_err)) {
+        bql_unlock();
+        goto fail;
+    }
     qemu_savevm_state_header(s->to_dst_file);
     bql_unlock();
 
@@ -3917,13 +3927,16 @@ static void *bg_migration_thread(void *opaque)
     MigrationState *s = opaque;
     int64_t setup_start;
     MigThrError thr_error;
-    QEMUFile *fb;
+    QEMUFile *fb = NULL;
     Error *local_err = NULL;
     int ret;
 
     rcu_register_thread();
 
     migration_rate_set(RATE_LIMIT_DISABLED);
+    if (!qemu_file_set_blocking(s->to_dst_file, true, &local_err)) {
+        goto fail;
+    }
 
     setup_start = qemu_clock_get_ms(QEMU_CLOCK_HOST);
     /*
@@ -4037,7 +4050,9 @@ fail:
     migration_state_fail_unless_cancelling(s);
 done:
     bg_migration_iteration_finish(s);
-    qemu_fclose(fb);
+    if (fb) {
+        qemu_fclose(fb);
+    }
     object_unref(OBJECT(s));
     rcu_unregister_thread();
     return NULL;
@@ -4089,10 +4104,6 @@ void migration_start_outgoing(MigrationState *s)
     if (s->state == MIGRATION_STATUS_POSTCOPY_RECOVER_SETUP) {
         migration_outgoing_resume(s);
         return;
-    }
-
-    if (!migration_outgoing_setup_qemufiles(s, &local_err)) {
-        goto fail;
     }
 
     if (migration_outgoing_kickoff(s, &local_err)) {
