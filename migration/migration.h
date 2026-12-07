@@ -669,4 +669,6 @@ void dirty_bitmap_mig_init(void);
 bool should_send_vmdesc(void);
 
 void migration_cleanup_json_writer(MigrationState *s);
+void migration_state_fail_unless_cancelling(MigrationState *s);
+
 #endif

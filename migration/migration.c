@@ -102,6 +102,15 @@ static bool stop_return_path_thread_on_source(MigrationState *s);
 static void migration_release_dst_files(MigrationState *ms);
 static void migration_completion_end(MigrationState *s);
 
+void migration_state_fail_unless_cancelling(MigrationState *s)
+{
+    if (s->state == MIGRATION_STATUS_CANCELLING) {
+        /* Leave cancelling alone, the failure can be caused by this */
+        return;
+    }
+    migrate_set_state(&s->state, s->state, MIGRATION_STATUS_FAILING);
+}
+
 static void migration_downtime_start(MigrationState *s)
 {
     trace_vmstate_downtime_checkpoint("src-downtime-start");
@@ -2637,10 +2646,7 @@ static int postcopy_start(MigrationState *ms, Error **errp)
     if (migrate_postcopy_preempt()) {
         migration_wait_main_channel(ms);
         if (postcopy_preempt_establish_channel(ms)) {
-            if (ms->state != MIGRATION_STATUS_CANCELLING) {
-                migrate_set_state(&ms->state, ms->state,
-                                  MIGRATION_STATUS_FAILING);
-            }
+            migration_state_fail_unless_cancelling(ms);
             error_setg(errp, "%s: Failed to establish preempt channel",
                        __func__);
             return -1;
@@ -2800,9 +2806,7 @@ static int postcopy_start(MigrationState *ms, Error **errp)
 fail_closefb:
     qemu_fclose(fb);
 fail:
-    if (ms->state != MIGRATION_STATUS_CANCELLING) {
-        migrate_set_state(&ms->state, ms->state, MIGRATION_STATUS_FAILING);
-    }
+    migration_state_fail_unless_cancelling(ms);
     bql_unlock();
     return -1;
 }
@@ -2999,10 +3003,7 @@ fail:
     if (local_err || qemu_file_get_error_obj(s->to_dst_file, &local_err)) {
         migrate_error_propagate(s, local_err);
     }
-
-    if (s->state != MIGRATION_STATUS_CANCELLING) {
-        migrate_set_state(&s->state, s->state, MIGRATION_STATUS_FAILING);
-    }
+    migration_state_fail_unless_cancelling(s);
 }
 
 /**
