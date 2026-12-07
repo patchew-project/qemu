@@ -14,7 +14,9 @@
 #include "system/igvm.h"
 #include "system/igvm-cfg.h"
 #include "system/igvm-internal.h"
+#include "system/cpus.h"
 #include "system/reset.h"
+#include "system/runstate.h"
 #include "qom/object_interfaces.h"
 #include "hw/core/qdev.h"
 #include "hw/core/boards.h"
@@ -68,6 +70,37 @@ static void igvm_reset_hold(Object *obj, ResetType type)
     /* cleanup existing memory regions first */
     qigvm_cleanup_memory(igvm);
     qigvm_process_file(igvm, ms, false, &error_fatal);
+
+    /*
+     * During confidential guest initialization,
+     * cpu_synchronize_all_post_init() is called from
+     * qemu_machine_creation_done() -> qdev_machine_creation_done().
+     * Thereafter, the same function qdev_machine_creation_done() calls
+     * qemu_system_reset() -> pc_machine_reset() -> qemu_devices_reset()
+     * which initiates a call to this reset function. Since the launch
+     * state of the system is still unlocked, qemu_system_reset() subsequently
+     * calls cpu_synchronize_all_post_reset() as this pushes the state of the
+     * vcpus as was defined in IGVM from QEMU to kvm. Subsequently,
+     * qmp_x_exit_preconfig() calls qmp_cont() -> vm_start() ->
+     * vm_prepare_start() -> vm_state_notify() -> sev_vm_state_change()
+     * -> launch_finish() which finalizes and locks-in the state.
+     * When confidential SEV-SNP guests are reset, launch_finish() is called
+     * from qemu_devices_reset() -> sev_handle_reset() in the reset exit stage
+     * (so after this current function is called). Therefore,
+     * cpu_synchronize_all_post_init() is not called from qemu_system_reset()
+     * later (cpus_are_resettable() is false). Hence, the CPU state as has
+     * been parsed by the IGVM loader is never pushed down to kvm.
+     * In order to fix this, we need to call cpu_synchronize_all_post_init()
+     * here when confidential guest state was rebuilt as a part of the reset
+     * process.
+     * For non-confidential guests, since the guest state is never locked,
+     * the force rebuilding of the state will cause qemu_system_reset() to call
+     * cpu_synchronize_all_post_init(). So there is no need to do anything
+     * additionally here.
+     */
+    if (ms->cgs && guest_state_was_rebuilt()) {
+        cpu_synchronize_all_post_init();
+    }
 }
 
 static void igvm_reset_exit(Object *obj, ResetType type)
