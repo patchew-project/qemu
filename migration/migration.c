@@ -4034,9 +4034,7 @@ fail_with_bql:
 fail:
     /* local_err is guaranteed to be set when reaching here */
     migrate_error_propagate(s, local_err);
-    migrate_set_state(&s->state, MIGRATION_STATUS_ACTIVE,
-                      MIGRATION_STATUS_FAILING);
-
+    migration_state_fail_unless_cancelling(s);
 done:
     bg_migration_iteration_finish(s);
     qemu_fclose(fb);
