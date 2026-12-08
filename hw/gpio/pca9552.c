@@ -160,7 +160,8 @@ static void pca95xx_led_update_pin_input(PCA95xxState *s)
     int i;
 
     for (i = 0; i < k->pin_count; i++) {
-        uint8_t input_reg = PCA9552_INPUT0 + (i / 8);
+        uint8_t input_reg = pca95xx_get_regs_offset(s, PCA95XX_INPUT0)
+                            + (i / 8);
         uint8_t bit_mask = 1 << (i % 8);
         uint8_t old_value = s->regs[input_reg] & bit_mask;
         uint8_t new_value;
@@ -206,14 +207,17 @@ static void pca95xx_gpio_update_pin_input(PCA95xxState *s)
     int i;
 
     for (i = 0; i < k->pin_count; i++) {
-        uint8_t input_reg = PCA9535_INPUT0 + (i / 8);
+        uint8_t input_reg = pca95xx_get_regs_offset(s, PCA95XX_INPUT0) +
+                            (i / 8);
         uint8_t bit_mask = 1 << (i % 8);
         uint8_t old_value = s->regs[input_reg] & bit_mask;
         uint8_t new_value;
 
         /* PCA9535: Simple GPIO behavior */
-        uint8_t config_reg = PCA9535_CONFIG0 + (i / 8);
-        uint8_t output_reg = PCA9535_OUTPUT0 + (i / 8);
+        uint8_t config_reg = pca95xx_get_regs_offset(s, PCA95XX_CONFIG0)
+                             + (i / 8);
+        uint8_t output_reg = pca95xx_get_regs_offset(s, PCA95XX_OUTPUT0)
+                             + (i / 8);
 
         /*
          * The input register holds the raw pin logic level; the
