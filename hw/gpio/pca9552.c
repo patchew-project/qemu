@@ -31,7 +31,7 @@
 #define PCA955X_NR_REGS 10
 #define PCA955X_PIN_COUNT_MAX 16
 
-OBJECT_DECLARE_TYPE(PCA955xState, PCA955xClass, PCA955X)
+OBJECT_DECLARE_TYPE(PCA955xState, PCA95xxClass, PCA955X)
 
 struct PCA955xState {
     /*< private >*/
@@ -47,7 +47,7 @@ struct PCA955xState {
     char *description; /* For debugging purpose only */
 };
 
-struct PCA955xClass {
+struct PCA95xxClass {
     /*< private >*/
     I2CSlaveClass parent_class;
     /*< public >*/
@@ -88,7 +88,7 @@ static uint16_t pca955x_pins_get_status(PCA955xState *s)
 static void pca955x_display_pins_status(PCA955xState *s,
                                         uint16_t previous_pins_status)
 {
-    PCA955xClass *k = PCA955X_GET_CLASS(s);
+    PCA95xxClass *k = PCA955X_GET_CLASS(s);
     uint16_t pins_status, pins_changed;
     int i;
 
@@ -129,7 +129,7 @@ static void pca955x_display_pins_status(PCA955xState *s,
 
 static void pca955x_update_pin_input(PCA955xState *s)
 {
-    PCA955xClass *k = PCA955X_GET_CLASS(s);
+    PCA95xxClass *k = PCA955X_GET_CLASS(s);
     int i;
 
     for (i = 0; i < k->pin_count; i++) {
@@ -199,7 +199,7 @@ static void pca955x_update_pin_input(PCA955xState *s)
 
 static uint8_t pca955x_read(PCA955xState *s, uint8_t reg)
 {
-    PCA955xClass *k = PCA955X_GET_CLASS(s);
+    PCA95xxClass *k = PCA955X_GET_CLASS(s);
 
     if (reg > k->max_reg) {
         qemu_log_mask(LOG_GUEST_ERROR, "%s: unexpected read to register %d\n",
@@ -224,7 +224,7 @@ static uint8_t pca955x_read(PCA955xState *s, uint8_t reg)
 
 static void pca955x_write(PCA955xState *s, uint8_t reg, uint8_t data)
 {
-    PCA955xClass *k = PCA955X_GET_CLASS(s);
+    PCA95xxClass *k = PCA955X_GET_CLASS(s);
     uint16_t pins_status;
 
     if (reg > k->max_reg) {
@@ -274,7 +274,7 @@ static void pca955x_write(PCA955xState *s, uint8_t reg, uint8_t data)
  */
 static void pca955x_autoinc(PCA955xState *s)
 {
-    PCA955xClass *k = PCA955X_GET_CLASS(s);
+    PCA95xxClass *k = PCA955X_GET_CLASS(s);
 
     if (!k->has_led_support) {
         s->pointer ^= 0x1;
@@ -296,7 +296,7 @@ static void pca955x_autoinc(PCA955xState *s)
  */
 static inline uint8_t pca955x_cmd_reg(PCA955xState *s)
 {
-    PCA955xClass *k = PCA955X_GET_CLASS(s);
+    PCA95xxClass *k = PCA955X_GET_CLASS(s);
 
     return s->pointer & (k->has_led_support ? 0xf : 0x7);
 }
@@ -304,7 +304,7 @@ static inline uint8_t pca955x_cmd_reg(PCA955xState *s)
 static uint8_t pca955x_recv(I2CSlave *i2c)
 {
     PCA955xState *s = PCA955X(i2c);
-    PCA955xClass *k = PCA955X_GET_CLASS(s);
+    PCA95xxClass *k = PCA955X_GET_CLASS(s);
     uint8_t ret;
 
     ret = pca955x_read(s, pca955x_cmd_reg(s));
@@ -358,7 +358,7 @@ static int pca955x_event(I2CSlave *i2c, enum i2c_event event)
 static void pca955x_get_led(Object *obj, Visitor *v, const char *name,
                             void *opaque, Error **errp)
 {
-    PCA955xClass *k = PCA955X_GET_CLASS(obj);
+    PCA95xxClass *k = PCA955X_GET_CLASS(obj);
     PCA955xState *s = PCA955X(obj);
     int led, rc, reg;
     uint8_t state;
@@ -395,7 +395,7 @@ static inline uint8_t pca955x_ledsel(uint8_t oldval, int led_num, int state)
 static void pca955x_set_led(Object *obj, Visitor *v, const char *name,
                             void *opaque, Error **errp)
 {
-    PCA955xClass *k = PCA955X_GET_CLASS(obj);
+    PCA95xxClass *k = PCA955X_GET_CLASS(obj);
     PCA955xState *s = PCA955X(obj);
     int led, rc, reg, val;
     uint8_t state;
@@ -435,7 +435,7 @@ static void pca955x_set_ext_state(PCA955xState *s, int pin, int level);
 static void pca955x_get_pin(Object *obj, Visitor *v, const char *name,
                             void *opaque, Error **errp)
 {
-    PCA955xClass *k = PCA955X_GET_CLASS(obj);
+    PCA95xxClass *k = PCA955X_GET_CLASS(obj);
     PCA955xState *s = PCA955X(obj);
     int pin, rc;
     uint8_t input_reg, state;
@@ -462,7 +462,7 @@ static void pca955x_get_pin(Object *obj, Visitor *v, const char *name,
 static void pca955x_set_pin(Object *obj, Visitor *v, const char *name,
                             void *opaque, Error **errp)
 {
-    PCA955xClass *k = PCA955X_GET_CLASS(obj);
+    PCA95xxClass *k = PCA955X_GET_CLASS(obj);
     PCA955xState *s = PCA955X(obj);
     int pin, rc;
     uint8_t state, config_reg;
@@ -559,7 +559,7 @@ static void pca9535_reset_hold(Object *obj, ResetType type)
 
 static void pca955x_initfn(Object *obj)
 {
-    PCA955xClass *k = PCA955X_GET_CLASS(obj);
+    PCA95xxClass *k = PCA955X_GET_CLASS(obj);
 
     assert(k->pin_count <= PCA955X_PIN_COUNT_MAX);
     for (int ix = 0; ix < k->pin_count; ix++) {
@@ -594,7 +594,7 @@ static void pca955x_gpio_in_handler(void *opaque, int pin, int level)
 {
 
     PCA955xState *s = PCA955X(opaque);
-    PCA955xClass *k = PCA955X_GET_CLASS(s);
+    PCA95xxClass *k = PCA955X_GET_CLASS(s);
 
     assert((pin >= 0) && (pin < k->pin_count));
     pca955x_set_ext_state(s, pin, level);
@@ -602,7 +602,7 @@ static void pca955x_gpio_in_handler(void *opaque, int pin, int level)
 
 static void pca955x_realize(DeviceState *dev, Error **errp)
 {
-    PCA955xClass *k = PCA955X_GET_CLASS(dev);
+    PCA95xxClass *k = PCA955X_GET_CLASS(dev);
     PCA955xState *s = PCA955X(dev);
 
     if (!s->description) {
@@ -633,7 +633,7 @@ static void pca9552_class_init(ObjectClass *oc, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(oc);
     ResettableClass *rc = RESETTABLE_CLASS(oc);
-    PCA955xClass *pc = PCA955X_CLASS(oc);
+    PCA95xxClass *pc = PCA955X_CLASS(oc);
 
     rc->phases.hold = pca9552_reset_hold;
     dc->vmsd = &pca9552_vmstate;
@@ -646,7 +646,7 @@ static void pca95x5_class_init(ObjectClass *oc, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(oc);
     ResettableClass *rc = RESETTABLE_CLASS(oc);
-    PCA955xClass *pc = PCA955X_CLASS(oc);
+    PCA95xxClass *pc = PCA955X_CLASS(oc);
 
     rc->phases.hold = pca9535_reset_hold;
     dc->vmsd = &pca9552_vmstate;
@@ -662,7 +662,7 @@ static const TypeInfo pca955x_types[] = {
         .instance_init = pca955x_initfn,
         .instance_size = sizeof(PCA955xState),
         .class_init    = pca955x_class_init,
-        .class_size    = sizeof(PCA955xClass),
+        .class_size    = sizeof(PCA95xxClass),
         .abstract      = true,
     },
     {
