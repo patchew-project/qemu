@@ -84,6 +84,7 @@ static inline MemTxResult dma_memory_rw_relaxed(AddressSpace *as,
                                                 DMADirection dir,
                                                 MemTxAttrs attrs)
 {
+    attrs.is_cpu = 0;
     return address_space_rw(as, addr, attrs,
                             buf, len, dir == DMA_DIRECTION_FROM_DEVICE);
 }

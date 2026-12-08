@@ -459,8 +459,9 @@ int gdb_target_memory_rw_debug(CPUState *cpu, hwaddr addr,
                                uint8_t *buf, int len, bool is_write)
 {
     if (phy_memory_mode) {
+        MemTxAttrs attrs = { .debug = 1 };
         MemTxResult res = address_space_rw(&address_space_memory, addr,
-                                           MEMTXATTRS_UNSPECIFIED, buf, len,
+                                           attrs, buf, len,
                                            is_write);
         return res == MEMTX_OK ? 0 : -1;
     }

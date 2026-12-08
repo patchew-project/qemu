@@ -704,20 +704,20 @@ uint64_t HELPER(ld_asi)(CPUSPARCState *env, target_ulong addr,
         switch (size) {
         case 1:
             ret = address_space_ldub(cs->as, access_addr,
-                                     MEMTXATTRS_UNSPECIFIED, &result);
+                                     MEMTXATTRS_CPU, &result);
             break;
         case 2:
             ret = address_space_lduw_be(cs->as, access_addr,
-                                        MEMTXATTRS_UNSPECIFIED, &result);
+                                        MEMTXATTRS_CPU, &result);
             break;
         default:
         case 4:
             ret = address_space_ldl_be(cs->as, access_addr,
-                                       MEMTXATTRS_UNSPECIFIED, &result);
+                                       MEMTXATTRS_CPU, &result);
             break;
         case 8:
             ret = address_space_ldq_be(cs->as, access_addr,
-                                       MEMTXATTRS_UNSPECIFIED, &result);
+                                       MEMTXATTRS_CPU, &result);
             break;
         }
 
@@ -880,7 +880,7 @@ void HELPER(st_asi)(CPUSPARCState *env, target_ulong addr, uint64_t val,
 
                 env->mxccdata[i] = address_space_ldq_be(cs->as,
                                                         access_addr,
-                                                        MEMTXATTRS_UNSPECIFIED,
+                                                        MEMTXATTRS_CPU,
                                                         &result);
                 if (result != MEMTX_OK) {
                     /* TODO: investigate whether this is the right behaviour */
@@ -907,7 +907,7 @@ void HELPER(st_asi)(CPUSPARCState *env, target_ulong addr, uint64_t val,
                 hwaddr access_addr = (env->mxccregs[1] & 0xffffffffULL) + 8 * i;
 
                 address_space_stq_be(cs->as, access_addr, env->mxccdata[i],
-                                     MEMTXATTRS_UNSPECIFIED, &result);
+                                     MEMTXATTRS_CPU, &result);
 
                 if (result != MEMTX_OK) {
                     /* TODO: investigate whether this is the right behaviour */
@@ -1069,20 +1069,20 @@ void HELPER(st_asi)(CPUSPARCState *env, target_ulong addr, uint64_t val,
             switch (size) {
             case 1:
                 address_space_stb(cs->as, access_addr, val,
-                                  MEMTXATTRS_UNSPECIFIED, &result);
+                                  MEMTXATTRS_CPU, &result);
                 break;
             case 2:
                 address_space_stw_be(cs->as, access_addr, val,
-                                     MEMTXATTRS_UNSPECIFIED, &result);
+                                     MEMTXATTRS_CPU, &result);
                 break;
             case 4:
             default:
                 address_space_stl_be(cs->as, access_addr, val,
-                                     MEMTXATTRS_UNSPECIFIED, &result);
+                                     MEMTXATTRS_CPU, &result);
                 break;
             case 8:
                 address_space_stq_be(cs->as, access_addr, val,
-                                     MEMTXATTRS_UNSPECIFIED, &result);
+                                     MEMTXATTRS_CPU, &result);
                 break;
             }
             if (result != MEMTX_OK) {

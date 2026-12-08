@@ -3144,6 +3144,8 @@ static void kvm_handle_io(uint16_t port, MemTxAttrs attrs, void *data, int direc
     int i;
     uint8_t *ptr = data;
 
+    /* The vCPU is performing the access */
+    attrs.is_cpu = 1;
     for (i = 0; i < count; i++) {
         address_space_rw(&address_space_io, port, attrs,
                          ptr, size,
@@ -3543,7 +3545,8 @@ int kvm_cpu_exec(CPUState *cpu)
             ret = 0;
             break;
         case KVM_EXIT_MMIO:
-            /* Called outside BQL */
+            /* Called outside BQL. The vCPU is performing the access. */
+            attrs.is_cpu = 1;
             address_space_rw(&address_space_memory,
                              run->mmio.phys_addr, attrs,
                              run->mmio.data,

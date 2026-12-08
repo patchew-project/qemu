@@ -2464,9 +2464,9 @@ static int hvf_handle_exception(CPUState *cpu, hv_vcpu_exit_exception_t *excp)
          */
         if (iswrite) {
             val = hvf_get_reg(cpu, srt);
-            address_space_write(as, ipa, MEMTXATTRS_UNSPECIFIED, &val, len);
+            address_space_write(as, ipa, MEMTXATTRS_CPU, &val, len);
         } else {
-            address_space_read(as, ipa, MEMTXATTRS_UNSPECIFIED, &val, len);
+            address_space_read(as, ipa, MEMTXATTRS_CPU, &val, len);
             if (sse) {
                 val = sextract64(val, 0, len * 8);
             }

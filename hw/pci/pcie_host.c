@@ -22,6 +22,7 @@
 #include "qemu/osdep.h"
 #include "hw/pci/pci_device.h"
 #include "hw/pci/pcie_host.h"
+#include "qemu/log.h"
 #include "qemu/module.h"
 
 /* a helper function to get a PCIDevice for a given mmconfig address */
@@ -67,10 +68,26 @@ static uint64_t pcie_mmcfg_data_read(void *opaque,
     return pci_host_config_read_common(pci_dev, addr, limit, len);
 }
 
+static bool pcie_mmcfg_accepts(void *opaque, hwaddr addr,
+                                     unsigned size, bool is_write,
+                                     MemTxAttrs attrs)
+{
+    bool ok = attrs.is_cpu || attrs.debug;
+
+    if (!ok) {
+        qemu_log_mask(LOG_GUEST_ERROR,
+                      "pcie_mmcfg: DMA access to ECAM "
+                      "(offset 0x%"HWADDR_PRIx", size %u, is_write %d) rejected\n",
+                      addr, size, is_write);
+    }
+    return ok;
+}
+
 static const MemoryRegionOps pcie_mmcfg_ops = {
     .read = pcie_mmcfg_data_read,
     .write = pcie_mmcfg_data_write,
     .endianness = DEVICE_LITTLE_ENDIAN,
+    .valid.accepts = pcie_mmcfg_accepts,
 };
 
 static void pcie_host_init(Object *obj)

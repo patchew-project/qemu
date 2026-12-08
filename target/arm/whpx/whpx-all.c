@@ -371,11 +371,11 @@ static int whpx_handle_mmio(CPUState *cpu, WHV_MEMORY_ACCESS_CONTEXT *ctx)
         val = whpx_get_gp_reg(cpu, srt);
         address_space_write(&address_space_memory,
                             ctx->Gpa,
-                            MEMTXATTRS_UNSPECIFIED, &val, len);
+                            MEMTXATTRS_CPU, &val, len);
     } else {
         address_space_read(&address_space_memory,
                            ctx->Gpa,
-                           MEMTXATTRS_UNSPECIFIED, &val, len);
+                           MEMTXATTRS_CPU, &val, len);
         if (sse) {
             val = sextract64(val, 0, len * 8);
         }

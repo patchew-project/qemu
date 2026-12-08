@@ -500,7 +500,7 @@ nvmm_vcpu_post_run(CPUState *cpu, struct nvmm_vcpu_exit *exit)
 static void
 nvmm_io_callback(struct nvmm_io *io)
 {
-    MemTxAttrs attrs = { 0 };
+    MemTxAttrs attrs = { .is_cpu = 1 };
     int ret;
 
     ret = address_space_rw(&address_space_io, io->port, attrs, io->data,
@@ -519,7 +519,7 @@ static void
 nvmm_mem_callback(struct nvmm_mem *mem)
 {
     /* TODO: Get CPUState via mem->vcpu? */
-    address_space_rw(&address_space_memory, mem->gpa, MEMTXATTRS_UNSPECIFIED,
+    address_space_rw(&address_space_memory, mem->gpa, MEMTXATTRS_CPU,
                      mem->data, mem->size, mem->write);
 
     /* Needed, otherwise infinite loop. */

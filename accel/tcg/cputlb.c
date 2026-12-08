@@ -1149,6 +1149,7 @@ void tlb_set_page_with_attrs(CPUState *cpu, vaddr addr,
                              hwaddr paddr, MemTxAttrs attrs, int prot,
                              int mmu_idx, vaddr size)
 {
+    attrs.is_cpu = 1;
     CPUTLBEntryFull full = {
         .phys_addr = paddr,
         .attrs = attrs,
