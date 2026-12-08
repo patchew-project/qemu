@@ -64,10 +64,10 @@ struct PCA95xxClass {
  * Note:  The LED_ON and LED_OFF configuration values for the PCA955X
  *        chips are the reverse of the PCA953X family of chips.
  */
-#define PCA9552_LED_ON   0x0
-#define PCA9552_LED_OFF  0x1
-#define PCA9552_LED_PWM0 0x2
-#define PCA9552_LED_PWM1 0x3
+#define PCA95XX_LED_ON   0x0
+#define PCA95XX_LED_OFF  0x1
+#define PCA95XX_LED_PWM0 0x2
+#define PCA95XX_LED_PWM1 0x3
 #define PCA9552_PIN_LOW  0x0
 #define PCA9552_PIN_HIZ  0x1
 
@@ -170,11 +170,11 @@ static void pca95xx_led_update_pin_input(PCA95xxState *s)
         uint8_t config = pca95xx_led_pin_get_config(s, i);
 
         switch (config) {
-        case PCA9552_LED_ON:
+        case PCA95XX_LED_ON:
             /* Pin is set to 0V to turn on LED */
             s->regs[input_reg] &= ~bit_mask;
             break;
-        case PCA9552_LED_OFF:
+        case PCA95XX_LED_OFF:
             /*
              * Pin is set to Hi-Z to turn off LED and
              * pullup sets it to a logical 1 unless
@@ -186,8 +186,8 @@ static void pca95xx_led_update_pin_input(PCA95xxState *s)
                 s->regs[input_reg] |=  bit_mask;
             }
             break;
-        case PCA9552_LED_PWM0:
-        case PCA9552_LED_PWM1:
+        case PCA95XX_LED_PWM0:
+        case PCA95XX_LED_PWM1:
             /* TODO */
         default:
             break;
