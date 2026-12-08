@@ -8,8 +8,7 @@
  */
 #include "qemu/osdep.h"
 #include "libqtest.h"
-#include "hw/gpio/pca9554_regs.h"
-#include "hw/gpio/pca9552_regs.h"
+#include "hw/gpio/pca95xx_regs.h"
 #include "pnv-xscom.h"
 #include "pnv-qtest-common.h"
 

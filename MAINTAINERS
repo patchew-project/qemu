@@ -1726,13 +1726,13 @@ F: pc-bios/pnv-pnor.bin
 F: tests/qtest/pnv*
 F: tests/functional/ppc64/test_powernv.py
 
-pca955x
+pca95xx
 M: Glenn Miles <milesg@linux.ibm.com>
 L: qemu-ppc@nongnu.org
 L: qemu-arm@nongnu.org
 S: Odd Fixes
-F: hw/gpio/pca955*.c
-F: include/hw/gpio/pca955*.h
+F: hw/gpio/pca95xx.c
+F: include/hw/gpio/pca95xx*.h
 
 virtex_ml507
 M: Edgar E. Iglesias <edgar.iglesias@gmail.com>
