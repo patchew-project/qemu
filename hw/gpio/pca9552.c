@@ -296,7 +296,7 @@ static inline uint8_t pca955x_cmd_reg(PCA95xxState *s)
 {
     PCA95xxClass *k = PCA95XX_GET_CLASS(s);
 
-    return s->pointer & (k->has_led_support ? 0xf : 0x7);
+    return s->pointer & (pow2ceil(k->max_reg) - 1);
 }
 
 static uint8_t pca955x_recv(I2CSlave *i2c)
