@@ -54,6 +54,7 @@ struct PCA95xxClass {
     void (*autoinc)(PCA95xxState *s);
     uint8_t (*read_reg)(PCA95xxState *s, uint8_t reg);
     void (*write_reg)(PCA95xxState *s, uint8_t reg, uint8_t data);
+    void (*update_pin_input)(PCA95xxState *s);
 
     uint8_t pin_count;
     uint8_t max_reg;
@@ -130,7 +131,7 @@ static void pca955x_display_pins_status(PCA95xxState *s,
     }
 }
 
-static void pca955x_update_pin_input(PCA95xxState *s)
+static void pca95xx_led_update_pin_input(PCA95xxState *s)
 {
     PCA95xxClass *k = PCA95XX_GET_CLASS(s);
     int i;
@@ -141,55 +142,72 @@ static void pca955x_update_pin_input(PCA95xxState *s)
         uint8_t old_value = s->regs[input_reg] & bit_mask;
         uint8_t new_value;
 
-        if (k->has_led_support) {
-            /* PCA9552: LED control behavior */
-            uint8_t config = pca95xx_led_pin_get_config(s, i);
+        /* PCA9552: LED control behavior */
+        uint8_t config = pca95xx_led_pin_get_config(s, i);
 
-            switch (config) {
-            case PCA9552_LED_ON:
-                /* Pin is set to 0V to turn on LED */
+        switch (config) {
+        case PCA9552_LED_ON:
+            /* Pin is set to 0V to turn on LED */
+            s->regs[input_reg] &= ~bit_mask;
+            break;
+        case PCA9552_LED_OFF:
+            /*
+             * Pin is set to Hi-Z to turn off LED and
+             * pullup sets it to a logical 1 unless
+             * external device drives it low.
+             */
+            if (s->ext_state[i] == PCA9552_PIN_LOW) {
                 s->regs[input_reg] &= ~bit_mask;
-                break;
-            case PCA9552_LED_OFF:
-                /*
-                 * Pin is set to Hi-Z to turn off LED and
-                 * pullup sets it to a logical 1 unless
-                 * external device drives it low.
-                 */
-                if (s->ext_state[i] == PCA9552_PIN_LOW) {
-                    s->regs[input_reg] &= ~bit_mask;
-                } else {
-                    s->regs[input_reg] |=  bit_mask;
-                }
-                break;
-            case PCA9552_LED_PWM0:
-            case PCA9552_LED_PWM1:
-                /* TODO */
-            default:
-                break;
+            } else {
+                s->regs[input_reg] |=  bit_mask;
+            }
+            break;
+        case PCA9552_LED_PWM0:
+        case PCA9552_LED_PWM1:
+            /* TODO */
+        default:
+            break;
+        }
+
+        /* update irq state only if pin state changed */
+        new_value = s->regs[input_reg] & bit_mask;
+        if (new_value != old_value) {
+            qemu_set_irq(s->gpio_out[i], !!new_value);
+        }
+    }
+}
+
+static void pca95xx_gpio_update_pin_input(PCA95xxState *s)
+{
+    PCA95xxClass *k = PCA95XX_GET_CLASS(s);
+    int i;
+
+    for (i = 0; i < k->pin_count; i++) {
+        uint8_t input_reg = PCA9535_INPUT0 + (i / 8);
+        uint8_t bit_mask = 1 << (i % 8);
+        uint8_t old_value = s->regs[input_reg] & bit_mask;
+        uint8_t new_value;
+
+        /* PCA9535: Simple GPIO behavior */
+        uint8_t config_reg = PCA9535_CONFIG0 + (i / 8);
+        uint8_t output_reg = PCA9535_OUTPUT0 + (i / 8);
+
+        /*
+         * The input register holds the raw pin logic level; the
+         * polarity inversion register is only applied when the input
+         * port is read (see pca955x_read()).
+         */
+        if (s->regs[config_reg] & bit_mask) {
+            /* Input mode - reflect external state */
+            if (s->ext_state[i] == PCA9552_PIN_LOW) {
+                s->regs[input_reg] &= ~bit_mask;
+            } else {
+                s->regs[input_reg] |= bit_mask;
             }
         } else {
-            /* PCA9535: Simple GPIO behavior */
-            uint8_t config_reg = PCA9535_CONFIG0 + (i / 8);
-            uint8_t output_reg = PCA9535_OUTPUT0 + (i / 8);
-
-            /*
-             * The input register holds the raw pin logic level; the
-             * polarity inversion register is only applied when the input
-             * port is read (see pca95xx_read()).
-             */
-            if (s->regs[config_reg] & bit_mask) {
-                /* Input mode - reflect external state */
-                if (s->ext_state[i] == PCA9552_PIN_LOW) {
-                    s->regs[input_reg] &= ~bit_mask;
-                } else {
-                    s->regs[input_reg] |= bit_mask;
-                }
-            } else {
-                /* Output mode - reflect output register value */
-                s->regs[input_reg] = (s->regs[input_reg] & ~bit_mask) |
-                                     (s->regs[output_reg] & bit_mask);
-            }
+            /* Output mode - reflect output register value */
+            s->regs[input_reg] = (s->regs[input_reg] & ~bit_mask) |
+                                 (s->regs[output_reg] & bit_mask);
         }
 
         /* update irq state only if pin state changed */
@@ -342,7 +360,9 @@ static void pca95xx_led_write_reg(PCA95xxState *s, uint8_t reg, uint8_t data)
     /* PCA9552: Update on LED selector register writes */
     if (reg >= PCA9552_LS0 && reg <= PCA9552_LS3) {
         uint16_t pins_status = pca955x_pins_get_status(s);
-        pca955x_update_pin_input(s);
+        PCA95xxClass *k = PCA95XX_GET_CLASS(s);
+
+        k->update_pin_input(s);
         pca955x_display_pins_status(s, pins_status);
     }
 }
@@ -455,7 +475,9 @@ static void pca95xx_gpio_write_reg(PCA95xxState *s, uint8_t reg, uint8_t data)
     /* PCA9535: Update on OUTPUT, POLARITY, or CONFIG register writes */
     if (reg >= PCA9535_OUTPUT0 && reg <= PCA9535_CONFIG1) {
         uint16_t pins_status = pca955x_pins_get_status(s);
-        pca955x_update_pin_input(s);
+        PCA95xxClass *k = PCA95XX_GET_CLASS(s);
+
+        k->update_pin_input(s);
         pca955x_display_pins_status(s, pins_status);
     }
 }
@@ -547,6 +569,7 @@ static const VMStateDescription pca9552_vmstate = {
 
 static void pca9552_reset_hold(Object *obj, ResetType type)
 {
+    PCA95xxClass *k = PCA95XX_GET_CLASS(obj);
     PCA95xxState *s = PCA95XX(obj);
 
     s->regs[PCA9552_PSC0] = 0xFF;
@@ -559,7 +582,7 @@ static void pca9552_reset_hold(Object *obj, ResetType type)
     s->regs[PCA9552_LS3] = 0x55;
 
     memset(s->ext_state, PCA9552_PIN_HIZ, PCA95XX_PIN_COUNT_MAX);
-    pca955x_update_pin_input(s);
+    k->update_pin_input(s);
 
     s->pointer = 0xFF;
     s->len = 0;
@@ -567,6 +590,7 @@ static void pca9552_reset_hold(Object *obj, ResetType type)
 
 static void pca9535_reset_hold(Object *obj, ResetType type)
 {
+    PCA95xxClass *k = PCA95XX_GET_CLASS(obj);
     PCA95xxState *s = PCA95XX(obj);
 
     s->regs[PCA9535_INPUT0] = 0xFF;   /* All inputs high (pull-ups) */
@@ -579,7 +603,7 @@ static void pca9535_reset_hold(Object *obj, ResetType type)
     s->regs[PCA9535_CONFIG1] = 0xFF;  /* All pins as inputs */
 
     memset(s->ext_state, PCA9552_PIN_HIZ, PCA95XX_PIN_COUNT_MAX);
-    pca955x_update_pin_input(s);
+    k->update_pin_input(s);
 
     s->pointer = 0xFF;
     s->len = 0;
@@ -612,8 +636,10 @@ static void pca955x_set_ext_state(PCA95xxState *s, int pin, int level)
 {
     if (s->ext_state[pin] != level) {
         uint16_t pins_status = pca955x_pins_get_status(s);
+        PCA95xxClass *k = PCA95XX_GET_CLASS(s);
+
         s->ext_state[pin] = level;
-        pca955x_update_pin_input(s);
+        k->update_pin_input(s);
         pca955x_display_pins_status(s, pins_status);
     }
 }
@@ -668,6 +694,7 @@ static void pca9552_class_init(ObjectClass *oc, const void *data)
     pc->max_reg = PCA9552_LS3;
     pc->read_reg = pca95xx_led_read_reg;
     pc->write_reg = pca95xx_led_write_reg;
+    pc->update_pin_input = pca95xx_led_update_pin_input;
     pc->pin_count = 16;
     pc->has_led_support = true;
 }
@@ -684,6 +711,7 @@ static void pca95x5_class_init(ObjectClass *oc, const void *data)
     pc->max_reg = PCA9535_CONFIG1;
     pc->read_reg = pca95xx_gpio_read_reg;
     pc->write_reg = pca95xx_gpio_write_reg;
+    pc->update_pin_input = pca95xx_gpio_update_pin_input;
     pc->pin_count = 16;
     pc->has_led_support = false;
 }
