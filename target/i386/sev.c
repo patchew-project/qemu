@@ -139,6 +139,8 @@ struct SevCommonState {
     int sev_fd;
     SevState state;
     ResettableState reset_state;
+    uint32_t reset_addr;
+    bool reset_addr_valid;
 
     QTAILQ_HEAD(, SevLaunchVmsa) launch_vmsa;
 };
@@ -2333,11 +2335,15 @@ static void initialize_vmsa(const CPUState *cpu, struct sev_es_save_area *vmsa)
     vmsa->rflags = env->eflags;
 }
 
-static void sev_es_set_ap_context(uint32_t reset_addr)
+static void sev_es_set_ap_context(CPUState *cpu, uint32_t reset_addr)
 {
-    CPUState *cpu;
     struct sev_es_save_area vmsa;
     SegmentCache cs;
+
+    if (cpu->cpu_index == 0) {
+        /* Do not update the BSP reset state */
+        return;
+    }
 
     cs.selector = 0xf000;
     cs.base = reset_addr & 0xffff0000;
@@ -2345,35 +2351,44 @@ static void sev_es_set_ap_context(uint32_t reset_addr)
     cs.flags = DESC_P_MASK | DESC_S_MASK | DESC_CS_MASK | DESC_R_MASK |
                DESC_A_MASK;
 
-    CPU_FOREACH(cpu) {
-        if (cpu->cpu_index == 0) {
-            /* Do not update the BSP reset state */
-            continue;
-        }
-        initialize_vmsa(cpu, &vmsa);
-        seg_to_vmsa(&cs, &vmsa.cs);
-        vmsa.rip = reset_addr & 0x0000ffff;
-        sev_set_cpu_context(cpu->cpu_index, &vmsa,
-                            sizeof(struct sev_es_save_area),
-                            0, &error_fatal);
-    }
+    initialize_vmsa(cpu, &vmsa);
+    seg_to_vmsa(&cs, &vmsa.cs);
+    vmsa.rip = reset_addr & 0x0000ffff;
+    sev_set_cpu_context(cpu->cpu_index, &vmsa,
+                        sizeof(struct sev_es_save_area),
+                        0, &error_fatal);
 }
 
 void sev_es_set_reset_vector(CPUState *cpu)
 {
     if (sev_enabled()) {
-        sev_apply_cpu_context(cpu);
+        SevCommonState *sev_common =
+            SEV_COMMON(MACHINE(qdev_get_machine())->cgs);
+
+        /*
+         * For non-IGVM APs, update the CPUState fields relating to initial
+         * reset vector. For others (IGVM/BSP), the value will come directly
+         * from the VMSA.
+         */
+        if (sev_common->reset_addr_valid && cpu->cpu_index != 0) {
+            sev_es_set_ap_context(cpu, sev_common->reset_addr);
+        } else {
+            sev_apply_cpu_context(cpu);
+        }
     }
 }
 
 int sev_es_save_reset_vector(void *flash_ptr, uint64_t flash_size)
 {
+    SevCommonState *sev_common;
     uint32_t addr;
     int ret;
 
-    if (!sev_es_enabled()) {
+    if (!sev_es_enabled() || sev_common->reset_addr_valid) {
         return 0;
     }
+
+    sev_common = SEV_COMMON(MACHINE(qdev_get_machine())->cgs);
 
     addr = 0;
     ret = sev_es_find_reset_vector(flash_ptr, flash_size,
@@ -2382,12 +2397,9 @@ int sev_es_save_reset_vector(void *flash_ptr, uint64_t flash_size)
         return ret;
     }
 
-    /*
-     * The reset vector is saved into a CPU context for each AP but not for
-     * the BSP. This is applied during guest startup or when the CPU is reset.
-     */
     if (addr) {
-        sev_es_set_ap_context(addr);
+        sev_common->reset_addr_valid = true;
+        sev_common->reset_addr = addr;
     }
 
     return 0;
