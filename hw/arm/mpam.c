@@ -285,6 +285,8 @@ typedef struct MpamfPerNrwId {
     uint32_t cfg_mbw_pbm[MPAM_MBW_PBM_WORDS];
     uint32_t cfg_pri;
     uint32_t cfg_cmax;
+    uint32_t cfg_cmin;
+    uint32_t cfg_cassoc;
     uint32_t cfg_mbw_min;
     uint32_t cfg_mbw_max;
     uint32_t cfg_mbw_prop;
@@ -809,6 +811,22 @@ static uint64_t mpam_msc_read_reg(void *opaque, hwaddr offset,
             return 0;
         }
         return mpamf->per_nrw_id[nrw_part_sel].cfg_cmax;
+    case A_MPAMCFG_CMIN:
+        if (!FIELD_EX32(mpamf->idr, MPAMF_IDR, HAS_CCAP_PART) ||
+            !FIELD_EX32(mpamf->ccap_idr, MPAMF_CCAP_IDR, HAS_CMIN)) {
+            qemu_log_mask(LOG_UNIMP,
+                "MPAM: Unexpected read of CMIN with no CMIN support\n");
+            return 0;
+        }
+        return mpamf->per_nrw_id[nrw_part_sel].cfg_cmin;
+    case A_MPAMCFG_CASSOC:
+        if (!FIELD_EX32(mpamf->idr, MPAMF_IDR, HAS_CCAP_PART) ||
+            !FIELD_EX32(mpamf->ccap_idr, MPAMF_CCAP_IDR, HAS_CASSOC)) {
+            qemu_log_mask(LOG_UNIMP,
+                "MPAM: Unexpected read of CASSOC with no CASSOC support\n");
+            return 0;
+        }
+        return mpamf->per_nrw_id[nrw_part_sel].cfg_cassoc;
     case A_MPAMCFG_MBW_WINWD:
         /* No accounting window is modelled: reads as zero. */
         return 0;
@@ -976,6 +994,47 @@ static void mpam_msc_write_reg(void *opaque, hwaddr offset, uint64_t value,
                           valid, value);
         }
         mpamf->per_nrw_id[nrw_part_sel].cfg_cmax = value & valid;
+        return;
+    }
+    case A_MPAMCFG_CMIN:
+    {
+        uint32_t wd, valid;
+
+        if (!FIELD_EX32(mpamf->idr, MPAMF_IDR, HAS_CCAP_PART) ||
+            !FIELD_EX32(mpamf->ccap_idr, MPAMF_CCAP_IDR, HAS_CMIN)) {
+            qemu_log_mask(LOG_UNIMP,
+                          "MPAM: Unexpected write to CMIN when not supported\n");
+            return;
+        }
+        /* CMIN uses the same implemented width as CMAX (IHI 0099 5.2.4). */
+        wd = FIELD_EX32(mpamf->ccap_idr, MPAMF_CCAP_IDR, CMAX_WD);
+        valid = mpam_fracwd_mask(wd);
+        if (value & ~valid) {
+            qemu_log_mask(LOG_UNIMP,
+                          "MPAM: Unexpected write to CMIN Mask=%x Value=%lx\n",
+                          valid, value);
+        }
+        mpamf->per_nrw_id[nrw_part_sel].cfg_cmin = value & valid;
+        return;
+    }
+    case A_MPAMCFG_CASSOC:
+    {
+        uint32_t wd, valid;
+
+        if (!FIELD_EX32(mpamf->idr, MPAMF_IDR, HAS_CCAP_PART) ||
+            !FIELD_EX32(mpamf->ccap_idr, MPAMF_CCAP_IDR, HAS_CASSOC)) {
+            qemu_log_mask(LOG_UNIMP,
+                          "MPAM: Unexpected write to CASSOC when not supported\n");
+            return;
+        }
+        wd = FIELD_EX32(mpamf->ccap_idr, MPAMF_CCAP_IDR, CASSOC_WD);
+        valid = mpam_fracwd_mask(wd);
+        if (value & ~valid) {
+            qemu_log_mask(LOG_UNIMP,
+                          "MPAM: Unexpected write to CASSOC Mask=%x Value=%lx\n",
+                          valid, value);
+        }
+        mpamf->per_nrw_id[nrw_part_sel].cfg_cassoc = value & valid;
         return;
     }
     case A_MPAMCFG_MBW_MIN:
@@ -1253,7 +1312,10 @@ static void mpam_msc_state_init(MPAMMSCState *s)
          */
         uint32_t cmax_wd = FIELD_EX32(mpamf->ccap_idr,
                                       MPAMF_CCAP_IDR, CMAX_WD);
+        uint32_t cassoc_wd = FIELD_EX32(mpamf->ccap_idr,
+                                        MPAMF_CCAP_IDR, CASSOC_WD);
         uint32_t cmax_mask = cmax_wd ? mpam_fracwd_mask(cmax_wd) : 0;
+        uint32_t cassoc_mask = cassoc_wd ? mpam_fracwd_mask(cassoc_wd) : 0;
 
         for (int p = 0; p < s->num_int_partid; p++) {
             MpamfPerNrwId *cfg = &mpamf->per_nrw_id[p];
@@ -1265,6 +1327,7 @@ static void mpam_msc_state_init(MPAMMSCState *s)
              */
             cfg->cfg_cpbm[0] = (uint32_t)MAKE_64BIT_MASK(0, MPAM_CACHE_PART);
             cfg->cfg_cmax = cmax_mask;
+            cfg->cfg_cassoc = cassoc_mask;
             cfg->cfg_mbw_pbm[0] = (uint32_t)MAKE_64BIT_MASK(0, MPAM_MBW_PART);
             /* MAX/MIN are full bandwidth; HARDLIM stays 0. */
             cfg->cfg_mbw_max = R_MPAMCFG_MBW_MAX_MAX_MASK;
@@ -1460,6 +1523,12 @@ static void mpam_msc_cache_realize(DeviceState *dev, Error **errp)
                                      HAS_CMAX_SOFTLIM, 1);
         mpamf->ccap_idr = FIELD_DP32(mpamf->ccap_idr, MPAMF_CCAP_IDR,
                                      NO_CMAX, 0);
+        mpamf->ccap_idr = FIELD_DP32(mpamf->ccap_idr, MPAMF_CCAP_IDR,
+                                     HAS_CMIN, 1);
+        mpamf->ccap_idr = FIELD_DP32(mpamf->ccap_idr, MPAMF_CCAP_IDR,
+                                     HAS_CASSOC, 1);
+        mpamf->ccap_idr = FIELD_DP32(mpamf->ccap_idr, MPAMF_CCAP_IDR,
+                                     CASSOC_WD, 4);
         mpamf->ccap_idr = FIELD_DP32(mpamf->ccap_idr, MPAMF_CCAP_IDR,
                                      CMAX_WD, 4);
     }
