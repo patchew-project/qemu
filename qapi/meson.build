@@ -78,6 +78,7 @@ if have_system or have_tools
 endif
 
 qapi_nonmodule_outputs = [
+  'qapi-features.c', 'qapi-features.h',
   'qapi-introspect.c', 'qapi-introspect.h',
   'qapi-type-infos.c', 'qapi-type-infos.h',
   'qapi-types.c', 'qapi-types.h',
