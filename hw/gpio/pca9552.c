@@ -45,6 +45,7 @@ struct PCA95xxState {
     qemu_irq gpio_out[PCA95XX_PIN_COUNT_MAX];
     uint8_t ext_state[PCA95XX_PIN_COUNT_MAX];
     char *description; /* For debugging purpose only */
+    bool hw_dir; /* Honor pin direction: legacy PCA9554/9536 only */
 };
 
 struct PCA95xxClass {
@@ -582,16 +583,37 @@ static void pca95xx_set_pin(Object *obj, Visitor *v, const char *name,
         return;
     }
 
-    /* Only input-configured pins can be driven by an external device. */
-    config_reg = pca95xx_get_regs_offset(s, PCA95XX_CONFIG0) + (pin / 8);
-    if (!((s->regs[config_reg] >> (pin % 8)) & 0x1)) {
-        qemu_log_mask(LOG_UNIMP,
-                      "%s: pin %d is configured as output, ignoring set\n",
-                      s->description, pin);
-        return;
-    }
+    if (!object_class_property_find(OBJECT_CLASS(k), "hw-dir") || s->hw_dir) {
+        /* Only input-configured pins can be driven by an external device. */
+        config_reg = pca95xx_get_regs_offset(s, PCA95XX_CONFIG0) + (pin / 8);
+        if (!((s->regs[config_reg] >> (pin % 8)) & 0x1)) {
+            qemu_log_mask(LOG_UNIMP,
+                          "%s: pin %d is configured as output, ignoring set\n",
+                          s->description, pin);
+            return;
+        }
 
-    pca95xx_set_ext_state(s, pin, state != PCA95XX_PIN_LOW);
+        pca95xx_set_ext_state(s, pin, state != PCA95XX_PIN_LOW);
+    } else {
+        /* Legacy buggy PCA9554/PCA9536 behavior: force output mode and drive */
+        /* First, modify the output register bit */
+        uint8_t output_reg = pca95xx_get_regs_offset(s, PCA95XX_OUTPUT0) +
+                             (pin / 8);
+        uint8_t val = s->regs[output_reg];
+        uint8_t mask = 0x1 << pin;
+        if (state == PCA95XX_PIN_LOW) {
+            val &= ~(mask);
+        } else {
+            val |= mask;
+        }
+        s->regs[output_reg] = val;
+
+        /* Then, clear the config register bit for output mode */
+        config_reg = pca95xx_get_regs_offset(s, PCA95XX_CONFIG0) + (pin / 8);
+        val = s->regs[config_reg];
+        val &= ~mask;
+        s->regs[config_reg] = val;
+    }
 }
 
 static const VMStateDescription pca9552_vmstate = {
