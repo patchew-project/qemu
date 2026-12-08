@@ -478,8 +478,12 @@ static uint8_t pca95xx_gpio_read_reg(PCA95xxState *s, uint8_t reg)
      * levels XORed with the polarity inversion register, as specified by
      * the datasheet.
      */
-    if (reg == PCA9535_INPUT0 || reg == PCA9535_INPUT1) {
-        uint8_t polarity_reg = PCA9535_POLARITY0 + (reg - PCA9535_INPUT0);
+    if (reg >= pca95xx_get_regs_offset(s, PCA95XX_INPUT0) &&
+            reg < pca95xx_get_regs_offset(s, PCA95XX_INPUT0) +
+            pca95xx_get_regs_stride(s)) {
+        uint8_t offset = reg - pca95xx_get_regs_offset(s, PCA95XX_INPUT0);
+        uint8_t polarity_reg = pca95xx_get_regs_offset(s, PCA95XX_POLARITY0) +
+                               offset;
 
         return s->regs[reg] ^ s->regs[polarity_reg];
     }
@@ -489,20 +493,30 @@ static uint8_t pca95xx_gpio_read_reg(PCA95xxState *s, uint8_t reg)
 
 static void pca95xx_gpio_write_reg(PCA95xxState *s, uint8_t reg, uint8_t data)
 {
+    PCA95xxClass *k = PCA95XX_GET_CLASS(s);
+    uint8_t pin_mask;
+
     /* Handle read-only registers */
-    if (reg == PCA9535_INPUT0 || reg == PCA9535_INPUT1) {
+    if (reg >= pca95xx_get_regs_offset(s, PCA95XX_INPUT0) &&
+            reg < pca95xx_get_regs_offset(s, PCA95XX_INPUT0) +
+            pca95xx_get_regs_stride(s)) {
         qemu_log_mask(LOG_GUEST_ERROR,
                       "%s: unexpected write to read-only register %d\n",
                       __func__, reg);
         return;
     }
 
+    /* Variants narrower than 8 bits ignore the unimplemented upper pins. */
+    pin_mask = (1 << k->pin_count) - 1;
+    data &= pin_mask;
+
     s->regs[reg] = data;
 
     /* PCA9535: Update on OUTPUT, POLARITY, or CONFIG register writes */
-    if (reg >= PCA9535_OUTPUT0 && reg <= PCA9535_CONFIG1) {
+    if (reg >= pca95xx_get_regs_offset(s, PCA95XX_OUTPUT0) &&
+            reg <= pca95xx_get_regs_offset(s, PCA95XX_CONFIG0) +
+            pca95xx_get_regs_stride(s)) {
         uint16_t pins_status = pca95xx_pins_get_status(s);
-        PCA95xxClass *k = PCA95XX_GET_CLASS(s);
 
         k->update_pin_input(s);
         pca95xx_display_pins_status(s, pins_status);
