@@ -2192,6 +2192,65 @@ static void mpam_msc_realize_and_wire(VirtMachineState *vms, DeviceState *dev,
     *base += MPAM_SIZE;
 }
 
+/*
+ * CPUs that share one cache instance at this level: the cache
+ * topology level decides the grouping, so the first CPU of cache
+ * instance i is i * the return value.  The MPAM table builder uses
+ * the same grouping to point each RIS locator at the matching PPTT
+ * cache node.
+ */
+int virt_cpus_per_cache(MachineState *ms, enum CacheLevelAndType cache_level)
+{
+    CpuTopologyLevel topo = machine_get_cache_topo_level(ms, cache_level);
+    const CPUArchIdList *cpu_list = ms->possible_cpus;
+    int step;
+
+    if (topo == CPU_TOPOLOGY_LEVEL_SOCKET && ms->smp.sockets > 0) {
+        step = cpu_list->len / ms->smp.sockets;
+    } else if (topo == CPU_TOPOLOGY_LEVEL_CLUSTER && ms->smp.clusters > 0) {
+        /*
+         * ms->smp.clusters is per socket; possible_cpus is ordered
+         * socket-major, so dividing by the total cluster count keeps
+         * each group inside one cluster.
+         */
+        step = cpu_list->len / (ms->smp.sockets * ms->smp.clusters);
+    } else {
+        step = ms->smp.threads;
+    }
+    return step < 1 ? 1 : step;
+}
+
+static void create_mpam_msc_cache(VirtMachineState *vms,
+                                  enum CacheLevelAndType level,
+                                  hwaddr *base, int *next_spi)
+{
+    MachineState *ms = MACHINE(vms);
+    const CPUArchIdList *cpu_list = ms->possible_cpus;
+    int step = virt_cpus_per_cache(ms, level);
+    int groups = (cpu_list->len + step - 1) / step;
+    int err_spi, oflow_spi;
+    DeviceState *dev;
+
+    /*
+     * One MSC per level, one RIS instance per cache: a single MSC
+     * covering several instances of a resource is the shape of
+     * topology RIS exists for; each RIS is selected through
+     * MPAMCFG_PART_SEL.RIS.
+     */
+    dev = qdev_new(TYPE_MPAM_MSC_CACHE);
+    object_property_set_uint(OBJECT(dev), "num-ris", groups, &error_fatal);
+    object_property_set_uint(OBJECT(dev), "num-partid",
+                             MPAM_VIRT_NUM_PARTID, &error_fatal);
+    object_property_set_uint(OBJECT(dev), "num-int-partid",
+                             MPAM_VIRT_NUM_INTPARTID, &error_fatal);
+    object_property_set_uint(OBJECT(dev), "cache-level", level, &error_fatal);
+    object_property_set_uint(OBJECT(dev), "cache-type", UNIFIED_CACHE,
+                             &error_fatal);
+    object_property_set_uint(OBJECT(dev), "cpu", 0, &error_fatal);
+    mpam_msc_assign_irqs(dev, &err_spi, &oflow_spi, next_spi);
+    mpam_msc_realize_and_wire(vms, dev, err_spi, oflow_spi, base);
+}
+
 /* Create one mpam-msc-mem for the given NUMA node and wire it up. */
 static void create_mpam_msc_mem(VirtMachineState *vms, int node,
                                 hwaddr *base, int *next_spi)
@@ -2240,6 +2299,9 @@ static void create_mpam_msc(VirtMachineState *vms)
         create_mpam_msc_mem(vms, i, &base, &next_spi);
         count++;
     }
+
+    create_mpam_msc_cache(vms, CACHE_LEVEL_AND_TYPE_L3, &base, &next_spi);
+    create_mpam_msc_cache(vms, CACHE_LEVEL_AND_TYPE_L2, &base, &next_spi);
 }
 
 static void create_pcie(VirtMachineState *vms)
