@@ -53,6 +53,7 @@ struct PCA95xxClass {
     /*< public >*/
     void (*autoinc)(PCA95xxState *s);
     uint8_t (*read_reg)(PCA95xxState *s, uint8_t reg);
+    void (*write_reg)(PCA95xxState *s, uint8_t reg, uint8_t data);
 
     uint8_t pin_count;
     uint8_t max_reg;
@@ -212,10 +213,9 @@ static uint8_t pca95xx_read(PCA95xxState *s, uint8_t reg)
     return k->read_reg(s, reg);
 }
 
-static void pca955x_write(PCA95xxState *s, uint8_t reg, uint8_t data)
+static void pca95xx_write(PCA95xxState *s, uint8_t reg, uint8_t data)
 {
     PCA95xxClass *k = PCA95XX_GET_CLASS(s);
-    uint16_t pins_status;
 
     if (reg > k->max_reg) {
         qemu_log_mask(LOG_GUEST_ERROR, "%s: unexpected write to register %d\n",
@@ -223,31 +223,7 @@ static void pca955x_write(PCA95xxState *s, uint8_t reg, uint8_t data)
         return;
     }
 
-    /* Handle read-only registers */
-    if (reg == PCA9552_INPUT0 || reg == PCA9552_INPUT1) {
-        qemu_log_mask(LOG_GUEST_ERROR,
-                      "%s: unexpected write to read-only register %d\n",
-                      __func__, reg);
-        return;
-    }
-
-    pins_status = pca955x_pins_get_status(s);
-    s->regs[reg] = data;
-
-    /* Update GPIO state if this register affects outputs */
-    if (k->has_led_support) {
-        /* PCA9552: Update on LED selector register writes */
-        if (reg >= PCA9552_LS0 && reg <= PCA9552_LS3) {
-            pca955x_update_pin_input(s);
-            pca955x_display_pins_status(s, pins_status);
-        }
-    } else {
-        /* PCA9535: Update on OUTPUT, POLARITY, or CONFIG register writes */
-        if (reg >= PCA9535_OUTPUT0 && reg <= PCA9535_CONFIG1) {
-            pca955x_update_pin_input(s);
-            pca955x_display_pins_status(s, pins_status);
-        }
-    }
+    k->write_reg(s, reg, data);
 }
 
 static void pca95xx_led_autoinc(PCA95xxState *s)
@@ -329,7 +305,7 @@ static int pca955x_send(I2CSlave *i2c, uint8_t data)
         s->pointer = data;
         s->len++;
     } else {
-        pca955x_write(s, pca955x_cmd_reg(s), data);
+        pca95xx_write(s, pca955x_cmd_reg(s), data);
         if (k->autoinc) {
             k->autoinc(s);
         }
@@ -349,6 +325,26 @@ static int pca955x_event(I2CSlave *i2c, enum i2c_event event)
 static uint8_t pca95xx_led_read_reg(PCA95xxState *s, uint8_t reg)
 {
     return s->regs[reg];
+}
+
+static void pca95xx_led_write_reg(PCA95xxState *s, uint8_t reg, uint8_t data)
+{
+    /* Handle read-only registers */
+    if (reg == PCA9552_INPUT0 || reg == PCA9552_INPUT1) {
+        qemu_log_mask(LOG_GUEST_ERROR,
+                      "%s: unexpected write to read-only register %d\n",
+                      __func__, reg);
+        return;
+    }
+
+    s->regs[reg] = data;
+
+    /* PCA9552: Update on LED selector register writes */
+    if (reg >= PCA9552_LS0 && reg <= PCA9552_LS3) {
+        uint16_t pins_status = pca955x_pins_get_status(s);
+        pca955x_update_pin_input(s);
+        pca955x_display_pins_status(s, pins_status);
+    }
 }
 
 static void pca955x_get_led(Object *obj, Visitor *v, const char *name,
@@ -423,7 +419,7 @@ static void pca955x_set_led(Object *obj, Visitor *v, const char *name,
     reg = PCA9552_LS0 + led / 4;
     val = pca95xx_read(s, reg);
     val = pca955x_ledsel(val, led % 4, state);
-    pca955x_write(s, reg, val);
+    pca95xx_write(s, reg, val);
 }
 
 static void pca955x_set_ext_state(PCA95xxState *s, int pin, int level);
@@ -442,6 +438,26 @@ static uint8_t pca95xx_gpio_read_reg(PCA95xxState *s, uint8_t reg)
     }
 
     return s->regs[reg];
+}
+
+static void pca95xx_gpio_write_reg(PCA95xxState *s, uint8_t reg, uint8_t data)
+{
+    /* Handle read-only registers */
+    if (reg == PCA9535_INPUT0 || reg == PCA9535_INPUT1) {
+        qemu_log_mask(LOG_GUEST_ERROR,
+                      "%s: unexpected write to read-only register %d\n",
+                      __func__, reg);
+        return;
+    }
+
+    s->regs[reg] = data;
+
+    /* PCA9535: Update on OUTPUT, POLARITY, or CONFIG register writes */
+    if (reg >= PCA9535_OUTPUT0 && reg <= PCA9535_CONFIG1) {
+        uint16_t pins_status = pca955x_pins_get_status(s);
+        pca955x_update_pin_input(s);
+        pca955x_display_pins_status(s, pins_status);
+    }
 }
 
 static void pca955x_get_pin(Object *obj, Visitor *v, const char *name,
@@ -651,6 +667,7 @@ static void pca9552_class_init(ObjectClass *oc, const void *data)
     pc->autoinc = pca95xx_led_autoinc;
     pc->max_reg = PCA9552_LS3;
     pc->read_reg = pca95xx_led_read_reg;
+    pc->write_reg = pca95xx_led_write_reg;
     pc->pin_count = 16;
     pc->has_led_support = true;
 }
@@ -666,6 +683,7 @@ static void pca95x5_class_init(ObjectClass *oc, const void *data)
     pc->autoinc = pca95xx_gpio_autoinc;
     pc->max_reg = PCA9535_CONFIG1;
     pc->read_reg = pca95xx_gpio_read_reg;
+    pc->write_reg = pca95xx_gpio_write_reg;
     pc->pin_count = 16;
     pc->has_led_support = false;
 }
