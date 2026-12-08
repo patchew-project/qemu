@@ -2965,8 +2965,16 @@ static void whpx_cpu_max_instance_init(X86CPU *cpu)
         whpx_get_supported_cpuid(0xC0000000, 0, R_EAX);
 }
 
+/*
+ * TODO: CET/IBT is known to have breakage.
+ *
+ * This is suspected to be a target/i386/emulate bug.
+ * See https://gitlab.com/qemu-project/qemu/-/work_items/5031
+ */
 static PropValue whpx_default_props[] = {
     { "x2apic", "on" },
+    {"cet-ss", "off"},
+    {"cet-ibt", "off"},
     { NULL, NULL },
 };
 
