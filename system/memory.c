@@ -1285,23 +1285,6 @@ static void memory_region_initfn(Object *obj)
     mr->destructor = memory_region_destructor_none;
     QTAILQ_INIT(&mr->subregions);
     QTAILQ_INIT(&mr->coalesced);
-
-    object_property_add_link(obj, "container",
-                             TYPE_MEMORY_REGION,
-                             (Object **)&mr->container,
-                             NULL, /* read-only: no check means no setter */
-                             0);
-
-    object_property_add_uint64_ptr(OBJECT(mr), "addr",
-                                   &mr->addr, OBJ_PROP_FLAG_READ);
-    object_property_add(OBJECT(mr), "priority", "int32", &int32_type_info,
-                        memory_region_get_priority,
-                        NULL, /* memory_region_set_priority */
-                        NULL, NULL);
-    object_property_add(OBJECT(mr), "size", "uint64", &uint64_type_info,
-                        memory_region_get_size,
-                        NULL, /* memory_region_set_size, */
-                        NULL, NULL);
 }
 
 static void iommu_memory_region_initfn(Object *obj)
@@ -3650,11 +3633,33 @@ void __attribute__((weak)) fuzz_dma_read_cb(size_t addr,
 }
 #endif
 
+static void memory_region_class_init(ObjectClass *oc, const void *data)
+{
+    object_class_property_add_link(oc, "container",
+                                   TYPE_MEMORY_REGION,
+                                   offsetof(MemoryRegion, container),
+                                   NULL, /* read-only: no setter */
+                                   0);
+
+    object_class_property_add_uint64_ptr(oc, "addr",
+                                         offsetof(MemoryRegion, addr),
+                                         OBJ_PROP_FLAG_READ);
+    object_class_property_add(oc, "priority", "int32", &int32_type_info,
+                              memory_region_get_priority,
+                              NULL, /* memory_region_set_priority */
+                              NULL, NULL);
+    object_class_property_add(oc, "size", "uint64", &uint64_type_info,
+                              memory_region_get_size,
+                              NULL, /* memory_region_set_size, */
+                              NULL, NULL);
+}
+
 static const TypeInfo memory_region_info = {
     .parent             = TYPE_OBJECT,
     .name               = TYPE_MEMORY_REGION,
     .class_size         = sizeof(MemoryRegionClass),
     .instance_size      = sizeof(MemoryRegion),
+    .class_init         = memory_region_class_init,
     .instance_init      = memory_region_initfn,
     .instance_finalize  = memory_region_finalize,
 };
