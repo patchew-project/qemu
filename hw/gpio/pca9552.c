@@ -545,7 +545,7 @@ static void pca95xx_get_pin(Object *obj, Visitor *v, const char *name,
      * Report the raw pin logic level; polarity inversion is a read-time
      * transform applied to the INPUT register, not to the pin state itself.
      */
-    input_reg = PCA9535_INPUT0 + (pin / 8);
+    input_reg = pca95xx_get_regs_offset(s, PCA95XX_INPUT0) + (pin / 8);
     state = (s->regs[input_reg] >> (pin % 8)) & 0x1;
     visit_type_str(v, name, (char **)&pin_state[state], errp);
 }
@@ -583,7 +583,7 @@ static void pca95xx_set_pin(Object *obj, Visitor *v, const char *name,
     }
 
     /* Only input-configured pins can be driven by an external device. */
-    config_reg = PCA9535_CONFIG0 + (pin / 8);
+    config_reg = pca95xx_get_regs_offset(s, PCA95XX_CONFIG0) + (pin / 8);
     if (!((s->regs[config_reg] >> (pin % 8)) & 0x1)) {
         qemu_log_mask(LOG_UNIMP,
                       "%s: pin %d is configured as output, ignoring set\n",
