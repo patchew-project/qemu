@@ -175,6 +175,8 @@ typedef struct TestServer {
 struct vhost_user_ops {
     /* Device types. */
     int type;
+    /* Number of virtqueues exposed by the device. */
+    int queues;
     void (*append_opts)(TestServer *s, GString *cmd_line,
             const char *chr_opts);
 
@@ -443,7 +445,7 @@ static void chr_read(void *opaque, const uint8_t *buf, int size)
         p = (uint8_t *) &msg;
         qemu_chr_fe_write_all(chr, p, VHOST_USER_HDR_SIZE + msg.size);
 
-        assert(msg.payload.state.index < s->queues * 2);
+        assert(msg.payload.state.index < s->queues);
         s->rings &= ~(0x1ULL << msg.payload.state.index);
         g_cond_broadcast(&s->data_cond);
         break;
@@ -488,7 +490,7 @@ static void chr_read(void *opaque, const uint8_t *buf, int size)
         break;
 
     case VHOST_USER_SET_VRING_BASE:
-        assert(msg.payload.state.index < s->queues * 2);
+        assert(msg.payload.state.index < s->queues);
         s->rings |= 0x1ULL << msg.payload.state.index;
         g_cond_broadcast(&s->data_cond);
         break;
@@ -496,7 +498,15 @@ static void chr_read(void *opaque, const uint8_t *buf, int size)
     case VHOST_USER_GET_QUEUE_NUM:
         msg.flags |= VHOST_USER_REPLY_MASK;
         msg.size = sizeof(m.payload.u64);
-        msg.payload.u64 = s->queues;
+        /*
+         * virtio-net reports queue pairs, the other devices report
+         * virtqueues; s->queues always counts virtqueues.
+         */
+        if (s->vu_ops->type == VHOST_USER_NET) {
+            msg.payload.u64 = s->queues / 2;
+        } else {
+            msg.payload.u64 = s->queues;
+        }
         p = (uint8_t *) &msg;
         qemu_chr_fe_write_all(chr, p, VHOST_USER_HDR_SIZE + msg.size);
         break;
@@ -594,7 +604,7 @@ static TestServer *test_server_new(const gchar *name,
     g_cond_init(&server->data_cond);
 
     server->log_fd = -1;
-    server->queues = 1;
+    server->queues = ops->queues;
     server->vu_ops = ops;
 
     return server;
@@ -980,7 +990,7 @@ static void test_reconnect(void *obj, void *arg, QGuestAllocator *alloc)
         return;
     }
 
-    wait_for_rings_started(s, 2);
+    wait_for_rings_started(s, s->queues);
 
     /* reconnect */
     s->fds_num = 0;
@@ -990,7 +1000,7 @@ static void test_reconnect(void *obj, void *arg, QGuestAllocator *alloc)
     g_source_attach(src, s->context);
     g_source_unref(src);
     g_assert(wait_for_fds(s));
-    wait_for_rings_started(s, 2);
+    wait_for_rings_started(s, s->queues);
 }
 
 static void *vhost_user_test_setup_connect_fail(GString *cmd_line, void *arg)
@@ -1032,18 +1042,18 @@ static void test_vhost_user_started(void *obj, void *arg, QGuestAllocator *alloc
     if (!wait_for_fds(s)) {
         return;
     }
-    wait_for_rings_started(s, 2);
+    wait_for_rings_started(s, s->queues);
 }
 
 static void *vhost_user_test_setup_multiqueue(GString *cmd_line, void *arg)
 {
     TestServer *s = vhost_user_test_setup(cmd_line, arg);
 
-    s->queues = 2;
+    s->queues = 4;
     g_string_append_printf(cmd_line,
                            " -set netdev.hs0.queues=%d"
                            " -global virtio-net-pci.vectors=%d",
-                           s->queues, s->queues * 2 + 2);
+                           s->queues / 2, s->queues + 2);
 
     return s;
 }
@@ -1052,7 +1062,7 @@ static void test_multiqueue(void *obj, void *arg, QGuestAllocator *alloc)
 {
     TestServer *s = arg;
 
-    wait_for_rings_started(s, s->queues * 2);
+    wait_for_rings_started(s, s->queues);
 }
 
 
@@ -1062,7 +1072,7 @@ static uint64_t vu_net_get_features(TestServer *s)
         0x1ULL << VHOST_F_LOG_ALL |
         0x1ULL << VHOST_USER_F_PROTOCOL_FEATURES;
 
-    if (s->queues > 1) {
+    if (s->queues > 2) {
         features |= 0x1ULL << VIRTIO_NET_F_MQ;
     }
 
@@ -1087,7 +1097,7 @@ static void vu_net_get_protocol_features(TestServer *s, CharFrontend *chr,
     msg->size = sizeof(m.payload.u64);
     msg->payload.u64 = 1 << VHOST_USER_PROTOCOL_F_LOG_SHMFD;
     msg->payload.u64 |= 1 << VHOST_USER_PROTOCOL_F_CROSS_ENDIAN;
-    if (s->queues > 1) {
+    if (s->queues > 2) {
         msg->payload.u64 |= 1 << VHOST_USER_PROTOCOL_F_MQ;
     }
     qemu_chr_fe_write_all(chr, (uint8_t *)msg, VHOST_USER_HDR_SIZE + msg->size);
@@ -1096,6 +1106,7 @@ static void vu_net_get_protocol_features(TestServer *s, CharFrontend *chr,
 /* Each VHOST-USER device should have its ops structure defined. */
 static struct vhost_user_ops g_vu_net_ops = {
     .type = VHOST_USER_NET,
+    .queues = 2,
 
     .append_opts = append_vhost_net_opts,
 
@@ -1179,6 +1190,7 @@ static void vu_gpio_get_protocol_features(TestServer *s, CharFrontend *chr,
 
 static struct vhost_user_ops g_vu_gpio_ops = {
     .type = VHOST_USER_GPIO,
+    .queues = 2,
 
     .append_opts = append_vhost_gpio_opts,
 
@@ -1221,6 +1233,7 @@ static void vu_scmi_get_protocol_features(TestServer *s, CharFrontend *chr,
 
 static struct vhost_user_ops g_vu_scmi_ops = {
     .type = VHOST_USER_SCMI,
+    .queues = 2,
 
     .append_opts = append_vhost_gpio_opts,
 
