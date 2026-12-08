@@ -121,6 +121,8 @@ foreach output : qapi_outputs
   if output.endswith('.trace-events')
     qapi_trace_events += qapi_files[i]
   endif
-  util_ss.add(qapi_files[i])
+  if output.endswith('.c')
+    util_ss.add(qapi_files[i])
+  endif
   i = i + 1
 endforeach
