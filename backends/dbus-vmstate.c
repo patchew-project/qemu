@@ -141,13 +141,13 @@ dbus_get_proxies(DBusVMState *self, GError **err)
             return NULL;
         }
 
-        if (!g_hash_table_insert(proxies, id, proxy)) {
+        if (g_hash_table_contains(proxies, id)) {
             g_set_error(err, G_IO_ERROR, G_IO_ERROR_FAILED,
                         "Duplicated VMState Id '%s'", id);
             return NULL;
         }
-        id = NULL;
-        proxy = NULL;
+        g_hash_table_insert(proxies, g_steal_pointer(&id),
+                            g_steal_pointer(&proxy));
 
         g_clear_pointer(&result, g_variant_unref);
     }
