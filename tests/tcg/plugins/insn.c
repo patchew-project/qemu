@@ -69,7 +69,8 @@ static Instruction * get_insn_record(const char *disas, uint64_t vaddr, Match *m
         record->vaddr = vaddr;
         record->match = m;
 
-        g_hash_table_insert(match_insn_records, str_hash, record);
+        g_hash_table_insert(match_insn_records,
+                            g_steal_pointer(&str_hash), record);
 
         g_string_prepend(ts, "Created record for: ");
         g_string_append(ts, "\n");
