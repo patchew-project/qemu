@@ -51,6 +51,7 @@ struct PCA95xxClass {
     /*< private >*/
     I2CSlaveClass parent_class;
     /*< public >*/
+    void (*autoinc)(PCA95xxState *s);
 
     uint8_t pin_count;
     uint8_t max_reg;
@@ -260,26 +261,9 @@ static void pca955x_write(PCA95xxState *s, uint8_t reg, uint8_t data)
     }
 }
 
-/*
- * Advance the command pointer after each byte sent to or received from the
- * device.
- *
- * The LED variant auto-increments only when the AI bit (bit 4) is set in the
- * command byte, rolling over to 0 once the maximum register address is
- * reached.
- *
- * The GPIO variants auto-increment on every access, toggling bit 0 so the
- * pointer stays within the addressed register pair
- * (input/output/polarity/config), as specified by their datasheet.
- */
-static void pca955x_autoinc(PCA95xxState *s)
+static void pca95xx_led_autoinc(PCA95xxState *s)
 {
     PCA95xxClass *k = PCA95XX_GET_CLASS(s);
-
-    if (!k->has_led_support) {
-        s->pointer ^= 0x1;
-        return;
-    }
 
     /*
      * From the Specs:
@@ -297,12 +281,27 @@ static void pca955x_autoinc(PCA95xxState *s)
                       __func__);
     }
 
+    /*
+     * The LED variant auto-increments only when the AI bit (bit 4) is set in
+     * the command byte, rolling over to 0 once the maximum register address is
+     * reached.
+     */
     if (s->pointer != 0xFF && s->pointer & PCA9552_AUTOINC) {
         uint8_t reg = s->pointer & 0xf;
 
         reg = (reg + 1) % (k->max_reg + 1);
         s->pointer = reg | PCA9552_AUTOINC;
     }
+}
+
+static void pca95xx_gpio_autoinc(PCA95xxState *s)
+{
+    /*
+     * The GPIO variants auto-increment on every access, toggling bit 0 so the
+     * pointer stays within the addressed register pair
+     * (input/output/polarity/config), as specified by their datasheet.
+     */
+    s->pointer ^= 0x1;
 }
 
 /*
@@ -319,17 +318,21 @@ static inline uint8_t pca955x_cmd_reg(PCA95xxState *s)
 
 static uint8_t pca955x_recv(I2CSlave *i2c)
 {
+    PCA95xxClass *k = PCA95XX_GET_CLASS(i2c);
     PCA95xxState *s = PCA95XX(i2c);
     uint8_t ret;
 
     ret = pca955x_read(s, pca955x_cmd_reg(s));
-    pca955x_autoinc(s);
+    if (k->autoinc) {
+        k->autoinc(s);
+    }
 
     return ret;
 }
 
 static int pca955x_send(I2CSlave *i2c, uint8_t data)
 {
+    PCA95xxClass *k = PCA95XX_GET_CLASS(i2c);
     PCA95xxState *s = PCA95XX(i2c);
 
     /* First byte sent by is the register address */
@@ -338,8 +341,9 @@ static int pca955x_send(I2CSlave *i2c, uint8_t data)
         s->len++;
     } else {
         pca955x_write(s, pca955x_cmd_reg(s), data);
-
-        pca955x_autoinc(s);
+        if (k->autoinc) {
+            k->autoinc(s);
+        }
     }
 
     return 0;
@@ -634,6 +638,7 @@ static void pca9552_class_init(ObjectClass *oc, const void *data)
 
     rc->phases.hold = pca9552_reset_hold;
     dc->vmsd = &pca9552_vmstate;
+    pc->autoinc = pca95xx_led_autoinc;
     pc->max_reg = PCA9552_LS3;
     pc->pin_count = 16;
     pc->has_led_support = true;
@@ -647,6 +652,7 @@ static void pca95x5_class_init(ObjectClass *oc, const void *data)
 
     rc->phases.hold = pca9535_reset_hold;
     dc->vmsd = &pca9552_vmstate;
+    pc->autoinc = pca95xx_gpio_autoinc;
     pc->max_reg = PCA9535_CONFIG1;
     pc->pin_count = 16;
     pc->has_led_support = false;
