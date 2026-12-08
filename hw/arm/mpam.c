@@ -312,6 +312,13 @@ REG32(MPAMCFG_MBW_PBM0, 0x2000)
 #define MPAM_CPBM_WORDS MPAM_PBM_WORDS(MPAM_CACHE_PART)
 #define MPAM_MBW_PBM_WORDS MPAM_PBM_WORDS(MPAM_MBW_PART)
 
+/*
+ * The MBWU counters advance lazily on register access.  Tick them from a
+ * virtual timer as well so the overflow interrupt is raised at the
+ * bandwidth-implied time even if the guest never reads the counters.
+ */
+#define MPAM_OFLOW_TICK_NS (NANOSECONDS_PER_SECOND / 1000)
+
 typedef struct MpamfPerNrwId {
     uint32_t cfg_cpbm[MPAM_CPBM_WORDS];
     uint32_t cfg_mbw_pbm[MPAM_MBW_PBM_WORDS];
@@ -420,6 +427,13 @@ typedef struct MPAMMSCState {
     /* Wired interrupt outputs: [0] error, [1] overflow (level) */
     qemu_irq err_irq;
     qemu_irq oflow_irq;
+
+    /*
+     * Periodically advances the lazy MBWU counters so overflow
+     * interrupts are raised even when the guest does not read them.
+     */
+    QEMUTimer *oflow_timer;
+    uint32_t num_mbwu_enabled;
 } MPAMMSCState;
 
 DECLARE_INSTANCE_CHECKER(MPAMMSCState, MPAM_MSC_DEVICE, TYPE_MPAM_MSC);
@@ -449,6 +463,44 @@ static uint32_t mpam_get_nrw_id(MPAMMSCState *s)
         return s->part_sel % s->num_int_partid;
     }
     return mpam_partid_to_intpartid(s, mpamf, s->part_sel);
+}
+
+/*
+ * IHI 0099 8.2: the MPAM error interrupt is level-sensitive; it is active
+ * while MPAMF_ESR.ERRCODE is non-zero and MPAMF_ECR.INTEN is set, and is
+ * deactivated by software writing ERRCODE to zero.
+ */
+static void mpam_msc_update_err_irq(MPAMMSCState *s)
+{
+    bool int_en = FIELD_EX32(s->ecr, MPAMF_ECR, INTEN);
+    bool active = FIELD_EX64(s->esr, MPAMF_ESR, ERRCODE) != 0;
+
+    qemu_set_irq(s->err_irq, int_en && active);
+}
+
+/*
+ * IHI 0099 8.3: the overflow interrupt is signalled while any monitor has
+ * latched OFLOW_STATUS with OFLOW_INTR set; clearing OFLOW_STATUS of all
+ * overflowed monitors (W1C) deasserts it.
+ */
+static void mpam_msc_update_oflow_irq(MPAMMSCState *s)
+{
+    bool active = false;
+
+    for (int i = 0; i < s->num_ris && !active; i++) {
+        for (int m = 0; m < s->num_mbwu_mon; m++) {
+            MpamMbwuMon *mon = &s->mpamf[i].mbwu_mons[m];
+
+            if ((mon->oflow &&
+                 FIELD_EX32(mon->ctl, MSMON_CFG_MBWU_CTL, OFLOW_INTR)) ||
+                (mon->oflow_l &&
+                 FIELD_EX32(mon->ctl, MSMON_CFG_MBWU_CTL, OFLOW_INTR_L))) {
+                active = true;
+                break;
+            }
+        }
+    }
+    qemu_set_irq(s->oflow_irq, active);
 }
 
 static Mpamf *mpam_mon_ris(MPAMMSCState *s)
@@ -598,11 +650,31 @@ static uint64_t mpam_mbwu_value(MPAMMSCState *s, Mpamf *mf, MpamMbwuMon *m)
                               MPAM_MBWU_VALUE_BITS);
         lwd_bits = mpam_mbwu_l_bits(mf);
         mpam_mbwu_latch_oflow(m, v, &m->next_oflow_l, &m->oflow_l, lwd_bits);
+        mpam_msc_update_oflow_irq(s);
     }
     m->base = v;
     m->t0 = now;
 
     return v;
+}
+
+static void mpam_msc_oflow_tick(void *opaque)
+{
+    MPAMMSCState *s = opaque;
+
+    for (int r = 0; r < s->num_ris; r++) {
+        Mpamf *mf = &s->mpamf[r];
+
+        for (int m = 0; m < s->num_mbwu_mon; m++) {
+            MpamMbwuMon *mon = &mf->mbwu_mons[m];
+
+            if (FIELD_EX32(mon->ctl, MSMON_CFG_MBWU_CTL, EN)) {
+                mpam_mbwu_value(s, mf, mon);
+            }
+        }
+    }
+    timer_mod(s->oflow_timer,
+              qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + MPAM_OFLOW_TICK_NS);
 }
 
 static MpamCsuMon *mpam_csu_mon(MPAMMSCState *s, Mpamf *mf)
@@ -1328,6 +1400,7 @@ static void mpam_msc_write_reg(void *opaque, hwaddr offset, uint64_t value,
     case A_MSMON_CFG_MBWU_CTL:
     {
         MpamMbwuMon *m;
+        bool was_en, now_en;
 
         if (!mpam_has_mbwu_mon(mpamf)) {
             qemu_log_mask(LOG_UNIMP,
@@ -1335,15 +1408,29 @@ static void mpam_msc_write_reg(void *opaque, hwaddr offset, uint64_t value,
             return;
         }
         m = mpam_sel_mbwu_mon(s);
+        was_en = FIELD_EX32(m->ctl, MSMON_CFG_MBWU_CTL, EN);
 
         m->ctl = FIELD_DP32(value & MSMON_CFG_MBWU_CTL_WRITE_MASK,
                             MSMON_CFG_MBWU_CTL, TYPE, MSMON_MBWU_TYPE);
+        now_en = FIELD_EX32(m->ctl, MSMON_CFG_MBWU_CTL, EN);
+        if (!was_en && now_en) {
+            /* Do not charge the interval while the monitor was disabled. */
+            m->t0 = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+            s->num_mbwu_enabled++;
+            timer_mod(s->oflow_timer, m->t0 + MPAM_OFLOW_TICK_NS);
+        } else if (was_en && !now_en) {
+            s->num_mbwu_enabled--;
+            if (!s->num_mbwu_enabled) {
+                timer_del(s->oflow_timer);
+            }
+        }
         if (!(value & R_MSMON_CFG_MBWU_CTL_OFLOW_STATUS_MASK)) {
             m->oflow = false;               /* write-zero-to-clear */
         }
         if (!(value & R_MSMON_CFG_MBWU_CTL_OFLOW_STATUS_L_MASK)) {
             m->oflow_l = false;             /* write-zero-to-clear */
         }
+        mpam_msc_update_oflow_irq(s);
         return;
     }
     case A_MSMON_MBWU:
@@ -1406,6 +1493,7 @@ static void mpam_msc_write_reg(void *opaque, hwaddr offset, uint64_t value,
                           MPAMF_ECR_WRITE_MASK, value);
         }
         s->ecr = value & MPAMF_ECR_WRITE_MASK;
+        mpam_msc_update_err_irq(s);
         return;
     case A_MPAMF_ESR:
         /*
@@ -1419,6 +1507,7 @@ static void mpam_msc_write_reg(void *opaque, hwaddr offset, uint64_t value,
             return;
         }
         s->esr = deposit64(s->esr, 0, 32, value & MPAMF_ESR_WRITE_MASK);
+        mpam_msc_update_err_irq(s);
         return;
     case A_MPAMF_ESR + 0x4:
         if (!FIELD_EX64(mpamf->idr, MPAMF_IDR, HAS_ESR) ||
@@ -1430,6 +1519,7 @@ static void mpam_msc_write_reg(void *opaque, hwaddr offset, uint64_t value,
         /* Bits [63:36] are reserved; [35:32] hold RIS. */
         s->esr = deposit64(s->esr, 32, 32,
                            value & (MPAMF_ESR_WRITE_MASK >> 32));
+        mpam_msc_update_err_irq(s);
         return;
     default:
         qemu_log_mask(LOG_UNIMP,
@@ -1470,6 +1560,7 @@ static void mpam_msc_state_init(MPAMMSCState *s)
     s->mon_sel = 0;
     s->ecr = 0;
     s->esr = 0;
+    s->num_mbwu_enabled = 0;
 
     for (int i = 0; i < s->num_ris; i++) {
         Mpamf *mpamf = &s->mpamf[i];
@@ -1540,6 +1631,15 @@ static void mpam_msc_reset(DeviceState *dev)
     MPAMMSCState *s = MPAM_MSC_DEVICE(dev);
 
     mpam_msc_state_init(s);
+    if (s->oflow_timer) {
+        timer_del(s->oflow_timer);
+    }
+    /*
+     * Drive the level-held lines low: clearing the state alone does
+     * not lower an already asserted GPIO.
+     */
+    mpam_msc_update_err_irq(s);
+    mpam_msc_update_oflow_irq(s);
 }
 
 static void mpam_msc_realize(DeviceState *dev, Error **errp)
@@ -1596,11 +1696,22 @@ static void mpam_msc_realize(DeviceState *dev, Error **errp)
 
     mpam_msc_state_init(s);
 
+    s->oflow_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL,
+                                  mpam_msc_oflow_tick, s);
+
     memory_region_init_io(&s->mr, OBJECT(s), &mpam_msc_ops, s, "mpam_msc",
                           MPAM_SIZE);
     sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->mr);
     sysbus_init_irq(SYS_BUS_DEVICE(dev), &s->err_irq);
     sysbus_init_irq(SYS_BUS_DEVICE(dev), &s->oflow_irq);
+}
+
+static void mpam_msc_unrealize(DeviceState *dev)
+{
+    MPAMMSCState *s = MPAM_MSC_DEVICE(dev);
+
+    timer_del(s->oflow_timer);
+    timer_free(s->oflow_timer);
 }
 
 /*
@@ -1780,6 +1891,7 @@ static void mpam_msc_init(ObjectClass *klass, const void *data)
 
     device_class_set_props(dc, mpam_msc_props);
     dc->realize = mpam_msc_realize;
+    dc->unrealize = mpam_msc_unrealize;
     /* Board-internal sysbus devices; not creatable from the command line. */
     dc->user_creatable = false;
     device_class_set_legacy_reset(dc, mpam_msc_reset);
