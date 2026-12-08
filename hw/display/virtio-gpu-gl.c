@@ -124,7 +124,10 @@ static void virtio_gpu_gl_device_realize(DeviceState *qdev, Error **errp)
         return;
     }
 
-    if (!display_opengl) {
+    /*
+     * DRM native contexts do not require an OpenGL display.
+     */
+    if (!display_opengl && !virtio_gpu_drm_enabled(b->conf)) {
         error_setg(errp,
                    "The display backend does not have OpenGL support enabled");
         error_append_hint(errp,
