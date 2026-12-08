@@ -2150,6 +2150,98 @@ static void create_virtio_iommu_dt_bindings(VirtMachineState *vms)
     }
 }
 
+/*
+ * Partitioning geometry for board-created MSCs: 256 request PARTIDs
+ * narrowed to 32 internal PARTIDs (enables HAS_PARTID_NRW, so resctrl
+ * reports num_closids=32).
+ */
+#define MPAM_VIRT_NUM_PARTID     256
+#define MPAM_VIRT_NUM_INTPARTID  32
+
+/*
+ * Hand a not-yet-realized MSC its two wired interrupt SPIs (error first,
+ * overflow second -- the sysbus_init_irq() order in hw/arm/mpam.c), and
+ * record the GSIVs (INTID = SPI + 32) the ACPI MPAM table must report.
+ */
+static void mpam_msc_assign_irqs(DeviceState *dev,
+                                 int *err_spi, int *oflow_spi, int *next_spi)
+{
+    if (*next_spi + 2 > NUM_IRQS) {
+        error_report("virt: out of SPIs for MPAM MSC interrupts");
+        exit(1);
+    }
+    *err_spi = (*next_spi)++;
+    *oflow_spi = (*next_spi)++;
+
+    object_property_set_int(OBJECT(dev), "err-gsiv", *err_spi + 32,
+                            &error_fatal);
+    object_property_set_int(OBJECT(dev), "oflow-gsiv", *oflow_spi + 32,
+                            &error_fatal);
+}
+
+/* Realize an MSC and wire its MMIO window and interrupt lines. */
+static void mpam_msc_realize_and_wire(VirtMachineState *vms, DeviceState *dev,
+                                      int err_spi, int oflow_spi, hwaddr *base)
+{
+    sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
+    sysbus_mmio_map(SYS_BUS_DEVICE(dev), 0, *base);
+    sysbus_connect_irq(SYS_BUS_DEVICE(dev), 0,
+                       qdev_get_gpio_in(vms->gic, err_spi));
+    sysbus_connect_irq(SYS_BUS_DEVICE(dev), 1,
+                       qdev_get_gpio_in(vms->gic, oflow_spi));
+    *base += MPAM_SIZE;
+}
+
+/* Create one mpam-msc-mem for the given NUMA node and wire it up. */
+static void create_mpam_msc_mem(VirtMachineState *vms, int node,
+                                hwaddr *base, int *next_spi)
+{
+    DeviceState *dev = qdev_new(TYPE_MPAM_MSC_MEM);
+    int err_spi, oflow_spi;
+
+    object_property_set_uint(OBJECT(dev), "node", node, &error_fatal);
+    object_property_set_uint(OBJECT(dev), "num-ris", 1, &error_fatal);
+    object_property_set_uint(OBJECT(dev), "num-partid",
+                             MPAM_VIRT_NUM_PARTID, &error_fatal);
+    object_property_set_uint(OBJECT(dev), "num-int-partid",
+                             MPAM_VIRT_NUM_INTPARTID, &error_fatal);
+    mpam_msc_assign_irqs(dev, &err_spi, &oflow_spi, next_spi);
+    mpam_msc_realize_and_wire(vms, dev, err_spi, oflow_spi, base);
+}
+
+static void create_mpam_msc(VirtMachineState *vms)
+{
+    /*
+     * MSC wired interrupts start above the platform bus SPI range:
+     * two lines per MSC (error + overflow).
+     */
+    int next_spi = vms->irqmap[VIRT_PLATFORM_BUS] + PLATFORM_BUS_NUM_IRQS;
+    hwaddr base = vms->memmap[VIRT_MPAM_MSC].base;
+    MachineState *ms = MACHINE(vms);
+
+    /*
+     * With no -numa, all RAM is one implicit node 0: a single memory
+     * MSC with one RIS.  The ACPI locator keeps proximity domain 0 and
+     * no SRAT is fabricated, so the machine remains non-NUMA-aware.
+     */
+    int num_nodes = ms->numa_state->num_nodes ?: 1;
+
+    for (int i = 0, count = 0; i < num_nodes; i++) {
+        /* At most 16 mem MSCs (4-bit selector space, SPI budget) */
+        if (count >= MPAM_MSC_MAX_NUM_RIS) {
+            break;
+        }
+        /* Without -numa the implicit node owns all RAM. */
+        if (ms->numa_state->num_nodes &&
+            ms->numa_state->nodes[i].node_mem <= 0) {
+            continue;
+        }
+
+        create_mpam_msc_mem(vms, i, &base, &next_spi);
+        count++;
+    }
+}
+
 static void create_pcie(VirtMachineState *vms)
 {
     hwaddr base_mmio = vms->memmap[VIRT_PCIE_MMIO].base;
@@ -3277,6 +3369,10 @@ static void machvirt_init(MachineState *machine)
 
     create_pcie(vms);
     create_cxl_host_reg_region(vms);
+
+    if (vms->mpam) {
+        create_mpam_msc(vms);
+    }
 
     if (aarch64 && firmware_loaded && virt_is_acpi_enabled(vms)) {
         vms->acpi_dev = create_acpi_ged(vms);
