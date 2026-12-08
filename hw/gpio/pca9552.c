@@ -83,19 +83,19 @@ static uint8_t pca95xx_led_pin_get_config(PCA95xxState *s, int pin)
 }
 
 /* Return INPUT status (bit #N belongs to GPIO #N) */
-static uint16_t pca955x_pins_get_status(PCA95xxState *s)
+static uint16_t pca95xx_pins_get_status(PCA95xxState *s)
 {
     return (s->regs[PCA9552_INPUT1] << 8) | s->regs[PCA9552_INPUT0];
 }
 
-static void pca955x_display_pins_status(PCA95xxState *s,
+static void pca95xx_display_pins_status(PCA95xxState *s,
                                         uint16_t previous_pins_status)
 {
     PCA95xxClass *k = PCA95XX_GET_CLASS(s);
     uint16_t pins_status, pins_changed;
     int i;
 
-    pins_status = pca955x_pins_get_status(s);
+    pins_status = pca95xx_pins_get_status(s);
     pins_changed = previous_pins_status ^ pins_status;
     if (!pins_changed) {
         return;
@@ -291,7 +291,7 @@ static void pca95xx_gpio_autoinc(PCA95xxState *s)
  * the GPIO variants only decode 3 bits (the command wraps into the 8-register
  * window).
  */
-static inline uint8_t pca955x_cmd_reg(PCA95xxState *s)
+static inline uint8_t pca95xx_cmd_reg(PCA95xxState *s)
 {
     PCA95xxClass *k = PCA95XX_GET_CLASS(s);
 
@@ -304,7 +304,7 @@ static uint8_t pca95xx_recv(I2CSlave *i2c)
     PCA95xxState *s = PCA95XX(i2c);
     uint8_t ret;
 
-    ret = pca95xx_read(s, pca955x_cmd_reg(s));
+    ret = pca95xx_read(s, pca95xx_cmd_reg(s));
     if (k->autoinc) {
         k->autoinc(s);
     }
@@ -322,7 +322,7 @@ static int pca95xx_send(I2CSlave *i2c, uint8_t data)
         s->pointer = data;
         s->len++;
     } else {
-        pca95xx_write(s, pca955x_cmd_reg(s), data);
+        pca95xx_write(s, pca95xx_cmd_reg(s), data);
         if (k->autoinc) {
             k->autoinc(s);
         }
@@ -358,15 +358,15 @@ static void pca95xx_led_write_reg(PCA95xxState *s, uint8_t reg, uint8_t data)
 
     /* PCA9552: Update on LED selector register writes */
     if (reg >= PCA9552_LS0 && reg <= PCA9552_LS3) {
-        uint16_t pins_status = pca955x_pins_get_status(s);
+        uint16_t pins_status = pca95xx_pins_get_status(s);
         PCA95xxClass *k = PCA95XX_GET_CLASS(s);
 
         k->update_pin_input(s);
-        pca955x_display_pins_status(s, pins_status);
+        pca95xx_display_pins_status(s, pins_status);
     }
 }
 
-static void pca955x_get_led(Object *obj, Visitor *v, const char *name,
+static void pca95xx_get_led(Object *obj, Visitor *v, const char *name,
                             void *opaque, Error **errp)
 {
     PCA95xxClass *k = PCA95XX_GET_CLASS(obj);
@@ -397,13 +397,13 @@ static void pca955x_get_led(Object *obj, Visitor *v, const char *name,
  * Return an LED selector register value based on an existing one, with
  * the appropriate 2-bit state value set for the given LED number (0-3).
  */
-static inline uint8_t pca955x_ledsel(uint8_t oldval, int led_num, int state)
+static inline uint8_t pca95xx_ledsel(uint8_t oldval, int led_num, int state)
 {
         return (oldval & (~(0x3 << (led_num << 1)))) |
                 ((state & 0x3) << (led_num << 1));
 }
 
-static void pca955x_set_led(Object *obj, Visitor *v, const char *name,
+static void pca95xx_set_led(Object *obj, Visitor *v, const char *name,
                             void *opaque, Error **errp)
 {
     PCA95xxClass *k = PCA95XX_GET_CLASS(obj);
@@ -437,11 +437,11 @@ static void pca955x_set_led(Object *obj, Visitor *v, const char *name,
 
     reg = PCA9552_LS0 + led / 4;
     val = pca95xx_read(s, reg);
-    val = pca955x_ledsel(val, led % 4, state);
+    val = pca95xx_ledsel(val, led % 4, state);
     pca95xx_write(s, reg, val);
 }
 
-static void pca955x_set_ext_state(PCA95xxState *s, int pin, int level);
+static void pca95xx_set_ext_state(PCA95xxState *s, int pin, int level);
 
 static uint8_t pca95xx_gpio_read_reg(PCA95xxState *s, uint8_t reg)
 {
@@ -473,15 +473,15 @@ static void pca95xx_gpio_write_reg(PCA95xxState *s, uint8_t reg, uint8_t data)
 
     /* PCA9535: Update on OUTPUT, POLARITY, or CONFIG register writes */
     if (reg >= PCA9535_OUTPUT0 && reg <= PCA9535_CONFIG1) {
-        uint16_t pins_status = pca955x_pins_get_status(s);
+        uint16_t pins_status = pca95xx_pins_get_status(s);
         PCA95xxClass *k = PCA95XX_GET_CLASS(s);
 
         k->update_pin_input(s);
-        pca955x_display_pins_status(s, pins_status);
+        pca95xx_display_pins_status(s, pins_status);
     }
 }
 
-static void pca955x_get_pin(Object *obj, Visitor *v, const char *name,
+static void pca95xx_get_pin(Object *obj, Visitor *v, const char *name,
                             void *opaque, Error **errp)
 {
     PCA95xxClass *k = PCA95XX_GET_CLASS(obj);
@@ -508,7 +508,7 @@ static void pca955x_get_pin(Object *obj, Visitor *v, const char *name,
     visit_type_str(v, name, (char **)&pin_state[state], errp);
 }
 
-static void pca955x_set_pin(Object *obj, Visitor *v, const char *name,
+static void pca95xx_set_pin(Object *obj, Visitor *v, const char *name,
                             void *opaque, Error **errp)
 {
     PCA95xxClass *k = PCA95XX_GET_CLASS(obj);
@@ -549,7 +549,7 @@ static void pca955x_set_pin(Object *obj, Visitor *v, const char *name,
         return;
     }
 
-    pca955x_set_ext_state(s, pin, state != PCA9552_PIN_LOW);
+    pca95xx_set_ext_state(s, pin, state != PCA9552_PIN_LOW);
 }
 
 static const VMStateDescription pca9552_vmstate = {
@@ -619,7 +619,7 @@ static void pca95xx_led_init(Object *obj)
         /* LED variant: expose the LED selector state as led%d. */
         name = g_strdup_printf("led%d", ix);
         object_property_add(obj, name, "str", &str_type_info,
-                            pca955x_get_led, pca955x_set_led, NULL, NULL);
+                            pca95xx_get_led, pca95xx_set_led, NULL, NULL);
         g_free(name);
     }
 }
@@ -635,30 +635,30 @@ static void pca95xx_gpio_init(Object *obj)
         /* GPIO variant: expose the pin logic level as pin%d. */
         name = g_strdup_printf("pin%d", ix);
         object_property_add(obj, name, "str", &str_type_info,
-                            pca955x_get_pin, pca955x_set_pin, NULL, NULL);
+                            pca95xx_get_pin, pca95xx_set_pin, NULL, NULL);
         g_free(name);
     }
 }
 
-static void pca955x_set_ext_state(PCA95xxState *s, int pin, int level)
+static void pca95xx_set_ext_state(PCA95xxState *s, int pin, int level)
 {
     if (s->ext_state[pin] != level) {
-        uint16_t pins_status = pca955x_pins_get_status(s);
+        uint16_t pins_status = pca95xx_pins_get_status(s);
         PCA95xxClass *k = PCA95XX_GET_CLASS(s);
 
         s->ext_state[pin] = level;
         k->update_pin_input(s);
-        pca955x_display_pins_status(s, pins_status);
+        pca95xx_display_pins_status(s, pins_status);
     }
 }
 
-static void pca955x_gpio_in_handler(void *opaque, int pin, int level)
+static void pca95xx_gpio_in_handler(void *opaque, int pin, int level)
 {
     PCA95xxState *s = PCA95XX(opaque);
     PCA95xxClass *k = PCA95XX_GET_CLASS(s);
 
     assert((pin >= 0) && (pin < k->pin_count));
-    pca955x_set_ext_state(s, pin, level);
+    pca95xx_set_ext_state(s, pin, level);
 }
 
 static void pca95xx_realize(DeviceState *dev, Error **errp)
@@ -671,7 +671,7 @@ static void pca95xx_realize(DeviceState *dev, Error **errp)
     }
 
     qdev_init_gpio_out(dev, s->gpio_out, k->pin_count);
-    qdev_init_gpio_in(dev, pca955x_gpio_in_handler, k->pin_count);
+    qdev_init_gpio_in(dev, pca95xx_gpio_in_handler, k->pin_count);
 }
 
 static const Property pca95xx_properties[] = {
