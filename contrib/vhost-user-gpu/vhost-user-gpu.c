@@ -22,6 +22,7 @@
 #include "vugpu.h"
 #include "hw/virtio/virtio-gpu-bswap.h"
 #include "hw/virtio/virtio-gpu-pixman.h"
+#include "hw/virtio/virtio-gpu-scanout.h"
 #include "virgl.h"
 #include "vugbm.h"
 
@@ -826,12 +827,9 @@ vg_set_scanout(VuGpu *g,
         return;
     }
 
-    if (ss.r.x > res->width ||
-        ss.r.y > res->height ||
-        ss.r.width > res->width ||
-        ss.r.height > res->height ||
-        ss.r.x + ss.r.width > res->width ||
-        ss.r.y + ss.r.height > res->height) {
+    if (!virtio_gpu_scanout_bounds_valid(ss.r.x, ss.r.y,
+                                         ss.r.width, ss.r.height,
+                                         res->width, res->height)) {
         g_critical("%s: illegal scanout %d bounds for"
                    " resource %d, (%d,%d)+%d,%d vs %d %d",
                    __func__, ss.scanout_id, ss.resource_id, ss.r.x, ss.r.y,

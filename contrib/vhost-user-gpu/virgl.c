@@ -15,6 +15,7 @@
 #include "qemu/osdep.h"
 #include <virglrenderer.h>
 #include "virgl.h"
+#include "hw/virtio/virtio-gpu-scanout.h"
 
 #include <epoxy/gl.h>
 
@@ -404,6 +405,24 @@ virgl_cmd_set_scanout(VuGpu *g,
             g_critical("%s: illegal resource specified %d\n",
                        __func__, ss.resource_id);
             cmd->error = VIRTIO_GPU_RESP_ERR_INVALID_RESOURCE_ID;
+            return;
+        }
+
+        if (!virtio_gpu_scanout_bounds_valid(ss.r.x, ss.r.y,
+                                             ss.r.width, ss.r.height,
+                                             info.width, info.height)) {
+            g_critical("%s: illegal scanout %d bounds for resource %d,"
+                       " rect (%d,%d)+%d,%d vs %d %d\n",
+                       __func__, ss.scanout_id, ss.resource_id,
+                       ss.r.x, ss.r.y, ss.r.width, ss.r.height,
+                       info.width, info.height);
+            cmd->error = VIRTIO_GPU_RESP_ERR_INVALID_PARAMETER;
+            return;
+        }
+        if (info.stride <= 0) {
+            g_critical("%s: illegal stride %d for resource %d\n",
+                       __func__, info.stride, ss.resource_id);
+            cmd->error = VIRTIO_GPU_RESP_ERR_INVALID_PARAMETER;
             return;
         }
 
