@@ -11,6 +11,7 @@
 #include "qemu/timer.h"
 #include "qemu/host-utils.h"
 #include "qemu/bitops.h"
+#include "qemu/units.h"
 #include "hw/core/irq.h"
 #include "hw/core/qdev-properties.h"
 #include "hw/core/registerfields.h"
@@ -167,7 +168,34 @@ REG32(MSMON_OFLOW_SR, 0x08f0)
     FIELD(MSMON_OFLOW_SR, CSU_OFLOW_PND, 31, 1)
 
 REG32(MSMON_CFG_CSU_FLT, 0x0810)
+    FIELD(MSMON_CFG_CSU_FLT, PARTID, 0, 16)
+    FIELD(MSMON_CFG_CSU_FLT, PMG, 16, 8)
+    FIELD(MSMON_CFG_CSU_FLT, XCL, 31, 1)
+
 REG32(MSMON_CFG_CSU_CTL, 0x0818)
+    FIELD(MSMON_CFG_CSU_CTL, TYPE, 0, 8)
+    FIELD(MSMON_CFG_CSU_CTL, MATCH_PARTID, 16, 1)
+    FIELD(MSMON_CFG_CSU_CTL, MATCH_PMG, 17, 1)
+    FIELD(MSMON_CFG_CSU_CTL, EN, 31, 1)
+
+/* MSMON_CFG_CSU_CTL.TYPE: read-only monitor type code. */
+#define MSMON_CSU_TYPE 0x43
+
+/*
+ * MSMON_CFG_CSU_FLT.XCL (bit[31]) is RES0 because HAS_XCL is not
+ * advertised (IHI 0099 9.7.3); only PARTID and PMG are writable.
+ */
+#define MSMON_CFG_CSU_FLT_WRITE_MASK ( \
+    R_MSMON_CFG_CSU_FLT_PARTID_MASK | \
+    R_MSMON_CFG_CSU_FLT_PMG_MASK)
+
+#define MSMON_CFG_CSU_CTL_WRITE_MASK ( \
+    R_MSMON_CFG_CSU_CTL_MATCH_PARTID_MASK | \
+    R_MSMON_CFG_CSU_CTL_MATCH_PMG_MASK | \
+    R_MSMON_CFG_CSU_CTL_EN_MASK)
+
+REG32(MSMON_CSU, 0x0840)             /* 31-bit value, bit31 NRDY */
+REG32(MSMON_CSU_CAPTURE, 0x0848)
 
 REG32(MPAMF_ERR_MSI_MPAM, 0x00dc)
 REG32(MPAMF_ERR_MSI_ADDR_L, 0x00e0)
@@ -310,6 +338,16 @@ typedef struct MpamMbwuMon {
     bool frozen;
 } MpamMbwuMon;
 
+/*
+ * One CSU monitor instance.  Occupancy is modelled as a snapshot of
+ * the cache capacity scaled by the CPBM fraction of the filtered
+ * PARTID, so readings track the configured CBM.
+ */
+typedef struct MpamCsuMon {
+    uint32_t flt;
+    uint32_t ctl;
+} MpamCsuMon;
+
 typedef struct Mpamf {
     uint64_t idr;
     uint32_t iidr;
@@ -333,6 +371,7 @@ typedef struct Mpamf {
     MpamfPerNrwId *per_nrw_id;
 
     MpamMbwuMon *mbwu_mons;
+    MpamCsuMon *csu_mons;
 } Mpamf;
 
 typedef struct MPAMMSCState {
@@ -350,6 +389,8 @@ typedef struct MPAMMSCState {
     uint8_t num_ris;
     uint32_t num_mbwu_mon;
     uint64_t bw_nominal_bps;
+    uint32_t num_csu_mon;
+    uint64_t csu_capacity;
 
     /*
      * Wired-interrupt GSIVs the board assigned (INTID = SPI + 32).  Zero
@@ -552,6 +593,36 @@ static uint64_t mpam_mbwu_value(MPAMMSCState *s, Mpamf *mf, MpamMbwuMon *m)
     return v;
 }
 
+static MpamCsuMon *mpam_csu_mon(MPAMMSCState *s, Mpamf *mf)
+{
+    unsigned mon = FIELD_EX32(s->mon_sel, MSMON_CFG_MON_SEL, MON_SEL);
+
+    if (mon >= s->num_csu_mon) {
+        qemu_log_mask(LOG_GUEST_ERROR,
+                      "MPAM: MON_SEL %d out of range (num-csu-mon %d)\n",
+                      mon, s->num_csu_mon);
+        mon = 0;
+    }
+    return &mf->csu_mons[mon];
+}
+
+/*
+ * Snapshot occupancy: the cache capacity scaled by the fraction of CPBM
+ * portions the filtered PARTID is allowed to occupy.
+ */
+static uint32_t mpam_csu_value(MPAMMSCState *s, Mpamf *mf, MpamCsuMon *m)
+{
+    if (FIELD_EX32(m->ctl, MSMON_CFG_CSU_CTL, EN) &&
+        FIELD_EX32(m->ctl, MSMON_CFG_CSU_CTL, MATCH_PARTID)) {
+        uint32_t partid = FIELD_EX32(m->flt, MSMON_CFG_CSU_FLT, PARTID);
+        uint32_t nrw = mpam_partid_to_intpartid(s, mf, partid);
+        uint32_t cpbm = mf->per_nrw_id[nrw].cfg_cpbm[0];
+
+        return muldiv64(s->csu_capacity, ctpop32(cpbm), MPAM_CACHE_PART);
+    }
+    return 0;
+}
+
 typedef struct MPAMMSCMemState {
     MPAMMSCState parent;
 } MPAMMSCMemState;
@@ -677,6 +748,32 @@ static uint64_t mpam_msc_read_reg(void *opaque, hwaddr offset,
             return 0;
         }
         return s->mon_sel;
+    case A_MSMON_CFG_CSU_FLT:
+        if (!mpam_has_csu_mon(mpamf)) {
+            qemu_log_mask(LOG_UNIMP,
+                "MPAM: Unexpected read of CSU_FLT with no CSU monitor\n");
+            return 0;
+        }
+        return mpam_csu_mon(s, mpam_mon_ris(s))->flt;
+    case A_MSMON_CFG_CSU_CTL:
+        if (!mpam_has_csu_mon(mpamf)) {
+            qemu_log_mask(LOG_UNIMP,
+                "MPAM: Unexpected read of CSU_CTL with no CSU monitor\n");
+            return 0;
+        }
+        return mpam_csu_mon(s, mpam_mon_ris(s))->ctl;
+    case A_MSMON_CSU ... (A_MSMON_CSU + 3):
+    {
+        if (!mpam_has_csu_mon(mpamf)) {
+            return 0;
+        }
+        uint32_t v = mpam_csu_value(s, mpam_mon_ris(s),
+                                    mpam_csu_mon(s, mpam_mon_ris(s)));
+
+        /* VALUE is bits [30:0]; NRDY (bit 31) is never set. */
+        return extract32(v, (offset - A_MSMON_CSU) * 8,
+                         31 - (offset - A_MSMON_CSU) * 8);
+    }
     case A_MSMON_CFG_MBWU_FLT:
         if (!mpam_has_mbwu_mon(mpamf)) {
             qemu_log_mask(LOG_UNIMP,
@@ -1234,11 +1331,34 @@ static void mpam_msc_write_reg(void *opaque, hwaddr offset, uint64_t value,
         return;
     }
     case A_MSMON_CAPT_EVNT:
-    case A_MSMON_CFG_CSU_FLT:
-    case A_MSMON_CFG_CSU_CTL:
         qemu_log_mask(LOG_UNIMP,
-                      "MPAM: cache-usage monitoring not implemented (write %lx)\n",
+                      "MPAM: Capture events not implemented (write %lx)\n",
                       offset);
+        return;
+    case A_MSMON_CFG_CSU_FLT:
+    {
+        /*
+         * Only PARTID and a PMG up to PMG_MAX are writable;
+         * HAS_XCL is not advertised.
+         */
+        mpam_csu_mon(s, mpam_mon_ris(s))->flt = value & MSMON_CFG_CSU_FLT_WRITE_MASK;
+        return;
+    }
+    case A_MSMON_CFG_CSU_CTL:
+        if (!mpam_has_csu_mon(mpamf)) {
+            qemu_log_mask(LOG_UNIMP,
+                          "MPAM: Unexpected write to CSU_CTL with no CSU monitor\n");
+            return;
+        }
+        mpam_csu_mon(s, mpam_mon_ris(s))->ctl =
+            FIELD_DP32(value & MSMON_CFG_CSU_CTL_WRITE_MASK,
+                       MSMON_CFG_CSU_CTL, TYPE, MSMON_CSU_TYPE);
+        return;
+    case A_MSMON_CSU:
+        /*
+         * MSMON_CSU is read-only (MPAMF_CSUMON_IDR.CSU_RO): writes are
+         * ignored and the snapshot stays permanently ready (NRDY == 0).
+         */
         return;
     default:
         qemu_log_mask(LOG_UNIMP,
@@ -1284,6 +1404,12 @@ static void mpam_msc_state_init(MPAMMSCState *s)
         memset(mpamf->per_nrw_id, 0, sizeof(MpamfPerNrwId) * s->num_int_partid);
         memset(mpamf->cfg_intpartid, 0, sizeof(uint32_t) * s->num_partid);
         memset(mpamf->mbwu_mons, 0, sizeof(MpamMbwuMon) * s->num_mbwu_mon);
+        memset(mpamf->csu_mons, 0, sizeof(MpamCsuMon) * s->num_csu_mon);
+        for (int m = 0; m < s->num_csu_mon; m++) {
+            /* TYPE is read-only and reports 0x43 for CSU monitors. */
+            mpamf->csu_mons[m].ctl =
+                FIELD_DP32(0, MSMON_CFG_CSU_CTL, TYPE, MSMON_CSU_TYPE);
+        }
         /*
          * t0 is a virtual-clock timestamp; zero is a valid value (the
          * clock starts at zero), so initialise it explicitly rather than
@@ -1379,11 +1505,20 @@ static void mpam_msc_realize(DeviceState *dev, Error **errp)
                    UINT16_MAX);
         return;
     }
+    /*
+     * NUM_MON (MPAMF_CSUMON_IDR) is a 16-bit count of monitor
+     * instances, so UINT16_MAX is the largest value it can encode.
+     */
+    if (s->num_csu_mon > UINT16_MAX) {
+        error_setg(errp, "num-csu-mon must be <= %d", UINT16_MAX);
+        return;
+    }
     s->mpamf = g_new0(Mpamf, s->num_ris);
     for (int i = 0; i < s->num_ris; i++) {
         s->mpamf[i].per_nrw_id = g_new0(MpamfPerNrwId, s->num_int_partid);
         s->mpamf[i].cfg_intpartid = g_new0(uint32_t, s->num_partid);
         s->mpamf[i].mbwu_mons = g_new0(MpamMbwuMon, s->num_mbwu_mon);
+        s->mpamf[i].csu_mons = g_new0(MpamCsuMon, s->num_csu_mon);
     }
 
     mpam_msc_state_init(s);
@@ -1505,6 +1640,17 @@ static void mpam_msc_cache_realize(DeviceState *dev, Error **errp)
     for (int i = 0; i < s->num_ris; i++) {
         Mpamf *mpamf = &s->mpamf[i];
 
+        if (s->num_csu_mon) {
+            mpamf->msmon_idr = FIELD_DP32(mpamf->msmon_idr,
+                                          MPAMF_MSMON_IDR, MSMON_CSU, 1);
+            mpamf->csumon_idr = FIELD_DP32(mpamf->csumon_idr,
+                                           MPAMF_CSUMON_IDR, NUM_MON,
+                                           s->num_csu_mon);
+            /* The snapshot is never writable: report it read-only. */
+            mpamf->csumon_idr = FIELD_DP32(mpamf->csumon_idr,
+                                           MPAMF_CSUMON_IDR, CSU_RO, 1);
+        }
+
         mpamf->idr = FIELD_DP64(mpamf->idr, MPAMF_IDR, HAS_CPOR_PART, 1);
         mpamf->idr = FIELD_DP64(mpamf->idr, MPAMF_IDR, HAS_CCAP_PART, 1);
         mpamf->idr = FIELD_DP64(mpamf->idr, MPAMF_IDR, HAS_PRI_PART, 1);
@@ -1541,6 +1687,9 @@ static const Property mpam_msc_props[] = {
     DEFINE_PROP_UINT32("num-mbwu-mon", MPAMMSCState, num_mbwu_mon, 8),
     DEFINE_PROP_UINT64("bw-nominal-bps", MPAMMSCState, bw_nominal_bps,
                        10000000000ULL),  /* 10 GB/s default bandwidth */
+    DEFINE_PROP_UINT32("num-csu-mon", MPAMMSCState, num_csu_mon, 4),
+    DEFINE_PROP_UINT64("csu-capacity-bytes", MPAMMSCState, csu_capacity,
+                       32 * MiB),
     DEFINE_PROP_UINT32("err-gsiv", MPAMMSCState, err_gsiv, 0),
     DEFINE_PROP_UINT32("oflow-gsiv", MPAMMSCState, oflow_gsiv, 0),
     DEFINE_PROP_UINT16("node", MPAMMSCState, node, UINT16_MAX),
