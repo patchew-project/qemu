@@ -2900,8 +2900,18 @@ static int kvm_reset_vmfd(MachineState *ms)
      * for confidential guest, this is the last possible place where we
      * can call synchronize_all_post_init() to sync all vcpu states to
      * kvm.
+     *
+     * That also means this is the last chance to reset vCPUs prior to
+     * relaunching the guest, so go ahead and do that here too since the
+     * normal reset that happens later will be too late for confidential VMs.
      */
     if (ms->cgs) {
+        CPUState *cpu;
+
+        CPU_FOREACH(cpu) {
+            cpu_reset(cpu);
+        }
+
         cpu_synchronize_all_post_init();
     }
     trace_kvm_reset_vmfd();
