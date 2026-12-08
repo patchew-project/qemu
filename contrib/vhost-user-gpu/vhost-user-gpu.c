@@ -151,6 +151,62 @@ vg_wait_cancel(VuGpu *g, bool complete)
 }
 
 /*
+ * The control queue stopped while a reply is still expected. Complete
+ * the pending command, but keep watching the socket to consume the
+ * reply: on a queue-only restart the frontend keeps the same socket and
+ * the stale reply would otherwise be taken for the next command reply.
+ */
+static gboolean
+discard_reply_cb(gint fd, GIOCondition condition, gpointer user_data)
+{
+    VuGpu *g = user_data;
+    g_autofree gpointer payload = g_malloc(MAX(g->wait_size, 1));
+
+    if (!vg_recv_msg(g, g->wait_req, g->wait_size, payload)) {
+        return G_SOURCE_REMOVE;
+    }
+
+    vg_wait_cancel(g, false);
+    vg_ctrl_resume(g);
+
+    return G_SOURCE_REMOVE;
+}
+
+static void
+vg_wait_abandon(VuGpu *g, bool complete)
+{
+    if (g->pending_cmd && complete) {
+        vg_ctrl_response_nodata(g, g->pending_cmd, VIRTIO_GPU_RESP_ERR_UNSPEC);
+    }
+    g_clear_pointer(&g->pending_cmd, free);
+
+    if (!g->wait_in) {
+        return;
+    }
+
+    g_clear_handle_id(&g->wait_in, g_source_remove);
+    g->wait_in = g_unix_fd_add(g->sock_fd, G_IO_IN | G_IO_HUP,
+                               discard_reply_cb, g);
+}
+
+static bool
+vg_wait_start(VuGpu *g, uint32_t req, uint32_t size,
+              GUnixFDSourceFunc callback)
+{
+    assert(g->wait_in == 0);
+
+    if (g->sock_fd < 0) {
+        return false;
+    }
+
+    g->wait_req = req;
+    g->wait_size = size;
+    g->wait_in = g_unix_fd_add(g->sock_fd, G_IO_IN | G_IO_HUP,
+                               callback, g);
+    return true;
+}
+
+/*
  * Close the socket on failure. The ring may be unmapped or owned by the
  * frontend while the control queue is stopped, only complete the pending
  * command while it is started.
@@ -185,17 +241,9 @@ source_wait_cb(gint fd, GIOCondition condition, gpointer user_data)
 }
 
 bool
-vg_wait_ok(VuGpu *g)
+vg_wait_update_ok(VuGpu *g)
 {
-    assert(g->wait_in == 0);
-
-    if (g->sock_fd < 0) {
-        return false;
-    }
-
-    g->wait_in = g_unix_fd_add(g->sock_fd, G_IO_IN | G_IO_HUP,
-                               source_wait_cb, g);
-    return true;
+    return vg_wait_start(g, VHOST_USER_GPU_DMABUF_UPDATE, 0, source_wait_cb);
 }
 
 static ssize_t
@@ -388,8 +436,9 @@ vg_get_display_info(VuGpu *vg, struct virtio_gpu_ctrl_command *cmd)
         return;
     }
     vg->pending_cmd = cmd;
-    vg->wait_in = g_unix_fd_add(vg->sock_fd, G_IO_IN | G_IO_HUP,
-                               get_display_info_cb, vg);
+    vg_wait_start(vg, VHOST_USER_GPU_GET_DISPLAY_INFO,
+                  sizeof(struct virtio_gpu_resp_display_info),
+                  get_display_info_cb);
     cmd->state = VG_CMD_STATE_PENDING;
 }
 
@@ -438,8 +487,8 @@ vg_get_edid(VuGpu *vg, struct virtio_gpu_ctrl_command *cmd)
         return;
     }
     vg->pending_cmd = cmd;
-    vg->wait_in = g_unix_fd_add(vg->sock_fd, G_IO_IN | G_IO_HUP,
-                               get_edid_cb, vg);
+    vg_wait_start(vg, VHOST_USER_GPU_GET_EDID,
+                  sizeof(struct virtio_gpu_resp_edid), get_edid_cb);
     cmd->state = VG_CMD_STATE_PENDING;
 }
 
@@ -911,7 +960,7 @@ vg_resource_flush(VuGpu *g,
                     .height = height,
                 }
             };
-            if (!vg_send_msg(g, &vmsg, -1) || !vg_wait_ok(g)) {
+            if (!vg_send_msg(g, &vmsg, -1) || !vg_wait_update_ok(g)) {
                 pixman_region_fini(&region);
                 pixman_region_fini(&finalregion);
                 cmd->error = VIRTIO_GPU_RESP_ERR_UNSPEC;
@@ -1174,6 +1223,7 @@ vg_panic(VuDev *dev, const char *msg)
 static void
 vg_queue_set_started(VuDev *dev, int qidx, bool started)
 {
+    VuGpu *g = container_of(dev, VuGpu, dev.parent);
     VuVirtq *vq = vu_get_queue(dev, qidx);
 
     g_debug("queue started %d:%d\n", qidx, started);
@@ -1181,6 +1231,16 @@ vg_queue_set_started(VuDev *dev, int qidx, bool started)
     switch (qidx) {
     case 0:
         vu_set_queue_handler(dev, vq, started ? vg_handle_ctrl : NULL);
+        if (!started) {
+            /*
+             * Called before the GET_VRING_BASE reply: the ring is
+             * still ours, and the frontend reads the used index once
+             * it gets the reply. Complete the pending command now,
+             * but keep watching for its reply if the frontend keeps
+             * the socket across a queue-only restart.
+             */
+            vg_wait_abandon(g, true);
+        }
         break;
     case 1:
         vu_set_queue_handler(dev, vq, started ? vg_handle_cursor : NULL);
@@ -1240,9 +1300,8 @@ set_gpu_protocol_features(VuGpu *g)
     if (!vg_send_msg(g, &msg, -1)) {
         return;
     }
-    assert(g->wait_in == 0);
-    g->wait_in = g_unix_fd_add(g->sock_fd, G_IO_IN | G_IO_HUP,
-                               protocol_features_cb, g);
+    vg_wait_start(g, VHOST_USER_GPU_GET_PROTOCOL_FEATURES,
+                  sizeof(uint64_t), protocol_features_cb);
 }
 
 static int
@@ -1253,9 +1312,11 @@ vg_process_msg(VuDev *dev, VhostUserMsg *msg, int *do_reply)
     switch (msg->request) {
     case VHOST_USER_GPU_SET_SOCKET: {
         g_return_val_if_fail(msg->fd_num == 1, 1);
-        g_return_val_if_fail(g->sock_fd == -1, 1);
+        /* the frontend sends a new socket on each device start */
+        vg_sock_fd_close(g);
         g->sock_fd = msg->fds[0];
         set_gpu_protocol_features(g);
+        vg_ctrl_resume(g);
         return 1;
     }
     default:
