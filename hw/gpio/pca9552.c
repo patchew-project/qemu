@@ -651,6 +651,45 @@ static void pca9552_reset_hold(Object *obj, ResetType type)
     s->len = 0;
 }
 
+#define PCA9554_PIN_COUNT 8
+#define PCA9554_NR_REGS 4
+
+/*
+ * PCA9554/PCA9536 were previously separate implementations with different
+ * array sizes: preserve this to ensure migration compatibility.
+ */
+static const VMStateDescription pca9554_vmstate = {
+    .name = "PCA9554",
+    .version_id = 0,
+    .minimum_version_id = 0,
+    .fields = (VMStateField[]) {
+        VMSTATE_UINT8(len, PCA95xxState),
+        VMSTATE_UINT8(pointer, PCA95xxState),
+        VMSTATE_UINT8_SUB_ARRAY(regs, PCA95xxState, 0, PCA9554_NR_REGS),
+        VMSTATE_UINT8_SUB_ARRAY(ext_state, PCA95xxState, 0, PCA9554_PIN_COUNT),
+        VMSTATE_I2C_SLAVE(parent_obj, PCA95xxState),
+        VMSTATE_END_OF_LIST()
+    }
+};
+
+static void pca9554_reset_hold(Object *obj, ResetType type)
+{
+    PCA95xxClass *k = PCA95XX_GET_CLASS(obj);
+    PCA95xxState *s = PCA95XX(obj);
+    uint8_t pin_mask = (1 << k->pin_count) - 1;
+
+    s->regs[PCA9554_INPUT] = pin_mask;
+    s->regs[PCA9554_OUTPUT] = pin_mask;
+    s->regs[PCA9554_POLARITY] = 0x0; /* No pins are inverted */
+    s->regs[PCA9554_CONFIG] = pin_mask; /* All pins are inputs */
+
+    memset(s->ext_state, PCA95XX_PIN_HIZ, k->pin_count);
+    k->update_pin_input(s);
+
+    s->pointer = 0;
+    s->len = 0;
+}
+
 static void pca9535_reset_hold(Object *obj, ResetType type)
 {
     PCA95xxClass *k = PCA95XX_GET_CLASS(obj);
@@ -789,6 +828,24 @@ static void pca9552_class_init(ObjectClass *oc, const void *data)
     pc->pin_count = 16;
 }
 
+static void pca9554_class_init(ObjectClass *oc, const void *data)
+{
+    DeviceClass *dc = DEVICE_CLASS(oc);
+    ResettableClass *rc = RESETTABLE_CLASS(oc);
+    PCA95xxClass *pc = PCA95XX_CLASS(oc);
+
+    rc->phases.hold = pca9554_reset_hold;
+    dc->vmsd = &pca9554_vmstate;
+
+    pca95xx_gpio_class_init(oc);
+    pc->autoinc = NULL; /* PCA9554 has no auto-inc */
+    pc->pin_count = PCA9554_PIN_COUNT;
+
+    object_class_property_add_bool_ptr(oc, "hw-dir",
+                                       offsetof(PCA95xxState, hw_dir),
+                                       OBJ_PROP_FLAG_READWRITE);
+}
+
 static void pca95x5_class_init(ObjectClass *oc, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(oc);
@@ -800,6 +857,15 @@ static void pca95x5_class_init(ObjectClass *oc, const void *data)
 
     pca95xx_gpio_class_init(oc);
     pc->pin_count = 16;
+}
+
+#define PCA9536_PIN_COUNT 4
+
+static void pca9536_class_init(ObjectClass *oc, const void *data)
+{
+    PCA95xxClass *pc = PCA95XX_CLASS(oc);
+
+    pc->pin_count = PCA9536_PIN_COUNT;
 }
 
 static const TypeInfo pca95xx_types[] = {
@@ -824,10 +890,21 @@ static const TypeInfo pca95xx_types[] = {
         .class_init    = pca95x5_class_init,
     },
     {
+        .name          = TYPE_PCA9554,
+        .parent        = TYPE_PCA95XX,
+        .instance_init = pca95xx_gpio_init,
+        .class_init    = pca9554_class_init,
+    },
+    {
         .name          = TYPE_PCA9555,
         .parent        = TYPE_PCA95XX,
         .instance_init = pca95xx_gpio_init,
         .class_init    = pca95x5_class_init,
+    },
+    {
+        .name          = TYPE_PCA9536,
+        .parent        = TYPE_PCA9554,
+        .class_init    = pca9536_class_init,
     }
 };
 

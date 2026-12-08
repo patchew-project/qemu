@@ -46,4 +46,12 @@ typedef enum {
 #define PCA9535_CONFIG0     6 /* read/write configuration register 0 */
 #define PCA9535_CONFIG1     7 /* read/write configuration register 1 */
 
+/*
+ * Bits [0:1] are used to address a specific register.
+ */
+#define PCA9554_INPUT       0 /* read only input register */
+#define PCA9554_OUTPUT      1 /* read/write pin output state */
+#define PCA9554_POLARITY    2 /* Set polarity of input register */
+#define PCA9554_CONFIG      3 /* Set pins as inputs our ouputs */
+
 #endif

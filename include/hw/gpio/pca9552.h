@@ -13,6 +13,8 @@
 #define TYPE_PCA95XX "pca955x"
 #define TYPE_PCA9552 "pca9552"
 #define TYPE_PCA9535 "pca9535"
+#define TYPE_PCA9536 "pca9536"
+#define TYPE_PCA9554 "pca9554"
 #define TYPE_PCA9555 "pca9555"
 
 #endif
