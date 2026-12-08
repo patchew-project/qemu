@@ -678,6 +678,17 @@ static const Property pca95xx_properties[] = {
     DEFINE_PROP_STRING("description", PCA95xxState, description),
 };
 
+static void pca95xx_led_class_init(ObjectClass *oc)
+{
+    PCA95xxClass *pc = PCA95XX_CLASS(oc);
+
+    pc->autoinc = pca95xx_led_autoinc;
+    pc->max_reg = PCA9552_LS3;
+    pc->read_reg = pca95xx_led_read_reg;
+    pc->write_reg = pca95xx_led_write_reg;
+    pc->update_pin_input = pca95xx_led_update_pin_input;
+}
+
 static void pca95xx_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
@@ -698,11 +709,8 @@ static void pca9552_class_init(ObjectClass *oc, const void *data)
 
     rc->phases.hold = pca9552_reset_hold;
     dc->vmsd = &pca9552_vmstate;
-    pc->autoinc = pca95xx_led_autoinc;
-    pc->max_reg = PCA9552_LS3;
-    pc->read_reg = pca95xx_led_read_reg;
-    pc->write_reg = pca95xx_led_write_reg;
-    pc->update_pin_input = pca95xx_led_update_pin_input;
+
+    pca95xx_led_class_init(oc);
     pc->pin_count = 16;
 }
 
