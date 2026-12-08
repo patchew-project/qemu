@@ -33,6 +33,7 @@
 #include "standard-headers/linux/virtio_net.h"
 #include "standard-headers/linux/virtio_gpio.h"
 #include "standard-headers/linux/virtio_scmi.h"
+#include "standard-headers/linux/virtio_can.h"
 
 #ifdef CONFIG_LINUX
 #include <sys/vfs.h>
@@ -148,6 +149,7 @@ enum {
     VHOST_USER_NET,
     VHOST_USER_GPIO,
     VHOST_USER_SCMI,
+    VHOST_USER_CAN,
 };
 
 typedef struct TestServer {
@@ -1256,3 +1258,50 @@ static void register_vhost_scmi_test(void)
                  "vhost-user-scmi", test_read_guest_mem, &opts);
 }
 libqos_init(register_vhost_scmi_test);
+
+static uint64_t vu_can_get_features(TestServer *s)
+{
+    return 0x1ULL << VIRTIO_F_VERSION_1 |
+        0x1ULL << VIRTIO_CAN_F_CAN_CLASSIC |
+        0x1ULL << VIRTIO_CAN_F_CAN_FD |
+        0x1ULL << VIRTIO_CAN_F_RTR_FRAMES |
+        0x1ULL << VIRTIO_CAN_F_LATE_TX_ACK |
+        0x1ULL << VHOST_USER_F_PROTOCOL_FEATURES;
+}
+
+static void vu_can_get_protocol_features(TestServer *s, CharFrontend *chr,
+                                         VhostUserMsg *msg)
+{
+    /* send back features to qemu */
+    msg->flags |= VHOST_USER_REPLY_MASK;
+    msg->size = sizeof(m.payload.u64);
+    msg->payload.u64 = 1ULL << VHOST_USER_PROTOCOL_F_CONFIG;
+
+    qemu_chr_fe_write_all(chr, (uint8_t *)msg, VHOST_USER_HDR_SIZE + msg->size);
+}
+
+static struct vhost_user_ops g_vu_can_ops = {
+    .type = VHOST_USER_CAN,
+    .queues = 3,
+
+    .append_opts = append_vhost_gpio_opts,
+
+    .get_features = vu_can_get_features,
+    .set_features = vu_net_set_features,
+    .get_protocol_features = vu_can_get_protocol_features,
+};
+
+static void register_vhost_can_test(void)
+{
+    QOSGraphTestOptions opts = {
+        .before = vhost_user_test_setup,
+        .subprocess = true,
+        .arg = &g_vu_can_ops,
+    };
+
+    qemu_add_opts(&qemu_chardev_opts);
+
+    qos_add_test("can/read-guest-mem/memfile",
+                 "vhost-user-can", test_read_guest_mem, &opts);
+}
+libqos_init(register_vhost_can_test);

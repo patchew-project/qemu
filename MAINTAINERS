@@ -2755,6 +2755,7 @@ M: Francesco Valla <francesco@valla.it>
 S: Maintained
 F: include/hw/virtio/vhost-user-can.h
 F: hw/virtio/vhost-user-can*
+F: tests/qtest/libqos/virtio-can.*
 
 virtio-crypto
 M: Gonglei <arei.gonglei@huawei.com>
