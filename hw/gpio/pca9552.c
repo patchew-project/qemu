@@ -82,10 +82,34 @@ static uint8_t pca95xx_led_pin_get_config(PCA95xxState *s, int pin)
     return extract32(s->regs[reg], shift, 2);
 }
 
+/* Return the stride in bytes for each register */
+static uint8_t pca95xx_get_regs_stride(PCA95xxState *s)
+{
+    PCA95xxClass *k = PCA95XX_GET_CLASS(s);
+
+    return (k->pin_count + 7) / 8;
+}
+
+/* Return the offset of PCA95XXReg in regs */
+static uint8_t pca95xx_get_regs_offset(PCA95xxState *s, PCA95XXReg reg)
+{
+    return reg << (pca95xx_get_regs_stride(s) - 1);
+}
+
 /* Return INPUT status (bit #N belongs to GPIO #N) */
 static uint16_t pca95xx_pins_get_status(PCA95xxState *s)
 {
-    return (s->regs[PCA9552_INPUT1] << 8) | s->regs[PCA9552_INPUT0];
+    PCA95xxClass *k = PCA95XX_GET_CLASS(s);
+    uint16_t val = 0;
+    int i;
+
+    for (i = 0; i <= (k->pin_count - 1) / 8; i++) {
+        uint8_t reg = pca95xx_get_regs_offset(s, PCA95XX_INPUT0) + i;
+        val <<= 8;
+        val |= s->regs[reg];
+    }
+
+    return val;
 }
 
 static void pca95xx_display_pins_status(PCA95xxState *s,
