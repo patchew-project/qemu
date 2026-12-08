@@ -409,6 +409,34 @@ static uint64_t mpam_msc_read_reg(void *opaque, hwaddr offset,
             return 0;
         }
         return mpamf->mbwumon_idr;
+    case A_MPAMF_ERR_MSI_MPAM:
+    case A_MPAMF_ERR_MSI_ADDR_L:
+    case A_MPAMF_ERR_MSI_ADDR_H:
+    case A_MPAMF_ERR_MSI_DATA:
+    case A_MPAMF_ERR_MSI_ATTR:
+        /*
+         * HAS_ERR_MSI is never advertised in this model (the error
+         * interrupt is a wired SPI): the MSI registers are reserved
+         * locations and RAZ/WI.
+         */
+        if (!FIELD_EX64(mpamf->idr, MPAMF_IDR, HAS_ERR_MSI)) {
+            qemu_log_mask(LOG_UNIMP,
+                          "MPAM: Unexpected read of error MSI registers\n");
+            return 0;
+        }
+        switch (offset) {
+        case A_MPAMF_ERR_MSI_MPAM:
+            return mpamf->err_msi_mpam;
+        case A_MPAMF_ERR_MSI_ADDR_L:
+            return mpamf->err_msi_addr_l;
+        case A_MPAMF_ERR_MSI_ADDR_H:
+            return mpamf->err_msi_addr_h;
+        case A_MPAMF_ERR_MSI_DATA:
+            return mpamf->err_msi_data;
+        case A_MPAMF_ERR_MSI_ATTR:
+            return mpamf->err_msi_attr;
+        }
+        g_assert_not_reached();
     case A_MPAMCFG_PART_SEL:
         return mpamf->cfg_part_sel;
     case A_MPAMCFG_CMAX:
