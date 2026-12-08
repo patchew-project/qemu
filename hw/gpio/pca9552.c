@@ -52,6 +52,7 @@ struct PCA95xxClass {
     I2CSlaveClass parent_class;
     /*< public >*/
     void (*autoinc)(PCA95xxState *s);
+    uint8_t (*read_reg)(PCA95xxState *s, uint8_t reg);
 
     uint8_t pin_count;
     uint8_t max_reg;
@@ -174,7 +175,7 @@ static void pca955x_update_pin_input(PCA95xxState *s)
             /*
              * The input register holds the raw pin logic level; the
              * polarity inversion register is only applied when the input
-             * port is read (see pca955x_read()).
+             * port is read (see pca95xx_read()).
              */
             if (s->regs[config_reg] & bit_mask) {
                 /* Input mode - reflect external state */
@@ -198,7 +199,7 @@ static void pca955x_update_pin_input(PCA95xxState *s)
     }
 }
 
-static uint8_t pca955x_read(PCA95xxState *s, uint8_t reg)
+static uint8_t pca95xx_read(PCA95xxState *s, uint8_t reg)
 {
     PCA95xxClass *k = PCA95XX_GET_CLASS(s);
 
@@ -208,19 +209,7 @@ static uint8_t pca955x_read(PCA95xxState *s, uint8_t reg)
         return 0xFF;
     }
 
-    /*
-     * On the GPIO variants, reading an input port returns the raw pin
-     * levels XORed with the polarity inversion register, as specified by
-     * the datasheet.
-     */
-    if (!k->has_led_support &&
-        (reg == PCA9535_INPUT0 || reg == PCA9535_INPUT1)) {
-        uint8_t polarity_reg = PCA9535_POLARITY0 + (reg - PCA9535_INPUT0);
-
-        return s->regs[reg] ^ s->regs[polarity_reg];
-    }
-
-    return s->regs[reg];
+    return k->read_reg(s, reg);
 }
 
 static void pca955x_write(PCA95xxState *s, uint8_t reg, uint8_t data)
@@ -322,7 +311,7 @@ static uint8_t pca955x_recv(I2CSlave *i2c)
     PCA95xxState *s = PCA95XX(i2c);
     uint8_t ret;
 
-    ret = pca955x_read(s, pca955x_cmd_reg(s));
+    ret = pca95xx_read(s, pca955x_cmd_reg(s));
     if (k->autoinc) {
         k->autoinc(s);
     }
@@ -357,6 +346,11 @@ static int pca955x_event(I2CSlave *i2c, enum i2c_event event)
     return 0;
 }
 
+static uint8_t pca95xx_led_read_reg(PCA95xxState *s, uint8_t reg)
+{
+    return s->regs[reg];
+}
+
 static void pca955x_get_led(Object *obj, Visitor *v, const char *name,
                             void *opaque, Error **errp)
 {
@@ -380,7 +374,7 @@ static void pca955x_get_led(Object *obj, Visitor *v, const char *name,
      * reading the INPUTx reg
      */
     reg = PCA9552_LS0 + led / 4;
-    state = (pca955x_read(s, reg) >> ((led % 4) * 2)) & 0x3;
+    state = (pca95xx_read(s, reg) >> ((led % 4) * 2)) & 0x3;
     visit_type_str(v, name, (char **)&led_state[state], errp);
 }
 
@@ -427,12 +421,28 @@ static void pca955x_set_led(Object *obj, Visitor *v, const char *name,
     }
 
     reg = PCA9552_LS0 + led / 4;
-    val = pca955x_read(s, reg);
+    val = pca95xx_read(s, reg);
     val = pca955x_ledsel(val, led % 4, state);
     pca955x_write(s, reg, val);
 }
 
 static void pca955x_set_ext_state(PCA95xxState *s, int pin, int level);
+
+static uint8_t pca95xx_gpio_read_reg(PCA95xxState *s, uint8_t reg)
+{
+    /*
+     * On the GPIO variants, reading an input port returns the raw pin
+     * levels XORed with the polarity inversion register, as specified by
+     * the datasheet.
+     */
+    if (reg == PCA9535_INPUT0 || reg == PCA9535_INPUT1) {
+        uint8_t polarity_reg = PCA9535_POLARITY0 + (reg - PCA9535_INPUT0);
+
+        return s->regs[reg] ^ s->regs[polarity_reg];
+    }
+
+    return s->regs[reg];
+}
 
 static void pca955x_get_pin(Object *obj, Visitor *v, const char *name,
                             void *opaque, Error **errp)
@@ -640,6 +650,7 @@ static void pca9552_class_init(ObjectClass *oc, const void *data)
     dc->vmsd = &pca9552_vmstate;
     pc->autoinc = pca95xx_led_autoinc;
     pc->max_reg = PCA9552_LS3;
+    pc->read_reg = pca95xx_led_read_reg;
     pc->pin_count = 16;
     pc->has_led_support = true;
 }
@@ -654,6 +665,7 @@ static void pca95x5_class_init(ObjectClass *oc, const void *data)
     dc->vmsd = &pca9552_vmstate;
     pc->autoinc = pca95xx_gpio_autoinc;
     pc->max_reg = PCA9535_CONFIG1;
+    pc->read_reg = pca95xx_gpio_read_reg;
     pc->pin_count = 16;
     pc->has_led_support = false;
 }
