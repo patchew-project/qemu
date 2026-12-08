@@ -58,7 +58,6 @@ struct PCA95xxClass {
 
     uint8_t pin_count;
     uint8_t max_reg;
-    bool has_led_support;
 };
 
 /*
@@ -705,7 +704,6 @@ static void pca9552_class_init(ObjectClass *oc, const void *data)
     pc->write_reg = pca95xx_led_write_reg;
     pc->update_pin_input = pca95xx_led_update_pin_input;
     pc->pin_count = 16;
-    pc->has_led_support = true;
 }
 
 static void pca95x5_class_init(ObjectClass *oc, const void *data)
@@ -722,7 +720,6 @@ static void pca95x5_class_init(ObjectClass *oc, const void *data)
     pc->write_reg = pca95xx_gpio_write_reg;
     pc->update_pin_input = pca95xx_gpio_update_pin_input;
     pc->pin_count = 16;
-    pc->has_led_support = false;
 }
 
 static const TypeInfo pca95xx_types[] = {
