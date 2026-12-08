@@ -298,7 +298,7 @@ static inline uint8_t pca955x_cmd_reg(PCA95xxState *s)
     return s->pointer & (pow2ceil(k->max_reg) - 1);
 }
 
-static uint8_t pca955x_recv(I2CSlave *i2c)
+static uint8_t pca95xx_recv(I2CSlave *i2c)
 {
     PCA95xxClass *k = PCA95XX_GET_CLASS(i2c);
     PCA95xxState *s = PCA95XX(i2c);
@@ -312,7 +312,7 @@ static uint8_t pca955x_recv(I2CSlave *i2c)
     return ret;
 }
 
-static int pca955x_send(I2CSlave *i2c, uint8_t data)
+static int pca95xx_send(I2CSlave *i2c, uint8_t data)
 {
     PCA95xxClass *k = PCA95XX_GET_CLASS(i2c);
     PCA95xxState *s = PCA95XX(i2c);
@@ -331,7 +331,7 @@ static int pca955x_send(I2CSlave *i2c, uint8_t data)
     return 0;
 }
 
-static int pca955x_event(I2CSlave *i2c, enum i2c_event event)
+static int pca95xx_event(I2CSlave *i2c, enum i2c_event event)
 {
     PCA95xxState *s = PCA95XX(i2c);
 
@@ -661,7 +661,7 @@ static void pca955x_gpio_in_handler(void *opaque, int pin, int level)
     pca955x_set_ext_state(s, pin, level);
 }
 
-static void pca955x_realize(DeviceState *dev, Error **errp)
+static void pca95xx_realize(DeviceState *dev, Error **errp)
 {
     PCA95xxClass *k = PCA95XX_GET_CLASS(dev);
     PCA95xxState *s = PCA95XX(dev);
@@ -678,15 +678,15 @@ static const Property pca95xx_properties[] = {
     DEFINE_PROP_STRING("description", PCA95xxState, description),
 };
 
-static void pca955x_class_init(ObjectClass *klass, const void *data)
+static void pca95xx_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
     I2CSlaveClass *k = I2C_SLAVE_CLASS(klass);
 
-    k->event = pca955x_event;
-    k->recv = pca955x_recv;
-    k->send = pca955x_send;
-    dc->realize = pca955x_realize;
+    k->event = pca95xx_event;
+    k->recv = pca95xx_recv;
+    k->send = pca95xx_send;
+    dc->realize = pca95xx_realize;
     device_class_set_props(dc, pca95xx_properties);
 }
 
@@ -727,7 +727,7 @@ static const TypeInfo pca95xx_types[] = {
         .name          = TYPE_PCA95XX,
         .parent        = TYPE_I2C_SLAVE,
         .instance_size = sizeof(PCA95xxState),
-        .class_init    = pca955x_class_init,
+        .class_init    = pca95xx_class_init,
         .class_size    = sizeof(PCA95xxClass),
         .abstract      = true,
     },
