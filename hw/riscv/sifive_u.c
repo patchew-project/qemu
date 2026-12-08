@@ -820,6 +820,8 @@ static void sifive_u_soc_realize(DeviceState *dev, Error **errp)
     }
 
     /* PDMA */
+    object_property_set_link(OBJECT(&s->dma), "dma", OBJECT(system_memory),
+                             &error_abort);
     sysbus_realize(SYS_BUS_DEVICE(&s->dma), errp);
     sysbus_mmio_map(SYS_BUS_DEVICE(&s->dma), 0, memmap[SIFIVE_U_DEV_PDMA].base);
 
