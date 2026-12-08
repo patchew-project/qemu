@@ -439,6 +439,11 @@ void main(void)
         have_iplb = load_next_iplb();
     }
 
+    if (qipl.qipl_flags & QIPL_FLAG_WARN_TRUNC) {
+        printf("\nMaximum %d boot attempts failed\n", MAX_BOOT_DEVS);
+        panic("Aborting IPL without trying remaining devices\n");
+    }
+
     panic("No suitable device for IPL. Halting...");
 
 }

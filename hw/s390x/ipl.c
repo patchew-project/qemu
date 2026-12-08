@@ -709,6 +709,7 @@ static bool s390_init_all_iplbs(S390IPLState *ipl)
     }
 
     if (iplb_num > MAX_BOOT_DEVS) {
+        ipl->qipl.qipl_flags |= QIPL_FLAG_WARN_TRUNC;
         warn_report("Excess boot devices defined! %d boot devices found, "
                     "but only the first %d will be considered.",
                     iplb_num, MAX_BOOT_DEVS);
@@ -932,6 +933,7 @@ void s390_ipl_prepare_cpu(S390CPU *cpu)
             }
         } else {
             ipl->qipl.chain_len = 0;
+            ipl->qipl.qipl_flags &= ~QIPL_FLAG_WARN_TRUNC;
         }
     }
     s390_ipl_set_boot_menu(ipl);

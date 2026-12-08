@@ -18,6 +18,9 @@
 #define QIPL_FLAG_BM_OPTS_CMD   0x80
 #define QIPL_FLAG_BM_OPTS_ZIPL  0x40
 
+/* Info flags */
+#define QIPL_FLAG_WARN_TRUNC    0x20 /* set if boot target list truncated */
+
 #define QIPL_ADDRESS  0xcc
 #define LOADPARM_LEN    8
 #define NO_LOADPARM "\0\0\0\0\0\0\0\0"
