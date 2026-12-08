@@ -83,8 +83,9 @@ qapi_nonmodule_outputs = [
   'qapi-type-infos.c', 'qapi-type-infos.h',
   'qapi-types.c', 'qapi-types.h',
   'qapi-visit.h', 'qapi-visit.c',
-  'qapi-commands.h', 'qapi-commands.c',
+  'qapi-commands.h', 'qapi-commands.c', 'qapi-commands.trace-events',
   'qapi-init-commands.h', 'qapi-init-commands.c',
+  'qapi-init-commands.trace-events',
   'qapi-events.h', 'qapi-events.c',
   'qapi-emit-events.c', 'qapi-emit-events.h',
 ]
