@@ -1478,13 +1478,17 @@ static int virtio_gpu_virgl_init(VirtIOGPU *g)
     if (qemu_egl_display) {
         virtio_gpu_3d_cbs.version = 4;
         virtio_gpu_3d_cbs.get_egl_display = virgl_get_egl_display;
-#if VIRGL_CHECK_VERSION(1, 1, 2)
-        virtio_gpu_3d_cbs.write_fence         = virgl_write_async_fence;
-        virtio_gpu_3d_cbs.write_context_fence = virgl_write_async_context_fence;
-        flags |= VIRGL_RENDERER_ASYNC_FENCE_CB;
-        flags |= VIRGL_RENDERER_THREAD_SYNC;
-#endif
     }
+#endif
+#if VIRGL_CHECK_VERSION(1, 1, 2)
+    /*
+     * DRM native contexts require async-fence callbacks, which
+     * do not depend on EGL.
+     */
+    virtio_gpu_3d_cbs.write_fence         = virgl_write_async_fence;
+    virtio_gpu_3d_cbs.write_context_fence = virgl_write_async_context_fence;
+    flags |= VIRGL_RENDERER_ASYNC_FENCE_CB;
+    flags |= VIRGL_RENDERER_THREAD_SYNC;
 #endif
 #ifdef VIRGL_RENDERER_D3D11_SHARE_TEXTURE
     if (qemu_egl_angle_d3d) {
@@ -1500,18 +1504,18 @@ static int virtio_gpu_virgl_init(VirtIOGPU *g)
 
         if (!(flags & VIRGL_RENDERER_ASYNC_FENCE_CB)) {
             /*
-             * Virglrenderer skips enabling DRM context support without
-             * enabled async-fence feature. VirtIO-GPU will initialize
-             * successfully, but DRM context won't be available in guest.
-             *
-             * For vrend async-fencing can be enabled only if EGL display
-             * is used. Vrend can't be disabled in QEMU, hence DRM implicitly
-             * requires EGL too.
-             *
-             * Async-fence was bugged in virglrenderer versions <= 1.1.1.
+             * DRM native contexts require async-fence support.
              */
-            error_report("drm requires egl display and virglrenderer >= 1.2.0");
+            error_report("drm requires virglrenderer >= 1.2.0");
             return -EINVAL;
+        }
+
+        /*
+         * DRM native contexts do not require OpenGL. Skip the VirGL
+         * renderer when no EGL display is available.
+         */
+        if (!qemu_egl_display) {
+            flags |= VIRGL_RENDERER_NO_VIRGL;
         }
     }
 #endif
