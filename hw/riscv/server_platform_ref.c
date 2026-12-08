@@ -692,7 +692,7 @@ static void rvserver_ref_set_aia_guests(Object *obj, const char *val,
     }
 }
 
-static const HotplugHandler *
+static HotplugHandler *
 rvserver_machine_get_hotplug_handler(MachineState *ms, DeviceState *dev)
 {
     MachineClass *mc = MACHINE_GET_CLASS(ms);
@@ -704,7 +704,7 @@ rvserver_machine_get_hotplug_handler(MachineState *ms, DeviceState *dev)
     return NULL;
 }
 
-static void rvserver_machine_device_plug_cb(const HotplugHandler *hotplug_dev,
+static void rvserver_machine_device_plug_cb(HotplugHandler *hotplug_dev,
                                             DeviceState *dev, Error **errp)
 {
     RISCVServerRefMachineState *s = RISCV_SERVER_REF_MACHINE(hotplug_dev);

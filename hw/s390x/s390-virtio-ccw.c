@@ -345,8 +345,8 @@ static void ccw_init(MachineState *machine)
 
 }
 
-static void s390_cpu_plug(const HotplugHandler *hotplug_dev,
-                          DeviceState *dev, Error **errp)
+static void s390_cpu_plug(HotplugHandler *hotplug_dev,
+                        DeviceState *dev, Error **errp)
 {
     ERRP_GUARD();
     MachineState *ms = MACHINE(hotplug_dev);
@@ -610,7 +610,7 @@ out_lock:
     bql_lock();
 }
 
-static void s390_machine_device_pre_plug(const HotplugHandler *hotplug_dev,
+static void s390_machine_device_pre_plug(HotplugHandler *hotplug_dev,
                                          DeviceState *dev, Error **errp)
 {
     if (object_dynamic_cast(OBJECT(dev), TYPE_VIRTIO_MD_CCW)) {
@@ -620,7 +620,7 @@ static void s390_machine_device_pre_plug(const HotplugHandler *hotplug_dev,
     }
 }
 
-static void s390_machine_device_plug(const HotplugHandler *hotplug_dev,
+static void s390_machine_device_plug(HotplugHandler *hotplug_dev,
                                      DeviceState *dev, Error **errp)
 {
     S390CcwMachineState *s390ms = S390_CCW_MACHINE(hotplug_dev);
@@ -650,7 +650,7 @@ static void s390_machine_device_plug(const HotplugHandler *hotplug_dev,
     }
 }
 
-static void s390_machine_device_unplug_request(const HotplugHandler *hotplug_dev,
+static void s390_machine_device_unplug_request(HotplugHandler *hotplug_dev,
                                                DeviceState *dev, Error **errp)
 {
     if (object_dynamic_cast(OBJECT(dev), TYPE_CPU)) {
@@ -664,7 +664,7 @@ static void s390_machine_device_unplug_request(const HotplugHandler *hotplug_dev
     }
 }
 
-static void s390_machine_device_unplug(const HotplugHandler *hotplug_dev,
+static void s390_machine_device_unplug(HotplugHandler *hotplug_dev,
                                        DeviceState *dev, Error **errp)
 {
     if (object_dynamic_cast(OBJECT(dev), TYPE_VIRTIO_MD_CCW)) {
@@ -717,8 +717,8 @@ static const CPUArchIdList *s390_possible_cpu_arch_ids(MachineState *ms)
     return ms->possible_cpus;
 }
 
-static const HotplugHandler *s390_get_hotplug_handler(MachineState *machine,
-                                                      DeviceState *dev)
+static HotplugHandler *s390_get_hotplug_handler(MachineState *machine,
+                                                DeviceState *dev)
 {
     if (object_dynamic_cast(OBJECT(dev), TYPE_CPU) ||
         object_dynamic_cast(OBJECT(dev), TYPE_VIRTIO_MD_CCW) ||
