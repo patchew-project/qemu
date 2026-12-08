@@ -68,8 +68,8 @@ struct PCA95xxClass {
 #define PCA95XX_LED_OFF  0x1
 #define PCA95XX_LED_PWM0 0x2
 #define PCA95XX_LED_PWM1 0x3
-#define PCA9552_PIN_LOW  0x0
-#define PCA9552_PIN_HIZ  0x1
+#define PCA95XX_PIN_LOW  0x0
+#define PCA95XX_PIN_HIZ  0x1
 
 static const char *led_state[] = {"on", "off", "pwm0", "pwm1"};
 static const char *pin_state[] = {"low", "high"};
@@ -180,7 +180,7 @@ static void pca95xx_led_update_pin_input(PCA95xxState *s)
              * pullup sets it to a logical 1 unless
              * external device drives it low.
              */
-            if (s->ext_state[i] == PCA9552_PIN_LOW) {
+            if (s->ext_state[i] == PCA95XX_PIN_LOW) {
                 s->regs[input_reg] &= ~bit_mask;
             } else {
                 s->regs[input_reg] |=  bit_mask;
@@ -226,7 +226,7 @@ static void pca95xx_gpio_update_pin_input(PCA95xxState *s)
          */
         if (s->regs[config_reg] & bit_mask) {
             /* Input mode - reflect external state */
-            if (s->ext_state[i] == PCA9552_PIN_LOW) {
+            if (s->ext_state[i] == PCA95XX_PIN_LOW) {
                 s->regs[input_reg] &= ~bit_mask;
             } else {
                 s->regs[input_reg] |= bit_mask;
@@ -591,7 +591,7 @@ static void pca95xx_set_pin(Object *obj, Visitor *v, const char *name,
         return;
     }
 
-    pca95xx_set_ext_state(s, pin, state != PCA9552_PIN_LOW);
+    pca95xx_set_ext_state(s, pin, state != PCA95XX_PIN_LOW);
 }
 
 static const VMStateDescription pca9552_vmstate = {
@@ -622,7 +622,7 @@ static void pca9552_reset_hold(Object *obj, ResetType type)
     s->regs[PCA9552_LS2] = 0x55;
     s->regs[PCA9552_LS3] = 0x55;
 
-    memset(s->ext_state, PCA9552_PIN_HIZ, PCA95XX_PIN_COUNT_MAX);
+    memset(s->ext_state, PCA95XX_PIN_HIZ, PCA95XX_PIN_COUNT_MAX);
     k->update_pin_input(s);
 
     s->pointer = 0xFF;
@@ -643,7 +643,7 @@ static void pca9535_reset_hold(Object *obj, ResetType type)
     s->regs[PCA9535_CONFIG0] = 0xFF;  /* All pins as inputs */
     s->regs[PCA9535_CONFIG1] = 0xFF;  /* All pins as inputs */
 
-    memset(s->ext_state, PCA9552_PIN_HIZ, PCA95XX_PIN_COUNT_MAX);
+    memset(s->ext_state, PCA95XX_PIN_HIZ, PCA95XX_PIN_COUNT_MAX);
     k->update_pin_input(s);
 
     s->pointer = 0xFF;
