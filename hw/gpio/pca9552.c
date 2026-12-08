@@ -281,6 +281,22 @@ static void pca955x_autoinc(PCA95xxState *s)
         return;
     }
 
+    /*
+     * From the Specs:
+     *
+     *     Important Note: When a Read sequence is initiated and the
+     *     AI bit is set to Logic Level 1, the Read Sequence MUST
+     *     start by a register different from 0.
+     *
+     * I don't know what should be done in this case, so throw an
+     * error.
+     */
+    if (s->pointer == PCA9552_AUTOINC) {
+        qemu_log_mask(LOG_GUEST_ERROR,
+                      "%s: Autoincrement read starting with register 0\n",
+                      __func__);
+    }
+
     if (s->pointer != 0xFF && s->pointer & PCA9552_AUTOINC) {
         uint8_t reg = s->pointer & 0xf;
 
@@ -304,27 +320,9 @@ static inline uint8_t pca955x_cmd_reg(PCA95xxState *s)
 static uint8_t pca955x_recv(I2CSlave *i2c)
 {
     PCA95xxState *s = PCA95XX(i2c);
-    PCA95xxClass *k = PCA95XX_GET_CLASS(s);
     uint8_t ret;
 
     ret = pca955x_read(s, pca955x_cmd_reg(s));
-
-    /*
-     * From the Specs:
-     *
-     *     Important Note: When a Read sequence is initiated and the
-     *     AI bit is set to Logic Level 1, the Read Sequence MUST
-     *     start by a register different from 0.
-     *
-     * I don't know what should be done in this case, so throw an
-     * error.
-     */
-    if (k->has_led_support && s->pointer == PCA9552_AUTOINC) {
-        qemu_log_mask(LOG_GUEST_ERROR,
-                      "%s: Autoincrement read starting with register 0\n",
-                      __func__);
-    }
-
     pca955x_autoinc(s);
 
     return ret;
