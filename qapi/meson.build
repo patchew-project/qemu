@@ -22,6 +22,10 @@ if have_system or have_tools or have_ga
 endif
 
 qapi_all_modules = [
+  'accelerator',
+  'acpi',
+  'acpi-hest',
+  'audio',
   'authz',
   'block',
   'block-core',
@@ -31,51 +35,39 @@ qapi_all_modules = [
   'compat',
   'control',
   'crypto',
+  'cryptodev',
   'cxl',
   'dump',
   'ebpf',
   'error',
   'introspect',
   'job',
-  'machine-common',
   'machine',
+  'machine-common',
   'machine-s390x',
   'migration',
   'misc',
+  'misc-arm',
+  'misc-i386',
   'net',
+  'pci',
   'pragma',
+  'qdev',
   'qom',
   'replay',
+  'rocker',
   'run-state',
   'sockets',
   'stats',
+  'tpm',
   'trace',
   'transaction',
+  'uefi',
+  'ui',
   'vfio',
   'virtio',
   'yank',
 ]
-if have_system
-  qapi_all_modules += [
-    'accelerator',
-    'acpi',
-    'acpi-hest',
-    'audio',
-    'cryptodev',
-    'qdev',
-    'pci',
-    'rocker',
-    'misc-arm',
-    'misc-i386',
-    'tpm',
-    'uefi',
-  ]
-endif
-if have_system or have_tools
-  qapi_all_modules += [
-    'ui',
-  ]
-endif
 
 qapi_nonmodule_outputs = [
   'qapi-features.c', 'qapi-features.h',
@@ -106,16 +98,12 @@ foreach module : qapi_all_modules
     'qapi-types-@0@.h'.format(module),
     'qapi-visit-@0@.c'.format(module),
     'qapi-visit-@0@.h'.format(module),
+    'qapi-events-@0@.c'.format(module),
+    'qapi-events-@0@.h'.format(module),
+    'qapi-commands-@0@.c'.format(module),
+    'qapi-commands-@0@.h'.format(module),
+    'qapi-commands-@0@.trace-events'.format(module),
   ]
-  if have_system or have_tools
-    qapi_module_outputs += [
-      'qapi-events-@0@.c'.format(module),
-      'qapi-events-@0@.h'.format(module),
-      'qapi-commands-@0@.c'.format(module),
-      'qapi-commands-@0@.h'.format(module),
-      'qapi-commands-@0@.trace-events'.format(module),
-    ]
-  endif
   qapi_outputs += qapi_module_outputs
 endforeach
 
