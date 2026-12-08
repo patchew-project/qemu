@@ -426,6 +426,20 @@ static void test_voltage_faults(void *obj, void *data, QGuestAllocator *alloc)
 
 }
 
+static void test_invalid_page(void *obj, void *data, QGuestAllocator *alloc)
+{
+    QI2CDevice *i2cdev = (QI2CDevice *)obj;
+    uint16_t status_word;
+    uint8_t i2c_byte;
+
+    i2c_set8(i2cdev, PMBUS_PAGE, 1);
+    status_word = adm1272_i2c_get16(i2cdev, PMBUS_STATUS_WORD);
+    g_assert_cmphex(status_word, ==, PB_STATUS_CML);
+
+    i2c_byte = i2c_get8(i2cdev, PMBUS_STATUS_CML);
+    g_assert_true((i2c_byte & PB_CML_FAULT_INVALID_CMD) != 0);
+}
+
 static void adm1272_register_nodes(void)
 {
     QOSGraphEdgeOptions opts = {
@@ -441,5 +455,6 @@ static void adm1272_register_nodes(void)
     qos_add_test("test_rw_regs", "adm1272", test_rw_regs, NULL);
     qos_add_test("test_ro_regs", "adm1272", test_ro_regs, NULL);
     qos_add_test("test_ov_faults", "adm1272", test_voltage_faults, NULL);
+    qos_add_test("test_invalid_page", "adm1272", test_invalid_page, NULL);
 }
 libqos_init(adm1272_register_nodes);

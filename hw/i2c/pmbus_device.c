@@ -309,7 +309,7 @@ void pmbus_idle(PMBusDevice *pmdev)
 static void pmbus_cml_error(PMBusDevice *pmdev)
 {
     for (int i = 0; i < pmdev->num_pages; i++) {
-        pmdev->pages[i].status_word |= PMBUS_STATUS_CML;
+        pmdev->pages[i].status_word |= PB_STATUS_CML;
         pmdev->pages[i].status_cml |= PB_CML_FAULT_INVALID_CMD;
     }
 }
