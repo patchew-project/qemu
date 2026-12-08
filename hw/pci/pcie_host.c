@@ -67,10 +67,18 @@ static uint64_t pcie_mmcfg_data_read(void *opaque,
     return pci_host_config_read_common(pci_dev, addr, limit, len);
 }
 
+static bool pcie_mmcfg_accepts(void *opaque, hwaddr addr,
+                                     unsigned size, bool is_write,
+                                     MemTxAttrs attrs)
+{
+    return !attrs.is_dma;
+}
+
 static const MemoryRegionOps pcie_mmcfg_ops = {
     .read = pcie_mmcfg_data_read,
     .write = pcie_mmcfg_data_write,
     .endianness = DEVICE_LITTLE_ENDIAN,
+    .valid.accepts = pcie_mmcfg_accepts,
 };
 
 static void pcie_host_init(Object *obj)

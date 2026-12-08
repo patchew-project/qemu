@@ -48,6 +48,8 @@ typedef struct MemTxAttrs {
     unsigned int debug:1;
     /* Requester ID (for MSI for example) */
     unsigned int requester_id:16;
+    /* Access by device DMA (as opposed to by a CPU) */
+    unsigned int is_dma:1;
 
     /*
      * PID (PCI PASID) support: Limited to 8 bits process identifier.
