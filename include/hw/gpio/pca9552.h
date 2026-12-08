@@ -10,7 +10,7 @@
 #ifndef HW_GPIO_PCA9552_H
 #define HW_GPIO_PCA9552_H
 
-#define TYPE_PCA955X "pca955x"
+#define TYPE_PCA95XX "pca955x"
 #define TYPE_PCA9552 "pca9552"
 #define TYPE_PCA9535 "pca9535"
 #define TYPE_PCA9555 "pca9555"
