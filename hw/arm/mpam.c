@@ -313,6 +313,19 @@ static uint32_t mpam_fracwd_mask(uint32_t wd)
     return (uint32_t)MAKE_64BIT_MASK(16 - wd, wd);
 }
 
+/*
+ * IHI 0099 9.6: INTPRI and DSPRI use their least-significant 'wd'
+ * bits, unlike the fraction fields.  Returns the mask of bits software
+ * is allowed to set.
+ */
+static uint32_t mpam_priwd_mask(uint32_t wd)
+{
+    if (wd >= 16) {
+        return 0xffff;
+    }
+    return (uint32_t)MAKE_64BIT_MASK(0, wd);
+}
+
 static bool mpam_has_csu_mon(Mpamf *mf)
 {
     return FIELD_EX32(mf->idr, MPAMF_IDR, HAS_MSMON) &&
@@ -360,6 +373,13 @@ static uint64_t mpam_msc_read_reg(void *opaque, hwaddr offset,
         return mpamf->cpor_idr;
     case A_MPAMF_MBW_IDR:
         return mpamf->mbw_idr;
+    case A_MPAMF_PRI_IDR:
+        if (!FIELD_EX32(mpamf->idr, MPAMF_IDR, HAS_PRI_PART)) {
+            qemu_log_mask(LOG_UNIMP,
+                "MPAM: Unexpected read of PRI_IDR with no PRI PART support\n");
+            return 0;
+        }
+        return mpamf->pri_idr;
     case A_MPAMF_PARTID_NRW_IDR: {
         return mpamf->partid_nrw_idr;
     }
@@ -403,6 +423,13 @@ static uint64_t mpam_msc_read_reg(void *opaque, hwaddr offset,
             return 0;
         }
         return mpamf->per_nrw_id[nrw_part_sel].cfg_mbw_max;
+    case A_MPAMCFG_PRI:
+        if (!FIELD_EX32(mpamf->idr, MPAMF_IDR, HAS_PRI_PART)) {
+            qemu_log_mask(LOG_UNIMP,
+                "MPAM: Unexpected read of CFG_PRI with no PRI PART support\n");
+            return 0;
+        }
+        return mpamf->per_nrw_id[nrw_part_sel].cfg_pri;
     case A_MPAMCFG_MBW_PROP:
         if (!FIELD_EX32(mpamf->idr, MPAMF_IDR, HAS_MBW_PART) ||
             !FIELD_EX32(mpamf->mbw_idr, MPAMF_MBW_IDR, HAS_PROP)) {
@@ -535,6 +562,31 @@ static void mpam_msc_write_reg(void *opaque, hwaddr offset, uint64_t value,
                           valid, value);
         }
         mpamf->per_nrw_id[nrw_part_sel].cfg_mbw_max = value & valid;
+        return;
+    }
+    case A_MPAMCFG_PRI:
+    {
+        uint32_t valid = 0, wd;
+
+        if (!FIELD_EX32(mpamf->idr, MPAMF_IDR, HAS_PRI_PART)) {
+            qemu_log_mask(LOG_UNIMP,
+                          "MPAM: Unexpected write to CFG_PRI when !HAS_PRI_PART\n");
+            return;
+        }
+        if (FIELD_EX32(mpamf->pri_idr, MPAMF_PRI_IDR, HAS_INTPRI)) {
+            wd = FIELD_EX32(mpamf->pri_idr, MPAMF_PRI_IDR, INTPRI_WD);
+            valid |= mpam_priwd_mask(wd);
+        }
+        if (FIELD_EX32(mpamf->pri_idr, MPAMF_PRI_IDR, HAS_DSPRI)) {
+            wd = FIELD_EX32(mpamf->pri_idr, MPAMF_PRI_IDR, DSPRI_WD);
+            valid |= mpam_priwd_mask(wd) << 16;
+        }
+        if (value & ~valid) {
+            qemu_log_mask(LOG_UNIMP,
+                          "MPAM: Unexpected write to CFG_PRI Mask=%x Value=%lx\n",
+                          valid, value);
+        }
+        mpamf->per_nrw_id[nrw_part_sel].cfg_pri = value & valid;
         return;
     }
     case A_MPAMCFG_MBW_PROP:
@@ -755,6 +807,17 @@ static void mpam_msc_mem_realize(DeviceState *dev, Error **errp)
         Mpamf *mpamf = &s->mpamf[i];
 
         mpamf->idr = FIELD_DP64(mpamf->idr, MPAMF_IDR, HAS_MBW_PART, 1);
+        /*
+         * Priority partitioning on the memory side too: advertise
+         * HAS_PRI_PART and the same PRI_IDR view as the cache subtype.
+         */
+        mpamf->idr = FIELD_DP64(mpamf->idr, MPAMF_IDR, HAS_PRI_PART, 1);
+        mpamf->pri_idr = FIELD_DP32(mpamf->pri_idr, MPAMF_PRI_IDR,
+                                    HAS_INTPRI, 1);
+        mpamf->pri_idr = FIELD_DP32(mpamf->pri_idr, MPAMF_PRI_IDR,
+                                    INTPRI_0_IS_LOW, 1);
+        mpamf->pri_idr = FIELD_DP32(mpamf->pri_idr, MPAMF_PRI_IDR,
+                                    INTPRI_WD, 2);
 
         mpamf->mbw_idr = FIELD_DP32(mpamf->mbw_idr, MPAMF_MBW_IDR, BWA_WD, 16);
         mpamf->mbw_idr = FIELD_DP32(mpamf->mbw_idr, MPAMF_MBW_IDR, HAS_MIN, 1);
@@ -783,9 +846,17 @@ static void mpam_msc_cache_realize(DeviceState *dev, Error **errp)
         Mpamf *mpamf = &s->mpamf[i];
 
         mpamf->idr = FIELD_DP64(mpamf->idr, MPAMF_IDR, HAS_CPOR_PART, 1);
+        mpamf->idr = FIELD_DP64(mpamf->idr, MPAMF_IDR, HAS_PRI_PART, 1);
 
         mpamf->cpor_idr = FIELD_DP32(mpamf->cpor_idr, MPAMF_CPOR_IDR, CPBM_WD,
                                      MPAM_CACHE_PART);
+
+        mpamf->pri_idr = FIELD_DP32(mpamf->pri_idr, MPAMF_PRI_IDR,
+                                    HAS_INTPRI, 1);
+        mpamf->pri_idr = FIELD_DP32(mpamf->pri_idr, MPAMF_PRI_IDR,
+                                    INTPRI_0_IS_LOW, 1);
+        mpamf->pri_idr = FIELD_DP32(mpamf->pri_idr, MPAMF_PRI_IDR,
+                                    INTPRI_WD, 2);
     }
 }
 
