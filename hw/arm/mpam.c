@@ -214,6 +214,10 @@ REG64(MPAMF_ESR, 0x00f8)
     FIELD(MPAMF_ESR, ERRCODE, 24, 4)
     FIELD(MPAMF_ESR, OVRWR, 31, 1)
     FIELD(MPAMF_ESR, RIS, 32, 4)
+#define MPAMF_ESR_WRITE_MASK ( \
+    R_MPAMF_ESR_PARTID_MON_MASK | R_MPAMF_ESR_PMG_MASK | \
+    R_MPAMF_ESR_ERRCODE_MASK | R_MPAMF_ESR_OVRWR_MASK | \
+    R_MPAMF_ESR_RIS_MASK)
 
 REG32(MPAMCFG_PART_SEL, 0x0100)
     FIELD(MPAMCFG_PART_SEL, PARTID_SEL, 0, 16)
@@ -391,6 +395,14 @@ typedef struct MPAMMSCState {
     uint64_t bw_nominal_bps;
     uint32_t num_csu_mon;
     uint64_t csu_capacity;
+
+    /*
+     * MPAMF_ECR / MPAMF_ESR are single per-MSC registers (IHI 0099 4.3),
+     * independent of the RIS selection.  The 64-bit ESR records the RIS
+     * the error was detected against in its top half.
+     */
+    uint32_t ecr;
+    uint64_t esr;
 
     /*
      * Wired-interrupt GSIVs the board assigned (INTID = SPI + 32).  Zero
@@ -887,6 +899,28 @@ static uint64_t mpam_msc_read_reg(void *opaque, hwaddr offset,
             return mpamf->err_msi_attr;
         }
         g_assert_not_reached();
+    case A_MPAMF_ECR:
+        if (!FIELD_EX64(mpamf->idr, MPAMF_IDR, HAS_ESR)) {
+            qemu_log_mask(LOG_UNIMP,
+                          "MPAM: Unexpected read of ECR with no ESR support\n");
+            return 0;
+        }
+        return s->ecr;
+    case A_MPAMF_ESR:
+        if (!FIELD_EX64(mpamf->idr, MPAMF_IDR, HAS_ESR)) {
+            qemu_log_mask(LOG_UNIMP,
+                          "MPAM: Unexpected read of ESR with no ESR support\n");
+            return 0;
+        }
+        return (uint32_t)s->esr;
+    case A_MPAMF_ESR + 0x4:
+        if (!FIELD_EX64(mpamf->idr, MPAMF_IDR, HAS_ESR) ||
+            !FIELD_EX64(mpamf->idr, MPAMF_IDR, HAS_EXTD_ESR)) {
+            qemu_log_mask(LOG_UNIMP,
+                          "MPAM: Unexpected read of extended ESR\n");
+            return 0;
+        }
+        return extract64(s->esr, 32, 32);
     case A_MPAMCFG_PART_SEL:
         return mpamf->cfg_part_sel;
     case A_MPAMCFG_INTPARTID: {
@@ -1360,6 +1394,43 @@ static void mpam_msc_write_reg(void *opaque, hwaddr offset, uint64_t value,
          * ignored and the snapshot stays permanently ready (NRDY == 0).
          */
         return;
+    case A_MPAMF_ECR:
+        if (!FIELD_EX64(mpamf->idr, MPAMF_IDR, HAS_ESR)) {
+            qemu_log_mask(LOG_UNIMP,
+                          "MPAM: Unexpected write to ECR with no ESR support\n");
+            return;
+        }
+        if (value & ~MPAMF_ECR_WRITE_MASK) {
+            qemu_log_mask(LOG_UNIMP,
+                          "MPAM: Unexpected write to ECR Mask=%x Value=%lx\n",
+                          MPAMF_ECR_WRITE_MASK, value);
+        }
+        s->ecr = value & MPAMF_ECR_WRITE_MASK;
+        return;
+    case A_MPAMF_ESR:
+        /*
+         * Software clears an error by writing ERRCODE as zero; writing a
+         * non-zero ERRCODE activates the level error interrupt (8.2).
+         * Bits [30:28] are reserved.
+         */
+        if (!FIELD_EX64(mpamf->idr, MPAMF_IDR, HAS_ESR)) {
+            qemu_log_mask(LOG_UNIMP,
+                          "MPAM: Unexpected write to ESR with no ESR support\n");
+            return;
+        }
+        s->esr = deposit64(s->esr, 0, 32, value & MPAMF_ESR_WRITE_MASK);
+        return;
+    case A_MPAMF_ESR + 0x4:
+        if (!FIELD_EX64(mpamf->idr, MPAMF_IDR, HAS_ESR) ||
+            !FIELD_EX64(mpamf->idr, MPAMF_IDR, HAS_EXTD_ESR)) {
+            qemu_log_mask(LOG_UNIMP,
+                          "MPAM: Unexpected write to extended ESR\n");
+            return;
+        }
+        /* Bits [63:36] are reserved; [35:32] hold RIS. */
+        s->esr = deposit64(s->esr, 32, 32,
+                           value & (MPAMF_ESR_WRITE_MASK >> 32));
+        return;
     default:
         qemu_log_mask(LOG_UNIMP,
                       "MPAM: Write to unexpected register Addr %lx Value=%lx\n",
@@ -1397,6 +1468,8 @@ static void mpam_msc_state_init(MPAMMSCState *s)
     s->part_sel = 0;
     s->internal_part_sel = false;
     s->mon_sel = 0;
+    s->ecr = 0;
+    s->esr = 0;
 
     for (int i = 0; i < s->num_ris; i++) {
         Mpamf *mpamf = &s->mpamf[i];
