@@ -267,24 +267,30 @@ typedef struct MPAMMSCState {
 } MPAMMSCState;
 
 /*
- * ID narrowing may be in effect.  If it is there is an indirection
- * table per RIS mapping from part_sel to the internal ID. To make things
- * more complex, the Partition selection register can directly address
- * internal IDs. That works for everything other than the ID map itself.
- * This function pulls the right internal ID out of this complexity
- * for use in accessing the per_nrw_id structures.
+ * Resolve a request PARTID onto the internal PARTID that holds its
+ * configuration.  Without narrowing, both are the same.
+ */
+static uint32_t mpam_partid_to_intpartid(MPAMMSCState *s, Mpamf *mf,
+                                         uint32_t partid)
+{
+    if (!FIELD_EX32(mf->idr, MPAMF_IDR, HAS_PARTID_NRW)) {
+        return partid;
+    }
+    return mf->cfg_intpartid[partid % s->num_partid] % s->num_int_partid;
+}
+
+/*
+ * The selector can address request or internal PARTIDs directly; the
+ * internal form bypasses the narrowing table.
  */
 static uint32_t mpam_get_nrw_id(MPAMMSCState *s)
 {
     Mpamf *mpamf = &s->mpamf[s->ris];
 
-    if (!FIELD_EX32(mpamf->idr, MPAMF_IDR, HAS_PARTID_NRW)) {
-        return s->part_sel;
-    }
     if (s->internal_part_sel) {
-        return s->part_sel;
+        return s->part_sel % s->num_int_partid;
     }
-    return mpamf->cfg_intpartid[s->part_sel];
+    return mpam_partid_to_intpartid(s, mpamf, s->part_sel);
 }
 
 typedef struct MPAMMSCMemState {
@@ -439,6 +445,17 @@ static uint64_t mpam_msc_read_reg(void *opaque, hwaddr offset,
         g_assert_not_reached();
     case A_MPAMCFG_PART_SEL:
         return mpamf->cfg_part_sel;
+    case A_MPAMCFG_INTPARTID: {
+        /*
+         * The map is only meaningful for resources that implement
+         * narrowing; others read as zero.
+         */
+        if (!FIELD_EX32(mpamf->idr, MPAMF_IDR, HAS_PARTID_NRW)) {
+            return 0;
+        }
+
+        return mpamf->cfg_intpartid[s->part_sel];
+    }
     case A_MPAMCFG_CMAX:
         if (!FIELD_EX32(mpamf->idr, MPAMF_IDR, HAS_CCAP_PART) ||
             FIELD_EX32(mpamf->ccap_idr, MPAMF_CCAP_IDR, NO_CMAX)) {
@@ -538,6 +555,7 @@ static void mpam_msc_write_reg(void *opaque, hwaddr offset, uint64_t value,
 
     switch (offset) {
     case A_MPAMCFG_PART_SEL: {
+        uint32_t partid_sel = FIELD_EX32(value, MPAMCFG_PART_SEL, PARTID_SEL);
         uint32_t ris;
 
         if (value & ~MPAMCFG_PART_SEL_WRITE_MASK) {
@@ -560,11 +578,37 @@ static void mpam_msc_write_reg(void *opaque, hwaddr offset, uint64_t value,
                           ris, s->num_ris);
             return;
         }
+        /*
+         * IHI 0099 7.2.1: the MSC does not check PARTID_SEL on write
+         * (the first IMPLEMENTATION DEFINED behaviour); the selector
+         * wraps into the supported PARTID space instead.
+         */
+        uint32_t limit = FIELD_EX32(value, MPAMCFG_PART_SEL, INTERNAL) ?
+                         s->num_int_partid : s->num_partid;
+
+        s->part_sel = partid_sel % limit;
         s->ris = ris;
-        s->part_sel = FIELD_EX32(value, MPAMCFG_PART_SEL, PARTID_SEL);
         s->internal_part_sel = FIELD_EX32(value, MPAMCFG_PART_SEL, INTERNAL);
         mpamf = &s->mpamf[s->ris];
         mpamf->cfg_part_sel = value & MPAMCFG_PART_SEL_WRITE_MASK;
+        return;
+    }
+    case A_MPAMCFG_INTPARTID:
+    {
+        uint32_t int_partid = FIELD_EX32(value, MPAMCFG_INTPARTID, INTPARTID);
+
+        if (value & ~MPAMCFG_INTPARTID_WRITE_MASK) {
+            qemu_log_mask(LOG_UNIMP,
+                          "MPAM: Unexpected write to INTPARTID Mask=%x Value=%lx\n",
+                          MPAMCFG_INTPARTID_WRITE_MASK, value);
+        }
+        if (!FIELD_EX32(mpamf->idr, MPAMF_IDR, HAS_PARTID_NRW)) {
+            qemu_log_mask(LOG_UNIMP,
+                          "MPAM: Unexpected write to INTPARTID when !HAS_PARTID_NRW\n");
+            return;
+        }
+
+        mpamf->cfg_intpartid[s->part_sel] = int_partid;
         return;
     }
     case A_MPAMCFG_CMAX:
@@ -766,6 +810,36 @@ static void mpam_msc_state_init(MPAMMSCState *s)
 
         memset(mpamf->per_nrw_id, 0, sizeof(MpamfPerNrwId) * s->num_int_partid);
         memset(mpamf->cfg_intpartid, 0, sizeof(uint32_t) * s->num_partid);
+        /*
+         * Until software programs the map, wrap each request PARTID onto an
+         * internal PARTID so the narrowing indirection is always in range.
+         */
+        for (int p = 0; p < s->num_partid; p++) {
+            mpamf->cfg_intpartid[p] = p % s->num_int_partid;
+        }
+        /*
+         * per_nrw_id is indexed by INTERNAL PARTID: it has num_int_partid
+         * entries, not num_partid.
+         */
+        uint32_t cmax_wd = FIELD_EX32(mpamf->ccap_idr,
+                                      MPAMF_CCAP_IDR, CMAX_WD);
+        uint32_t cmax_mask = cmax_wd ? mpam_fracwd_mask(cmax_wd) : 0;
+
+        for (int p = 0; p < s->num_int_partid; p++) {
+            MpamfPerNrwId *cfg = &mpamf->per_nrw_id[p];
+
+            /*
+             * IHI 0099 Table 3-8: the default PARTID must be able to
+             * access all resources after reset.  Apply the same values
+             * to every internal PARTID so the model is deterministic.
+             */
+            cfg->cfg_cpbm[0] = (uint32_t)MAKE_64BIT_MASK(0, MPAM_CACHE_PART);
+            cfg->cfg_cmax = cmax_mask;
+            cfg->cfg_mbw_pbm[0] = (uint32_t)MAKE_64BIT_MASK(0, MPAM_MBW_PART);
+            /* MAX/MIN are full bandwidth; HARDLIM stays 0. */
+            cfg->cfg_mbw_max = R_MPAMCFG_MBW_MAX_MAX_MASK;
+            cfg->cfg_mbw_min = R_MPAMCFG_MBW_MIN_MIN_MASK;
+        }
     }
 }
 
