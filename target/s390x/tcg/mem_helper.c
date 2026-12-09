@@ -126,23 +126,6 @@ static inline void cpu_stsize_data_ra(CPUS390XState *env, uint64_t addr,
     }
 }
 
-/* An access covers at most 4096 bytes and therefore at most two pages. */
-typedef struct S390Access {
-    vaddr vaddr1;
-    vaddr vaddr2;
-    void *haddr1;
-    void *haddr2;
-    uint16_t size1;
-    uint16_t size2;
-    /*
-     * If we can't access the host page directly, we'll have to do I/O access
-     * via ld/st helpers. These are internal details, so we store the
-     * mmu idx to do the access here instead of passing it around in the
-     * helpers.
-     */
-    int mmu_idx;
-} S390Access;
-
 /*
  * With nonfault=1, return the PGM_ exception that would have been injected
  * into the guest; return 0 if no exception was detected.
@@ -219,10 +202,10 @@ static int access_prepare_nf(S390Access *access, CPUS390XState *env,
     return 0;
 }
 
-static inline void access_prepare(S390Access *ret, CPUS390XState *env,
-                                  vaddr vaddr, int size,
-                                  MMUAccessType access_type, int mmu_idx,
-                                  uintptr_t ra)
+void access_prepare(S390Access *ret, CPUS390XState *env,
+                    vaddr vaddr, int size,
+                    MMUAccessType access_type, int mmu_idx,
+                    uintptr_t ra)
 {
     int exc = access_prepare_nf(ret, env, false, vaddr, size,
                                 access_type, mmu_idx, ra);
@@ -257,8 +240,8 @@ static void access_memset(CPUS390XState *env, S390Access *desta,
     clear_helper_retaddr();
 }
 
-static uint8_t access_get_byte(CPUS390XState *env, S390Access *access,
-                               int offset, uintptr_t ra)
+uint8_t access_get_byte(CPUS390XState *env, S390Access *access,
+                        int offset, uintptr_t ra)
 {
     vaddr vaddr = access->vaddr1;
     void *haddr = access->haddr1;
@@ -277,8 +260,8 @@ static uint8_t access_get_byte(CPUS390XState *env, S390Access *access,
     }
 }
 
-static void access_set_byte(CPUS390XState *env, S390Access *access,
-                            int offset, uint8_t byte, uintptr_t ra)
+void access_set_byte(CPUS390XState *env, S390Access *access,
+                     int offset, uint8_t byte, uintptr_t ra)
 {
     vaddr vaddr = access->vaddr1;
     void *haddr = access->haddr1;
@@ -301,8 +284,8 @@ static void access_set_byte(CPUS390XState *env, S390Access *access,
  * Move data with the same semantics as memmove() in case ranges don't overlap
  * or src > dest. Undefined behavior on destructive overlaps.
  */
-static void access_memmove(CPUS390XState *env, S390Access *desta,
-                           S390Access *srca, uintptr_t ra)
+void access_memmove(CPUS390XState *env, S390Access *desta,
+                    S390Access *srca, uintptr_t ra)
 {
     int len = desta->size1 + desta->size2;
 
@@ -338,6 +321,58 @@ static void access_memmove(CPUS390XState *env, S390Access *desta,
         for (int i = 0; i < len; i++) {
             uint8_t byte = access_get_byte(env, srca, i, ra);
             access_set_byte(env, desta, i, byte, ra);
+        }
+    }
+}
+
+/*
+ * Copy length bytes from a prepared guest access into a host buffer.
+ */
+void access_memcpy_to_buf(CPUS390XState *env, uint8_t *dest,
+                          S390Access *srca, uintptr_t ra)
+{
+    int len = srca->size1 + srca->size2;
+
+    /*
+     * Fallback to slow access, just in case we don't have access
+     * to all host pages.
+     */
+    if (user_or_likely(srca->haddr1 &&
+                       (!srca->size2 || srca->haddr2))) {
+        memcpy(dest, srca->haddr1, srca->size1);
+
+        if (unlikely(srca->size2)) {
+            memcpy(dest + srca->size1, srca->haddr2, srca->size2);
+        }
+    } else {
+        for (int i = 0; i < len; i++) {
+            dest[i] = access_get_byte(env, srca, i, ra);
+        }
+    }
+}
+
+/*
+ * Copy length bytes from a host buffer into a prepared guest access.
+ */
+void access_memcpy_from_buf(CPUS390XState *env, S390Access *desta,
+                            const uint8_t *src, uintptr_t ra)
+{
+    int len = desta->size1 + desta->size2;
+
+    /*
+     * Fallback to slow access, just in case we don't have access
+     * to all host pages.
+     */
+    if (user_or_likely(desta->haddr1 &&
+                       (!desta->size2 || desta->haddr2))) {
+        memcpy(desta->haddr1, src, desta->size1);
+
+        if (unlikely(desta->size2)) {
+            memcpy(desta->haddr2, src + desta->size1, desta->size2);
+        }
+    } else {
+        for (int i = 0; i < len; i++) {
+            access_set_byte(env, desta, i, src[i], ra);
         }
     }
 }
