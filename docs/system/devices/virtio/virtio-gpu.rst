@@ -128,6 +128,18 @@ of virtio-gpu host memory window. This is typically between 256M and 8G.
 
 .. _drm: https://gitlab.freedesktop.org/virgl/virglrenderer/-/tree/main/src/drm
 
+ROCm native context is supported by the ROCm backend of `virglrenderer`_.
+``ROCm`` virtio-gpu capability set ("capset") requires host blob support
+(``hostmem`` and ``blob`` fields) and should be enabled using ``rocm`` field.
+The ``hostmem`` field limits the GPU memory the guest can use, so size it for
+the compute workload; a too small ``hostmem`` makes GPU memory allocations in
+the guest fail with out of memory errors.
+
+.. parsed-literal::
+    -device virtio-gpu-gl,hostmem=32G,blob=on,rocm=on
+
+.. _mr1708: https://gitlab.freedesktop.org/virgl/virglrenderer/-/merge_requests/1708
+
 .. list-table:: Linux Host Requirements
   :header-rows: 1
 
@@ -156,6 +168,9 @@ of virtio-gpu host memory window. This is typically between 256M and 8G.
   * - Panfrost native context
     - Linux 6.13+
     - 1.3.0+
+  * - ROCm native context
+    - Linux 6.18+
+    - `mr1708`_
 
 .. _Downstream version: https://github.com/AsahiLinux/linux
 
@@ -186,6 +201,9 @@ of virtio-gpu host memory window. This is typically between 256M and 8G.
   * - Panfrost native context
     - Linux 6.14+
     - `mr36814`_
+  * - ROCm native context
+    - See `mr1708`_
+    - N/A
 
 .. _mr36814: https://gitlab.freedesktop.org/mesa/mesa/-/merge_requests/36814
 
