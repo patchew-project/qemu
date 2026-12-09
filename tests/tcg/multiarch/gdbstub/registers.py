@@ -8,10 +8,91 @@
 
 import gdb
 import xml.etree.ElementTree as ET
+from pathlib import Path
 from test_gdbstub import main, report
 
 
 initial_vlen = 0
+
+GDB_XML_DIR = Path(__file__).resolve().parents[4] / "gdbstub" / "gdb-xml"
+
+# XML features registered with gdb_register_internal_coprocessor(). Keep this
+# list in sync with the target registrations.
+INTERNAL_XML_FILES = (
+    "i386-system.xml",
+    "m68k-system.xml",
+    "sparc64-system.xml",
+    "riscv-32bit-alias.xml",
+    "riscv-64bit-alias.xml",
+    "riscv-32bit-fpu-alias.xml",
+    "riscv-64bit-fpu-alias.xml",
+)
+
+
+def load_internal_features():
+    """
+    Load the features described by INTERNAL_XML_FILES.
+
+    These are registered with gdb_register_internal_coprocessor() and
+    must never be included in the target description sent to GDB.
+    """
+    features = {}
+
+    for filename in INTERNAL_XML_FILES:
+        xml_file = GDB_XML_DIR / filename
+        try:
+            root = ET.parse(xml_file).getroot()
+        except (ET.ParseError, OSError) as e:
+            report(False, f"failed to parse {xml_file}: {e}")
+            continue
+
+        if root.tag != "feature":
+            report(False, f"{xml_file} does not contain a feature")
+            continue
+
+        features[root.attrib["name"]] = tuple(
+            reg.attrib["name"] for reg in root.findall("reg"))
+
+    return features
+
+
+def check_internal_features_hidden(tree):
+    """
+    Check that internal QEMU features are not present in the target
+    description sent to GDB.
+
+    Also check the internal register names, in case an internal feature
+    was accidentally registered under a different feature name.
+    """
+    internal_features = load_internal_features()
+    if not internal_features:
+        report(False, f"no internal features found in {GDB_XML_DIR}")
+        return
+
+    feature_names = {f.attrib["name"] for f in tree.findall("feature")}
+    reg_names = {r.attrib["name"] for f in tree.findall("feature")
+                 for r in f.findall("reg")}
+    ok = True
+
+    for feature, regs in internal_features.items():
+        if feature in feature_names:
+            report(False, f"internal feature {feature} exposed to GDB")
+            ok = False
+            continue
+
+        # Only check register names on their own architecture, as generic
+        # names such as f0 may be legitimate registers elsewhere.
+        target = feature.split(".")[3]
+        if not any(f".{target}." in name for name in feature_names):
+            continue
+
+        for reg in regs:
+            if reg in reg_names:
+                report(False, f"internal register {reg} exposed to GDB")
+                ok = False
+
+    if ok:
+        report(True, "internal features hidden from GDB")
 
 
 def fetch_xml_regmap():
@@ -37,6 +118,8 @@ def fetch_xml_regmap():
     reg_map = {}
 
     tree = ET.fromstring(xml)
+    check_internal_features_hidden(tree)
+
     for f in tree.findall("feature"):
         name = f.attrib["name"]
         regs = f.findall("reg")
