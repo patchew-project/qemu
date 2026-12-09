@@ -141,6 +141,10 @@ static void virtio_gpu_gl_device_realize(DeviceState *qdev, Error **errp)
 #if VIRGL_VERSION_MAJOR >= 1
     g->parent_obj.conf.flags |= 1 << VIRTIO_GPU_FLAG_CONTEXT_INIT_ENABLED;
 #endif
+#ifdef VIRGL_RENDERER_BLOB_FLAG_USE_READONLY
+    /* Each virglrenderer context type handles read-only blobs itself. */
+    g->parent_obj.conf.flags |= 1 << VIRTIO_GPU_FLAG_BLOB_READONLY_ENABLED;
+#endif
 
 #if !defined(CONFIG_WIN32)
     if (virtio_gpu_hostmem_enabled(b->conf)) {
