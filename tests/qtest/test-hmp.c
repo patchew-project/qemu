@@ -16,6 +16,8 @@
 
 #include "qemu/osdep.h"
 #include "libqtest.h"
+#include "qobject/qdict.h"
+#include "qobject/qlist.h"
 
 static int verbose;
 
@@ -58,11 +60,6 @@ static const char *hmp_cmds[] = {
     "object_del mem1",
     "one-insn-per-tb on",
     "pmemsave 0 4096 \"/dev/null\"",
-    /* Targets name the program counter differently. */
-    "p $eip + 8",
-    "p $pc + 8",
-    "p $pswa + 8",
-    "p $rip + 8",
     "qom-list /",
     "qom-set /machine initrd test",
     "qom-get /machine initrd",
@@ -75,6 +72,57 @@ static const char *hmp_cmds[] = {
     "xp /16x 0",
     NULL
 };
+
+typedef struct HmpArchRegs {
+    const char *arch;
+    const char *regs[6];
+} HmpArchRegs;
+
+/*
+ * Registers that "p $reg" must resolve on every machine of the target.
+ * An empty list means the target has no named gdbstub registers.
+ */
+static const HmpArchRegs hmp_arch_regs[] = {
+    { "aarch64",     { "pc", "sp" } },
+    { "alpha",       { "pc", "sp" } },
+    { "arm",         { "pc", "sp", "r1" } },
+    { "avr",         { "pc", "sp", "r1" } },
+    { "hexagon",     { "pc", "r01" } },
+    { "hppa",        { } },
+    { "i386",        { "eip", "cs.limit", "gdt.base", "ftw" } },
+    { "loongarch64", { "pc", "r1" } },
+    { "m68k",        { "pc", "d1", "ssp", "srp" } },
+    { "microblaze",  { "rpc", "r1" } },
+    { "mips",        { } },
+    { "mipsel",      { } },
+    { "mips64",      { } },
+    { "mips64el",    { } },
+    { "or1k",        { "npc", "r1" } },
+    { "ppc",         { "pc", "r1" } },
+    { "ppc64",       { "pc", "r1" } },
+    { "riscv32",     { "pc", "x1", "s0", "x0h" } },
+    { "riscv64",     { "pc", "x1", "s0", "x0h" } },
+    { "rx",          { "pc", "r1" } },
+    { "s390x",       { "pswa", "r1" } },
+    { "sh4",         { } },
+    { "sh4eb",       { } },
+    { "sparc",       { "pc", "npc", "sp" } },
+    { "sparc64",     { "pc", "sp", "pstate", "asi" } },
+    { "tricore",     { } },
+    { "x86_64",      { "rip", "cs.limit", "gdt.base", "ftw" } },
+    { "xtensa",      { } },
+    { "xtensaeb",    { } },
+};
+
+static const HmpArchRegs *hmp_test_registers(const char *arch)
+{
+    for (int i = 0; i < ARRAY_SIZE(hmp_arch_regs); i++) {
+        if (!strcmp(arch, hmp_arch_regs[i].arch)) {
+            return &hmp_arch_regs[i];
+        }
+    }
+    return NULL;
+}
 
 /* Run through the list of pre-defined commands */
 static void test_commands(QTestState *qts)
@@ -125,6 +173,91 @@ static void test_info_commands(QTestState *qts)
     g_free(info_buf);
 }
 
+static uint64_t hmp_print(QTestState *qts, const char *expr)
+{
+    g_autofree char *response = qtest_hmp(qts, "p /x %s", expr);
+    char *end;
+    uint64_t val;
+
+    if (verbose) {
+        fprintf(stderr,
+                "\tprint HMP expression: %s\n"
+                "\tresult              : %s\n",
+                expr, response);
+    }
+
+    g_strstrip(response);
+    g_assert_null(strstr(response, "unknown register"));
+    g_assert_true(g_str_has_prefix(response, "0x"));
+    val = g_ascii_strtoull(response, &end, 16);
+    g_assert_cmpstr(end, ==, "");
+
+    return val;
+}
+
+static void check_hmp_register(QTestState *qts, const char *name)
+{
+    g_autofree char *reg = g_strdup_printf("$%s", name);
+    g_autofree char *add = g_strdup_printf("$%s + 8", name);
+    g_autofree char *sub = g_strdup_printf("$%s - $%s", name, name);
+    uint64_t val = hmp_print(qts, reg);
+
+    g_assert_cmphex(hmp_print(qts, add), ==, val + 8);
+    g_assert_cmphex(hmp_print(qts, sub), ==, 0);
+}
+
+static void test_hmp_expressions(QTestState *qts)
+{
+    g_autofree char *response = NULL;
+
+    g_assert_cmphex(hmp_print(qts, "1 + 2 * 3"), ==, 7);
+    g_assert_cmphex(hmp_print(qts, "(1 + 2) * 3"), ==, 9);
+    g_assert_cmphex(hmp_print(qts, "0x100 - 1"), ==, 0xff);
+    g_assert_cmphex(hmp_print(qts, "7 % 4"), ==, 3);
+    g_assert_cmphex(hmp_print(qts, "0xff & ~0xf"), ==, 0xf0);
+    g_assert_cmphex(hmp_print(qts, "-1"), ==, UINT64_MAX);
+    /* Unlike C, & | ^ bind tighter than + - */
+    g_assert_cmphex(hmp_print(qts, "2 + 3 | 4"), ==, 9);
+
+    response = qtest_hmp(qts, "p 1 / 0");
+    g_assert_nonnull(strstr(response, "division by zero"));
+}
+
+static bool machine_has_cpu(QTestState *qts)
+{
+    QDict *resp = qtest_qmp(qts, "{ 'execute': 'query-cpus-fast' }");
+    bool ret = !qlist_empty(qdict_get_qlist(resp, "return"));
+
+    qobject_unref(resp);
+    return ret;
+}
+
+static void test_hmp_registers(QTestState *qts)
+{
+    const HmpArchRegs *ar = hmp_test_registers(qtest_get_arch());
+    g_autofree char *response = NULL;
+    g_autofree char *pc_response = NULL;
+
+    g_assert_nonnull(ar);
+    if (!machine_has_cpu(qts)) {
+        return;
+    }
+
+    for (int i = 0; i < ARRAY_SIZE(ar->regs) && ar->regs[i]; i++) {
+        check_hmp_register(qts, ar->regs[i]);
+    }
+
+    /* An unknown name must be rejected without crashing QEMU. */
+    response = qtest_hmp(qts, "p $unknown_register");
+    g_assert_nonnull(strstr(response, "unknown register"));
+
+    /* Catch targets that gain named registers, so the table gets updated. */
+    if (!ar->regs[0]) {
+        pc_response = qtest_hmp(qts, "p $pc");
+        g_assert_nonnull(strstr(pc_response, "unknown register"));
+    }
+}
+
 static void test_machine(gconstpointer data)
 {
     const char *machine = data;
@@ -136,6 +269,8 @@ static void test_machine(gconstpointer data)
 
     test_info_commands(qts);
     test_commands(qts);
+    test_hmp_expressions(qts);
+    test_hmp_registers(qts);
 
     qtest_quit(qts);
     g_free(args);
