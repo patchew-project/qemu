@@ -1712,6 +1712,8 @@ static CXLRetCode cmd_features_set_feature(const struct cxl_cmd *cmd,
 {
     CXLSetFeatureInHeader *hdr = (void *)payload_in;
     CXLSetFeatureInfo *set_feat_info;
+    uint32_t flags;
+    uint16_t offset;
     uint16_t bytes_to_copy = 0;
     uint8_t data_transfer_flag;
     CXLType3Dev *ct3d;
@@ -1726,25 +1728,26 @@ static CXLRetCode cmd_features_set_feature(const struct cxl_cmd *cmd,
     }
     ct3d = CXL_TYPE3(cci->d);
     set_feat_info = &ct3d->set_feat_info;
+    flags = ldl_le_p(&hdr->flags);
+    offset = lduw_le_p(&hdr->offset);
 
     if (!qemu_uuid_is_null(&set_feat_info->uuid) &&
         !qemu_uuid_is_equal(&hdr->uuid, &set_feat_info->uuid)) {
         return CXL_MBOX_FEATURE_TRANSFER_IN_PROGRESS;
     }
-    if (hdr->flags & CXL_SET_FEAT_DATA_SAVED_ACROSS_RESET) {
+    if (flags & CXL_SET_FEAT_DATA_SAVED_ACROSS_RESET) {
         set_feat_info->data_saved_across_reset = true;
     } else {
         set_feat_info->data_saved_across_reset = false;
     }
 
-    data_transfer_flag =
-              hdr->flags & CXL_SET_FEATURE_FLAG_DATA_TRANSFER_MASK;
+    data_transfer_flag = flags & CXL_SET_FEATURE_FLAG_DATA_TRANSFER_MASK;
     if (data_transfer_flag == CXL_SET_FEATURE_FLAG_INITIATE_DATA_TRANSFER) {
         set_feat_info->uuid = hdr->uuid;
         set_feat_info->data_size = 0;
     }
     set_feat_info->data_transfer_flag = data_transfer_flag;
-    set_feat_info->data_offset = hdr->offset;
+    set_feat_info->data_offset = offset;
     bytes_to_copy = len_in - sizeof(CXLSetFeatureInHeader);
 
     if (bytes_to_copy == 0) {
@@ -1760,11 +1763,11 @@ static CXLRetCode cmd_features_set_feature(const struct cxl_cmd *cmd,
             return CXL_MBOX_UNSUPPORTED;
         }
 
-        if ((uint32_t)hdr->offset + bytes_to_copy >
+        if ((uint32_t)offset + bytes_to_copy >
             sizeof(ct3d->patrol_scrub_wr_attrs)) {
             return CXL_MBOX_INVALID_PAYLOAD_LENGTH;
         }
-        memcpy((uint8_t *)&ct3d->patrol_scrub_wr_attrs + hdr->offset,
+        memcpy((uint8_t *)&ct3d->patrol_scrub_wr_attrs + offset,
                ps_write_attrs,
                bytes_to_copy);
         set_feat_info->data_size += bytes_to_copy;
@@ -1787,11 +1790,11 @@ static CXLRetCode cmd_features_set_feature(const struct cxl_cmd *cmd,
             return CXL_MBOX_UNSUPPORTED;
         }
 
-        if ((uint32_t)hdr->offset + bytes_to_copy >
+        if ((uint32_t)offset + bytes_to_copy >
             sizeof(ct3d->ecs_wr_attrs)) {
             return CXL_MBOX_INVALID_PAYLOAD_LENGTH;
         }
-        memcpy((uint8_t *)&ct3d->ecs_wr_attrs + hdr->offset,
+        memcpy((uint8_t *)&ct3d->ecs_wr_attrs + offset,
                ecs_write_attrs,
                bytes_to_copy);
         set_feat_info->data_size += bytes_to_copy;
@@ -1813,11 +1816,11 @@ static CXLRetCode cmd_features_set_feature(const struct cxl_cmd *cmd,
             return CXL_MBOX_UNSUPPORTED;
         }
 
-        if ((uint32_t)hdr->offset + bytes_to_copy >
+        if ((uint32_t)offset + bytes_to_copy >
             sizeof(ct3d->soft_ppr_wr_attrs)) {
             return CXL_MBOX_INVALID_PAYLOAD_LENGTH;
         }
-        memcpy((uint8_t *)&ct3d->soft_ppr_wr_attrs + hdr->offset,
+        memcpy((uint8_t *)&ct3d->soft_ppr_wr_attrs + offset,
                sppr_write_attrs, bytes_to_copy);
         set_feat_info->data_size += bytes_to_copy;
 
@@ -1836,11 +1839,11 @@ static CXLRetCode cmd_features_set_feature(const struct cxl_cmd *cmd,
             return CXL_MBOX_UNSUPPORTED;
         }
 
-        if ((uint32_t)hdr->offset + bytes_to_copy >
+        if ((uint32_t)offset + bytes_to_copy >
             sizeof(ct3d->hard_ppr_wr_attrs)) {
             return CXL_MBOX_INVALID_PAYLOAD_LENGTH;
         }
-        memcpy((uint8_t *)&ct3d->hard_ppr_wr_attrs + hdr->offset,
+        memcpy((uint8_t *)&ct3d->hard_ppr_wr_attrs + offset,
                hppr_write_attrs, bytes_to_copy);
         set_feat_info->data_size += bytes_to_copy;
 
@@ -1859,11 +1862,11 @@ static CXLRetCode cmd_features_set_feature(const struct cxl_cmd *cmd,
             return CXL_MBOX_UNSUPPORTED;
         }
 
-        if ((uint32_t)hdr->offset + bytes_to_copy >
+        if ((uint32_t)offset + bytes_to_copy >
             sizeof(ct3d->cacheline_sparing_wr_attrs)) {
             return CXL_MBOX_INVALID_PAYLOAD_LENGTH;
         }
-        memcpy((uint8_t *)&ct3d->cacheline_sparing_wr_attrs + hdr->offset,
+        memcpy((uint8_t *)&ct3d->cacheline_sparing_wr_attrs + offset,
                mem_sparing_write_attrs, bytes_to_copy);
         set_feat_info->data_size += bytes_to_copy;
 
@@ -1881,11 +1884,11 @@ static CXLRetCode cmd_features_set_feature(const struct cxl_cmd *cmd,
             return CXL_MBOX_UNSUPPORTED;
         }
 
-        if ((uint32_t)hdr->offset + bytes_to_copy >
+        if ((uint32_t)offset + bytes_to_copy >
             sizeof(ct3d->row_sparing_wr_attrs)) {
             return CXL_MBOX_INVALID_PAYLOAD_LENGTH;
         }
-        memcpy((uint8_t *)&ct3d->row_sparing_wr_attrs + hdr->offset,
+        memcpy((uint8_t *)&ct3d->row_sparing_wr_attrs + offset,
                mem_sparing_write_attrs, bytes_to_copy);
         set_feat_info->data_size += bytes_to_copy;
 
@@ -1903,11 +1906,11 @@ static CXLRetCode cmd_features_set_feature(const struct cxl_cmd *cmd,
             return CXL_MBOX_UNSUPPORTED;
         }
 
-        if ((uint32_t)hdr->offset + bytes_to_copy >
+        if ((uint32_t)offset + bytes_to_copy >
             sizeof(ct3d->bank_sparing_wr_attrs)) {
             return CXL_MBOX_INVALID_PAYLOAD_LENGTH;
         }
-        memcpy((uint8_t *)&ct3d->bank_sparing_wr_attrs + hdr->offset,
+        memcpy((uint8_t *)&ct3d->bank_sparing_wr_attrs + offset,
                mem_sparing_write_attrs, bytes_to_copy);
         set_feat_info->data_size += bytes_to_copy;
 
@@ -1925,11 +1928,11 @@ static CXLRetCode cmd_features_set_feature(const struct cxl_cmd *cmd,
             return CXL_MBOX_UNSUPPORTED;
         }
 
-        if ((uint32_t)hdr->offset + bytes_to_copy >
+        if ((uint32_t)offset + bytes_to_copy >
             sizeof(ct3d->rank_sparing_wr_attrs)) {
             return CXL_MBOX_INVALID_PAYLOAD_LENGTH;
         }
-        memcpy((uint8_t *)&ct3d->rank_sparing_wr_attrs + hdr->offset,
+        memcpy((uint8_t *)&ct3d->rank_sparing_wr_attrs + offset,
                mem_sparing_write_attrs, bytes_to_copy);
         set_feat_info->data_size += bytes_to_copy;
 
