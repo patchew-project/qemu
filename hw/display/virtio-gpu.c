@@ -988,16 +988,15 @@ int virtio_gpu_create_mapping_iov(VirtIOGPU *g,
 {
     struct virtio_gpu_mem_entry *ents;
     size_t esize, s;
-    int e, v;
+    uint32_t e;
+    int v;
 
-    if (nr_entries > 16384) {
+    if (!g_size_checked_mul(&esize, sizeof(*ents), nr_entries)) {
         qemu_log_mask(LOG_GUEST_ERROR,
-                      "%s: nr_entries is too big (%d > 16384)\n",
+                      "%s: entry count is too large (%" PRIu32 ")\n",
                       __func__, nr_entries);
         return -1;
     }
-
-    esize = sizeof(*ents) * nr_entries;
     ents = g_try_malloc(esize);
     if (!ents && esize) {
         return -1;
@@ -1030,7 +1029,7 @@ int virtio_gpu_create_mapping_iov(VirtIOGPU *g,
                                  MEMTXATTRS_UNSPECIFIED);
             if (!map) {
                 qemu_log_mask(LOG_GUEST_ERROR, "%s: failed to map MMIO memory for"
-                              " element %d\n", __func__, e);
+                              " element %" PRIu32 "\n", __func__, e);
                 goto err;
             }
 
