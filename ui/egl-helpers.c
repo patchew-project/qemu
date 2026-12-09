@@ -171,26 +171,35 @@ void egl_fb_blit(egl_fb *dst, egl_fb *src, bool flip)
                       GL_COLOR_BUFFER_BIT, GL_LINEAR);
 }
 
+static void egl_fb_read_desktop(DisplaySurface *dst, egl_fb *src,
+                               int x, int y, int w, int h)
+{
+    int stride = surface_stride(dst);
+    uint8_t *data = (uint8_t *)surface_data(dst) + y * stride + x * 4;
+
+    assert(surface_format(dst) == PIXMAN_x8r8g8b8 ||
+           surface_format(dst) == PIXMAN_a8r8g8b8);
+    assert(stride % 4 == 0);
+
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, src->framebuffer);
+    glReadBuffer(GL_COLOR_ATTACHMENT0);
+    glPixelStorei(GL_PACK_ROW_LENGTH, stride / 4);
+    glReadPixels(x, y, w, h, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, data);
+    glPixelStorei(GL_PACK_ROW_LENGTH, 0);
+}
+
 void egl_fb_read(DisplaySurface *dst, egl_fb *src)
 {
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, src->framebuffer);
-    glReadBuffer(GL_COLOR_ATTACHMENT0_EXT);
-    glReadPixels(0, 0, surface_width(dst), surface_height(dst),
-                 GL_BGRA, GL_UNSIGNED_BYTE, surface_data(dst));
+    egl_fb_read_desktop(dst, src, 0, 0,
+                        surface_width(dst), surface_height(dst));
 }
 
 void egl_fb_read_rect(DisplaySurface *dst, egl_fb *src, int x, int y, int w, int h)
 {
     assert(surface_width(dst) == src->width);
     assert(surface_height(dst) == src->height);
-    assert(surface_format(dst) == PIXMAN_x8r8g8b8);
 
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, src->framebuffer);
-    glReadBuffer(GL_COLOR_ATTACHMENT0_EXT);
-    glPixelStorei(GL_PACK_ROW_LENGTH, surface_stride(dst) / 4);
-    glReadPixels(x, y, w, h,
-                 GL_BGRA, GL_UNSIGNED_BYTE, surface_data(dst) + x * 4);
-    glPixelStorei(GL_PACK_ROW_LENGTH, 0);
+    egl_fb_read_desktop(dst, src, x, y, w, h);
 }
 
 void egl_texture_blit(QemuGLShader *gls, egl_fb *dst, egl_fb *src, bool flip)
