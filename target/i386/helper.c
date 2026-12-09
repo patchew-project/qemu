@@ -25,6 +25,7 @@
 #include "exec/translation-block.h"
 #include "exec/target_page.h"
 #include "system/runstate.h"
+#include "sev.h"
 #ifndef CONFIG_USER_ONLY
 #include "system/hw_accel.h"
 #include "system/memory.h"
@@ -664,6 +665,25 @@ void do_cpu_sipi(X86CPU *cpu)
 
 void cpu_load_efer(CPUX86State *env, uint64_t val)
 {
+    /*
+     * SVM guests require MSR_EFER_SVME to be set in the vCPU state, otherwise
+     * they will fail the consistency checks performed by the VMRUN instruction
+     * and so will be unable to run. Because of that, KVM sets this
+     * independently of what userspace specifies via KVM_SET_SREGS.
+     *
+     * For some kernels, KVM_SET_SREGS also enforces that *if* MSR_EFER_SVME is
+     * set, then the corresponding CPUID bit must also be set.
+     *
+     * However, for SEV-ES/SEV-SNP guests, the CPUID bit is purposely not set,
+     * since MSR_EFER_SVME is not being enabled to allow nested virt, but simply
+     * because VMRUN requires it. Since SEV-ES/SEV-SNP does not support nested
+     * virt, it makes no sense to set the CPUID, so just clear MSR_EFER_SVME
+     * here with the understanding that KVM will always set it internally.
+     */
+    if (sev_es_enabled()) {
+        val &= ~MSR_EFER_SVME;
+    }
+
     env->efer = val;
     env->hflags &= ~(HF_LMA_MASK | HF_SVME_MASK);
     if (env->efer & MSR_EFER_LMA) {
