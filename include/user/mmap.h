@@ -15,6 +15,12 @@
  */
 extern abi_ulong mmap_next_start;
 
+/*
+ * mmap_top: if nonzero, an mmap without a hint takes the highest free
+ * range below it, and an upward-growing stack is mapped at it.
+ */
+extern abi_ulong mmap_top;
+
 int target_mprotect(abi_ulong start, abi_ulong len, int prot);
 
 abi_long target_mmap(abi_ulong start, abi_ulong len, int prot,

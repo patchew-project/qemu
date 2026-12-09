@@ -101,6 +101,17 @@ Command line options
    bytes). \"G\", \"M\", and \"k\" suffixes may be used when specifying
    the size.
 
+``-mmap-top address``
+   Allocate an mmap without an address hint at the highest free range
+   below the address, as Linux does, and map a stack that grows up (on
+   hppa) at the address. The address must lie in the reserved guest
+   address space (``-R``), which is reserved by default for 32-bit
+   guests on 64-bit hosts. To reproduce an hppa process's layout under
+   ``setarch -R``, use 0xfff00000 less the hard stack limit, or less 100
+   MiB if that limit is unlimited: 0xf9b00000. With a finite limit, also
+   pass ``-s`` no larger than 0xfff00000 less the address, because QEMU
+   maps the whole stack up front.
+
 Debug options:
 
 ``-d item1,...``

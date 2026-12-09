@@ -317,6 +317,17 @@ static void handle_arg_argv0(const char *arg)
     argv0 = strdup(arg);
 }
 
+static void handle_arg_mmap_top(const char *arg)
+{
+    unsigned long val;
+
+    if (qemu_strtoul(arg, NULL, 0, &val) < 0 || val != (abi_ulong)val) {
+        fprintf(stderr, "Bad -mmap-top address '%s'\n", arg);
+        exit(EXIT_FAILURE);
+    }
+    mmap_top = val & TARGET_PAGE_MASK;
+}
+
 static void handle_arg_stack_size(const char *arg)
 {
     char *p;
@@ -485,6 +496,9 @@ static const struct qemu_argument arg_table[] = {
      "path",       "set the elf interpreter prefix to 'path'"},
     {"s",          "QEMU_STACK_SIZE",  true,  handle_arg_stack_size,
      "size",       "set the stack size to 'size' bytes"},
+    {"mmap-top",   "QEMU_MMAP_TOP",    true,  handle_arg_mmap_top,
+     "address",    "allocate mmaps top-down below 'address', "
+                   "and map an upward-growing stack at it"},
     {"cpu",        "QEMU_CPU",         true,  handle_arg_cpu,
      "model",      "select CPU (-cpu help for list)"},
     {"E",          "QEMU_SET_ENV",     true,  handle_arg_set_env,
@@ -843,6 +857,12 @@ int main(int argc, char **argv, char **envp)
     } else if (HOST_LONG_BITS == 64 && TARGET_VIRT_ADDR_SPACE_BITS <= 32) {
         /* MAX_RESERVED_VA + 1 is a large power of 2, so is aligned. */
         reserved_va = max_reserved_va;
+    }
+    if (mmap_top && (!reserved_va || mmap_top > reserved_va ||
+                     mmap_top <= mmap_min_addr)) {
+        fprintf(stderr, "-mmap-top needs an address above mmap_min_addr "
+                "in the reserved guest address space (-R)\n");
+        exit(EXIT_FAILURE);
     }
     if (reserved_va != 0) {
         guest_addr_max = reserved_va;
