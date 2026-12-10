@@ -241,12 +241,13 @@ vhost_user_gpu_handle_display(VhostUserGPU *g, VhostUserGpuMsg *msg)
         };
 
         if (m->scanout_id >= g->parent_obj.conf.max_outputs) {
-            error_report("invalid scanout: %d", m->scanout_id);
-            break;
+            /* the back-end waits for a reply */
+            resp.hdr.type = VIRTIO_GPU_RESP_ERR_INVALID_PARAMETER;
+        } else {
+            resp.hdr.type = VIRTIO_GPU_RESP_OK_EDID;
+            virtio_gpu_base_generate_edid(VIRTIO_GPU_BASE(g), m->scanout_id,
+                                          &resp);
         }
-
-        resp.hdr.type = VIRTIO_GPU_RESP_OK_EDID;
-        virtio_gpu_base_generate_edid(VIRTIO_GPU_BASE(g), m->scanout_id, &resp);
         memcpy(&reply.payload.resp_edid, &resp, sizeof(resp));
         vhost_user_gpu_send_msg(g, &reply);
         break;
