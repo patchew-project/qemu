@@ -1832,7 +1832,7 @@ static inline bool arm_gdbstub_is_aarch64(ARMCPU *cpu)
 }
 
 /* Read the CONTROL register as the MRS instruction would. */
-uint32_t arm_v7m_mrs_control(CPUARMState *env, uint32_t secure);
+uint32_t arm_v7m_mrs_control(CPUARMState *env, uint32_t secure, unsigned el);
 
 /*
  * Return a pointer to the location where we currently store the

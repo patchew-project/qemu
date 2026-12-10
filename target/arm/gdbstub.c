@@ -411,7 +411,8 @@ static int arm_gdb_get_m_systemreg(CPUState *cs, GByteArray *buf, int reg)
      * banked and non-banked bits.
      */
     if (reg == M_SYSREG_CONTROL) {
-        return gdb_get_reg32(buf, arm_v7m_mrs_control(env, env->v7m.secure));
+        return gdb_get_reg32(buf, arm_v7m_mrs_control(env, env->v7m.secure,
+            arm_current_el(env)));
     }
     return m_sysreg_get(env, buf, reg, env->v7m.secure);
 }
