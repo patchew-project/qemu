@@ -71,11 +71,25 @@ struct CtuCanPCIState {
     MemoryRegion    ctucan_io[CTUCAN_PCI_BAR_COUNT];
 
     CtuCanCoreState ctucan_state[CTUCAN_PCI_CORE_COUNT];
-    qemu_irq        irq;
+    qemu_irq        irq[CTUCAN_PCI_CORE_COUNT];
+    uint32_t        irq_levels; /* Bit n is the level of the line of core n. */
 
     char            *model; /* The model that support, only SJA1000 now. */
     CanBusState     *canbus[CTUCAN_PCI_CORE_COUNT];
 };
+
+/* The INTx pin is high while at least one core has its line high. */
+static void ctucan_pci_irq_handler(void *opaque, int core, int level)
+{
+    CtuCanPCIState *d = opaque;
+
+    if (level) {
+        d->irq_levels |= 1u << core;
+    } else {
+        d->irq_levels &= ~(1u << core);
+    }
+    pci_set_irq(&d->dev, d->irq_levels != 0);
+}
 
 static void ctucan_pci_reset(DeviceState *dev)
 {
@@ -169,10 +183,9 @@ static void ctucan_pci_realize(PCIDevice *pci_dev, Error **errp)
     pci_conf = pci_dev->config;
     pci_conf[PCI_INTERRUPT_PIN] = 0x01; /* interrupt pin A */
 
-    d->irq = pci_allocate_irq(&d->dev);
-
     for (i = 0 ; i < CTUCAN_PCI_CORE_COUNT; i++) {
-        ctucan_init(&d->ctucan_state[i], d->irq);
+        d->irq[i] = qemu_allocate_irq(ctucan_pci_irq_handler, d, i);
+        ctucan_init(&d->ctucan_state[i], d->irq[i]);
     }
 
     for (i = 0 ; i < CTUCAN_PCI_CORE_COUNT; i++) {
@@ -202,9 +215,8 @@ static void ctucan_pci_exit(PCIDevice *pci_dev)
 
     for (i = 0 ; i < CTUCAN_PCI_CORE_COUNT; i++) {
         ctucan_disconnect(&d->ctucan_state[i]);
+        qemu_free_irq(d->irq[i]);
     }
-
-    qemu_free_irq(d->irq);
 }
 
 static const VMStateDescription vmstate_ctucan_pci = {
