@@ -374,6 +374,8 @@ static void gen_rebuild_hflags(DisasContext *s, bool new_el)
             gen_helper_rebuild_hflags_a32(tcg_env, tcg_el);
         }
     }
+
+    s->tbflags_invalid = true;
 }
 
 void gen_exception_internal(int excp)
@@ -1336,7 +1338,8 @@ static void gen_goto_ptr(void)
  */
 static void gen_goto_tb(DisasContext *s, unsigned tb_slot_idx, int64_t diff)
 {
-    if (translator_use_goto_tb(&s->base, s->pc_curr + diff)) {
+    if (!s->tbflags_invalid
+            && translator_use_goto_tb(&s->base, s->pc_curr + diff)) {
         /*
          * For pcrel, the pc must always be up-to-date on entry to
          * the linked TB, so that it can use simple additions for all
