@@ -6,7 +6,12 @@
  */
 
 #include "qemu/osdep.h"
+#include "qemu/bitops.h"
+#include "hw/cxl/cxl_device.h"
+#include "hw/pci/pci_ids.h"
+#include "hw/pci/pci_regs.h"
 #include "libqtest-single.h"
+#include "libqos/pci-pc.h"
 
 #define QEMU_PXB_CMD \
     "-machine q35,cxl=on " \
@@ -87,6 +92,129 @@
     "-device pxb-cxl,id=cxl.0,bus=pcie.0,bus_nr=52 " \
     QEMU_RP QEMU_T3D_VMEM \
     "-M cxl-fmw.0.targets.0=cxl.0,cxl-fmw.0.size=4G"
+
+enum {
+    CXL_MBOX_OP_GET_SUPPORTED_LOGS = 0x0400,
+    CXL_MBOX_OP_IDENTIFY_MEMORY_DEVICE = 0x4000,
+};
+
+static uint64_t cxl_mailbox_start(void)
+{
+    /* QEMU_CFMW puts the root port at 34:00.0. */
+    const unsigned int root_bus = 52;
+    const unsigned int mem_bus = 53;
+    QTestState *qts = qtest_start(QEMU_CFMW " -nodefaults");
+    QPCIBus *pcibus = qpci_new_pc(qts, NULL);
+    g_autofree QPCIDevice *root_port = NULL;
+    g_autofree QPCIDevice *endpoint = NULL;
+    QPCIBar bar;
+    uint64_t bar_size;
+    uint32_t base, limit, cap, offset;
+    uint16_t command;
+
+    root_port = qpci_device_find(pcibus, QPCI_DEVFN(root_bus << 5, 0));
+    g_assert_nonnull(root_port);
+    g_assert_cmphex(qpci_config_readw(root_port, PCI_CLASS_DEVICE),
+                    ==, PCI_CLASS_BRIDGE_PCI);
+    qpci_config_writel(root_port, PCI_PRIMARY_BUS,
+                       root_bus | (mem_bus << 8) | (mem_bus << 16));
+
+    endpoint = qpci_device_find(pcibus, QPCI_DEVFN(mem_bus << 5, 0));
+    g_assert_nonnull(endpoint);
+    g_assert_cmphex(qpci_config_readw(endpoint, PCI_CLASS_DEVICE),
+                    ==, PCI_CLASS_MEMORY_CXL);
+    qpci_config_writel(endpoint, PCI_BASE_ADDRESS_3, 0);
+    bar = qpci_iomap(endpoint, 2, &bar_size);
+    g_assert_false(bar.is_io);
+
+    base = (bar.addr >> 16) & PCI_MEMORY_RANGE_MASK;
+    limit = ((bar.addr + bar_size - 1) >> 16) & PCI_MEMORY_RANGE_MASK;
+    qpci_config_writel(root_port, PCI_MEMORY_BASE, base | (limit << 16));
+    command = qpci_config_readw(root_port, PCI_COMMAND);
+    qpci_config_writew(root_port, PCI_COMMAND, command | PCI_COMMAND_MEMORY);
+    command = qpci_config_readw(endpoint, PCI_COMMAND);
+    qpci_config_writew(endpoint, PCI_COMMAND, command | PCI_COMMAND_MEMORY);
+
+    cap = readl(bar.addr + A_CXL_DEV_MAILBOX_CAP_HDR0);
+    g_assert_cmphex(FIELD_EX32(cap, CXL_DEV_MAILBOX_CAP_HDR0, CAP_ID), ==, 2);
+    offset = readl(bar.addr + A_CXL_DEV_MAILBOX_CAP_HDR1);
+    g_assert_cmphex(offset, >, 0);
+    qpci_free_pc(pcibus);
+
+    return bar.addr + offset;
+}
+
+static unsigned int cxl_mailbox_submit_identify(uint64_t mailbox)
+{
+    uint64_t control = mailbox + A_CXL_DEV_MAILBOX_CTRL;
+    uint32_t doorbell = R_CXL_DEV_MAILBOX_CTRL_DOORBELL_MASK;
+    uint64_t status, response;
+
+    g_assert_cmphex(readl(control) & doorbell, ==, 0);
+    writel(control, doorbell);
+    g_assert_cmphex(readl(control) & doorbell, ==, 0);
+    status = readq(mailbox + A_CXL_DEV_MAILBOX_STS);
+    g_assert_cmphex(FIELD_EX64(status, CXL_DEV_MAILBOX_STS, ERRNO),
+                    ==, CXL_MBOX_SUCCESS);
+    response = readq(mailbox + A_CXL_DEV_MAILBOX_CMD);
+    g_assert_cmphex(extract64(response, 0, 16),
+                    ==, CXL_MBOX_OP_IDENTIFY_MEMORY_DEVICE);
+    return extract64(response, 16, 21);
+}
+
+static void cxl_mailbox_command_dword_dispatch(void)
+{
+    uint64_t mailbox = cxl_mailbox_start();
+    uint64_t command = mailbox + A_CXL_DEV_MAILBOX_CMD;
+    uint64_t payload = mailbox + A_CXL_DEV_CMD_PAYLOAD;
+    uint8_t expected[CXL_MAILBOX_MAX_PAYLOAD_SIZE];
+    unsigned int length, i;
+
+    writeq(command, CXL_MBOX_OP_IDENTIFY_MEMORY_DEVICE);
+    length = cxl_mailbox_submit_identify(mailbox);
+    g_assert_cmpuint(length, >, 0);
+    g_assert_cmpuint(length, <=, sizeof(expected));
+    for (i = 0; i < length; i++) {
+        expected[i] = readb(payload + i);
+    }
+
+    /* Stage a different zero-input command before setting Identify. */
+    writeq(command, CXL_MBOX_OP_GET_SUPPORTED_LOGS);
+    g_assert_cmphex(readq(command), ==, CXL_MBOX_OP_GET_SUPPORTED_LOGS);
+    writel(command, CXL_MBOX_OP_IDENTIFY_MEMORY_DEVICE);
+    writel(command + 4, 0);
+    g_assert_cmpuint(cxl_mailbox_submit_identify(mailbox), ==, length);
+    for (i = 0; i < length; i++) {
+        g_assert_cmphex(readb(payload + i), ==, expected[i]);
+    }
+
+    qtest_end();
+}
+
+static void cxl_mailbox_command_dword_staging(void)
+{
+    uint64_t mailbox = cxl_mailbox_start();
+    uint64_t command = mailbox + A_CXL_DEV_MAILBOX_CMD;
+    uint64_t control = mailbox + A_CXL_DEV_MAILBOX_CTRL;
+    uint64_t high = UINT64_C(1) << 32;
+    uint32_t doorbell = R_CXL_DEV_MAILBOX_CTRL_DOORBELL_MASK;
+
+    g_assert_cmphex(readl(control) & doorbell, ==, 0);
+    writeq(command, CXL_MBOX_OP_GET_SUPPORTED_LOGS);
+    g_assert_cmphex(readq(command), ==, CXL_MBOX_OP_GET_SUPPORTED_LOGS);
+
+    /* The marker encodes an oversized input length. Never submit it. */
+    writel(command + 4, 1);
+    g_assert_cmphex(readq(command), ==, high | CXL_MBOX_OP_GET_SUPPORTED_LOGS);
+    writel(command, CXL_MBOX_OP_IDENTIFY_MEMORY_DEVICE);
+    g_assert_cmphex(readq(command),
+                    ==, high | CXL_MBOX_OP_IDENTIFY_MEMORY_DEVICE);
+    writel(command + 4, 0);
+    g_assert_cmphex(readq(command), ==, CXL_MBOX_OP_IDENTIFY_MEMORY_DEVICE);
+    g_assert_cmphex(readl(control) & doorbell, ==, 0);
+
+    qtest_end();
+}
 
 static void cxl_basic_hb(void)
 {
@@ -313,6 +441,10 @@ int main(int argc, char **argv)
         qtest_add_func("/pci/cxl/basic_pxb", cxl_basic_pxb);
         qtest_add_func("/pci/cxl/pxb_with_window", cxl_pxb_with_window);
         qtest_add_func("/pci/cxl/pxb_x2_with_window", cxl_2pxb_with_window);
+        qtest_add_func("/pci/cxl/mailbox/command_dword_dispatch",
+                       cxl_mailbox_command_dword_dispatch);
+        qtest_add_func("/pci/cxl/mailbox/command_dword_staging",
+                       cxl_mailbox_command_dword_staging);
         qtest_add_func("/pci/cxl/rp", cxl_root_port);
         qtest_add_func("/pci/cxl/rp_x2", cxl_2root_port);
         qtest_add_func("/pci/cxl/cfmw/default", cxl_cfmw_default);
