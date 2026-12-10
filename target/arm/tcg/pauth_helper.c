@@ -22,7 +22,6 @@
 #include "helper.h"
 #include "internals.h"
 #include "cpu-features.h"
-#include "accel/tcg/cpu-ldst.h"
 #include "helper-a64.h"
 #include "tcg/tcg-gvec-desc.h"
 #include "qemu/xxhash.h"
@@ -319,6 +318,8 @@ static uint64_t pauth_computepac(CPUARMState *env, uint64_t data,
         return pauth_computepac_architected(data, modifier, key, false);
     } else if (cpu_isar_feature(aa64_pauth_qarma3, env_archcpu(env))) {
         return pauth_computepac_architected(data, modifier, key, true);
+    } else if (cpu_isar_feature(aa32_m_pacbti, env_archcpu(env))) {
+        return pauth_computepac_architected(data, modifier, key, true);
     } else {
         return pauth_computepac_impdef(data, modifier, key);
     }
@@ -551,6 +552,30 @@ uint64_t HELPER(pacga)(CPUARMState *env, uint64_t x, uint64_t y)
     pac = pauth_computepac(env, x, y, env->keys.apga);
 
     return pac & 0xffffffff00000000ull;
+}
+
+uint32_t HELPER(m_pac)(CPUARMState *env, uint32_t x, uint32_t y)
+{
+    uint64_t pac;
+    ARMPACKey* key = NULL;
+
+    if (env->v7m.secure) {
+        if (arm_current_el(env) > 0) {
+            key = &env->keys_mprofile.secure_priv;
+        } else {
+            key = &env->keys_mprofile.secure_usr;
+        }
+    } else {
+        if (arm_current_el(env) > 0) {
+            key = &env->keys_mprofile.priv;
+
+        } else {
+            key = &env->keys_mprofile.usr;
+        }
+    }
+    pac = pauth_computepac(env, x, y, *key);
+
+    return pac;
 }
 
 static uint64_t pauth_autia(CPUARMState *env, uint64_t x, uint64_t y,

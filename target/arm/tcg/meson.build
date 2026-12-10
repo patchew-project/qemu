@@ -37,7 +37,6 @@ arm_ss.add(when: 'TARGET_AARCH64', if_true: files(
   'translate-sme.c',
   'helper-a64.c',
   'mte_helper.c',
-  'pauth_helper.c',
   'sme_helper.c',
   'sve_helper.c',
   'vec_helper64.c',
@@ -77,6 +76,7 @@ arm_common_user_system_ss.add(
   'translate-mve.c',
   'translate-neon.c',
   'translate-vfp.c',
+  'pauth_helper.c',
   'vec_helper.c',
   'vfp_helper.c',
 ))

@@ -36,6 +36,8 @@ PAS_OP(uq)
 PAS_OP(uh)
 #undef PAS_OP
 
+DEF_HELPER_FLAGS_3(m_pac, TCG_CALL_NO_WG, i32, env, i32, i32)
+
 DEF_HELPER_3(ssat, i32, env, i32, i32)
 DEF_HELPER_3(usat, i32, env, i32, i32)
 DEF_HELPER_3(ssat16, i32, env, i32, i32)
