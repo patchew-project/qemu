@@ -269,14 +269,7 @@ static void cortex_m85_initfn(Object *obj)
     SET_IDREG(isar, ID_ISAR2, 0x20232232);
     SET_IDREG(isar, ID_ISAR3, 0x01111131);
     SET_IDREG(isar, ID_ISAR4, 0x01310132);
-    /*
-     * Real Cortex-M85 CPUs can be configured with or without PACBTI.
-     * If PACBTI is present then ID_ISAR5[23:20] read as 0b0100,
-     * indicating that QARMA3 is used. QEMU does not yet implement
-     * PACBTI emulation for M-profile, so we report as a "no-PACBTI"
-     * CPU for now.
-     */
-    SET_IDREG(isar, ID_ISAR5, 0x00000000);
+    SET_IDREG(isar, ID_ISAR5, 0x00400000);
     SET_IDREG(isar, ID_ISAR6, 0x00000000);
     SET_IDREG(isar, CLIDR, 0x00000000); /* caches not implemented */
     cpu->ctr = 0x8303c003;
