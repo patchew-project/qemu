@@ -2700,6 +2700,51 @@ void HELPER(v7m_msr)(CPUARMState *env, uint32_t maskreg, uint32_t val)
             }
             return;
         }
+        case 0xA0:
+            /* PAC_KEY_P_0_NS */
+            if (!env->v7m.secure) {
+                return;
+            }
+            env->keys_mprofile.priv.hi = (uint64_t)val << 32;
+        case 0xA1:
+            if (!env->v7m.secure) {
+                return;
+            }
+            env->keys_mprofile.priv.hi =
+                (env->keys_mprofile.priv.hi & 0xffffffff) | val;
+        case 0xA2:
+            if (!env->v7m.secure) {
+                return;
+            }
+            env->keys_mprofile.priv.lo = (uint64_t)val << 32;
+        case 0xA3:
+            if (!env->v7m.secure) {
+                return;
+            }
+            env->keys_mprofile.priv.lo =
+                (env->keys_mprofile.priv.lo & 0xffffffff) | val;
+        case 0xA4:
+            if (!env->v7m.secure) {
+                return;
+            }
+            env->keys_mprofile.usr.hi = (uint64_t)val << 32;
+        case 0xA5:
+            if (!env->v7m.secure) {
+                return;
+            }
+            env->keys_mprofile.usr.hi =
+                (env->keys_mprofile.usr.hi & 0xffffffff) | val;
+        case 0xA6:
+            if (!env->v7m.secure) {
+                return;
+            }
+            env->keys_mprofile.usr.lo = (uint64_t)val << 32;
+        case 0xA7:
+            if (!env->v7m.secure) {
+                return;
+            }
+            env->keys_mprofile.usr.lo =
+                (env->keys_mprofile.usr.lo & 0xffffffff) | val;
         default:
             break;
         }
@@ -2797,6 +2842,72 @@ void HELPER(v7m_msr)(CPUARMState *env, uint32_t maskreg, uint32_t val)
             }
         }
         break;
+    case 0x20:
+        /* PAC_KEY_P_0 */
+        if (env->v7m.secure) {
+            env->keys_mprofile.secure_priv.hi = (uint64_t)val << 32;
+        } else {
+            env->keys_mprofile.priv.hi = (uint64_t)val << 32;
+        }
+        break;
+    case 0x21:
+        if (env->v7m.secure) {
+            env->keys_mprofile.secure_priv.hi =
+                (env->keys_mprofile.secure_priv.hi & 0xffffffff) | val;
+        } else {
+            env->keys_mprofile.priv.hi =
+                (env->keys_mprofile.priv.hi & 0xffffffff) | val;
+        }
+        break;
+    case 0x22:
+        if (env->v7m.secure) {
+            env->keys_mprofile.secure_priv.lo = (uint64_t)val << 32;
+        } else {
+            env->keys_mprofile.priv.lo = (uint64_t)val << 32;
+        }
+        break;
+    case 0x23:
+        if (env->v7m.secure) {
+            env->keys_mprofile.secure_priv.lo =
+                (env->keys_mprofile.secure_priv.lo & 0xffffffff) | val;
+        } else {
+            env->keys_mprofile.priv.lo =
+                (env->keys_mprofile.priv.lo & 0xffffffff) | val;
+        }
+        break;
+    case 0x24:
+        if (env->v7m.secure) {
+            env->keys_mprofile.secure_usr.hi = (uint64_t)val << 32;
+        } else {
+            env->keys_mprofile.usr.hi = (uint64_t)val << 32;
+        }
+        break;
+    case 0x25:
+        if (env->v7m.secure) {
+            env->keys_mprofile.secure_usr.hi =
+                (env->keys_mprofile.secure_usr.hi & 0xffffffff) | val;
+        } else {
+            env->keys_mprofile.usr.hi =
+                (env->keys_mprofile.usr.hi & 0xffffffff) | val;
+        }
+        break;
+    case 0x26:
+        if (env->v7m.secure) {
+            env->keys_mprofile.secure_usr.lo = (uint64_t)val << 32;
+        } else {
+            env->keys_mprofile.usr.lo = (uint64_t)val << 32;
+        }
+        break;
+    case 0x27:
+        if (env->v7m.secure) {
+            env->keys_mprofile.secure_usr.lo =
+                (env->keys_mprofile.secure_usr.lo & 0xffffffff) | val;
+        } else {
+            env->keys_mprofile.usr.lo =
+                (env->keys_mprofile.usr.lo & 0xffffffff) | val;
+        }
+        break;
+
     default:
     bad_reg:
         qemu_log_mask(LOG_GUEST_ERROR, "Attempt to write unknown special"

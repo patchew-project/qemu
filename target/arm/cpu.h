@@ -143,7 +143,6 @@ typedef struct ARMGenericTimer {
     uint64_t ctl; /* Timer Control register */
 } ARMGenericTimer;
 
-/* In AArch32 mode, PAC keys do not exist at all.  */
 typedef struct ARMPACKey {
     uint64_t lo, hi;
 } ARMPACKey;
@@ -722,6 +721,14 @@ typedef struct CPUArchState {
         ARMPACKey apdb;
         ARMPACKey apga;
     } keys;
+
+    /* M-profile has 4 PAC keys, for the security and privilege combinations */
+    struct {
+        ARMPACKey secure_priv;
+        ARMPACKey priv;
+        ARMPACKey secure_usr;
+        ARMPACKey usr;
+    } keys_mprofile;
 
     uint64_t scxtnum_el[4];
 
