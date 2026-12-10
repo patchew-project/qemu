@@ -67,6 +67,12 @@ uint32_t arm_v7m_mrs_control(CPUARMState *env, uint32_t secure, unsigned el)
         /* SFPA is RAZ/WI from NS; FPCA is stored in the M_REG_S bank */
         value |= env->v7m.control[M_REG_S] & R_V7M_CONTROL_FPCA_MASK;
     }
+
+    if (el) {
+        value &= ~(R_V7M_CONTROL_BTI_EN_MASK | R_V7M_CONTROL_UBTI_EN_MASK);
+        value |= env->v7m.control[secure] & R_V7M_CONTROL_UBTI_EN_MASK;
+    }
+
     return value;
 }
 
@@ -96,7 +102,7 @@ uint32_t HELPER(v7m_mrs)(CPUARMState *env, uint32_t reg)
     case 0 ... 7: /* xPSR sub-fields */
         return v7m_mrs_xpsr(env, reg, 0);
     case 20: /* CONTROL */
-        return arm_v7m_mrs_control(env, 0);
+        return arm_v7m_mrs_control(env, 0, 0);
     default:
         /* Unprivileged reads others as zero.  */
         return 0;
@@ -2193,7 +2199,7 @@ static bool v7m_handle_execute_nsc(ARMCPU *cpu)
     env->regs[14] &= ~1;
     env->v7m.control[M_REG_S] &= ~R_V7M_CONTROL_SFPA_MASK;
     switch_v7m_security_state(env, true);
-    xpsr_write(env, 0, XPSR_IT);
+    xpsr_write(env, 0, XPSR_IT | XPSR_B);
     env->regs[15] += 4;
     arm_rebuild_hflags(env);
     return true;
@@ -2460,7 +2466,7 @@ uint32_t HELPER(v7m_mrs)(CPUARMState *env, uint32_t reg)
     case 0 ... 7: /* xPSR sub-fields */
         return v7m_mrs_xpsr(env, reg, el);
     case 20: /* CONTROL */
-        return arm_v7m_mrs_control(env, env->v7m.secure);
+        return arm_v7m_mrs_control(env, env->v7m.secure, el);
     case 0x94: /* CONTROL_NS */
         /*
          * We have to handle this here because unprivileged Secure code
@@ -2671,10 +2677,11 @@ void HELPER(v7m_msr)(CPUARMState *env, uint32_t maskreg, uint32_t val)
                 env->v7m.control[M_REG_S] |= val & R_V7M_CONTROL_FPCA_MASK;
             }
 
-            /* Only update PAC_EN / UPAC_EN if PACBTI is implemented. */
+            /* Only update (U)PAC_EN / (U)BTI_EN if PACBTI is implemented. */
             if (cpu_isar_feature(aa32_m_pacbti, env_archcpu(env))) {
                 uint32_t enable_mask =
-                    R_V7M_CONTROL_PAC_EN_MASK | R_V7M_CONTROL_UPAC_EN_MASK;
+                    R_V7M_CONTROL_PAC_EN_MASK | R_V7M_CONTROL_UPAC_EN_MASK
+                    | R_V7M_CONTROL_BTI_EN_MASK | R_V7M_CONTROL_UBTI_EN_MASK;
                 env->v7m.control[M_REG_NS] &= ~enable_mask;
                 env->v7m.control[M_REG_NS] |= val & enable_mask;
             }
@@ -2851,10 +2858,11 @@ void HELPER(v7m_msr)(CPUARMState *env, uint32_t maskreg, uint32_t val)
             }
         }
 
-        /* Only update PAC_EN / UPAC_EN if PACBTI is implemented. */
+        /* Only update (U)PAC_EN / (U)BTI_EN if PACBTI is implemented. */
         if (cpu_isar_feature(aa32_m_pacbti, env_archcpu(env))) {
             uint32_t enable_mask =
-                R_V7M_CONTROL_PAC_EN_MASK | R_V7M_CONTROL_UPAC_EN_MASK;
+                R_V7M_CONTROL_PAC_EN_MASK | R_V7M_CONTROL_UPAC_EN_MASK
+                | R_V7M_CONTROL_BTI_EN_MASK | R_V7M_CONTROL_UBTI_EN_MASK;
             env->v7m.control[env->v7m.secure] &= ~enable_mask;
             env->v7m.control[env->v7m.secure] |= val & enable_mask;
         }
