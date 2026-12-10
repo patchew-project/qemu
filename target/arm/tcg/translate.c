@@ -261,6 +261,45 @@ static int64_t jmp_diff(DisasContext *s, int64_t diff)
     return diff + (s->thumb ? 4 : 8);
 }
 
+static void set_btype_raw(int val)
+{
+    tcg_gen_st_i32(tcg_constant_i32(val), tcg_env,
+                   offsetof(CPUARMState, btype));
+}
+
+static void set_btype(DisasContext *s)
+{
+    if (!arm_dc_feature(s, ARM_FEATURE_M)) {
+        return;
+    }
+
+    if (dc_isar_feature(aa32_m_pacbti, s)) {
+        set_btype_raw(1);
+        DP_TBFLAG_M32(s->tbflags, B, 1);
+        s->btype_set = true;
+        if (s->condexec_mask) {
+            s->tbflags_invalid = 1;
+        }
+    }
+}
+
+static void reset_btype(DisasContext *s)
+{
+    if (!arm_dc_feature(s, ARM_FEATURE_M)) {
+        return;
+    }
+
+    if (dc_isar_feature(aa32_m_pacbti, s)) {
+        if (EX_TBFLAG_M32(s->tbflags, B) != 0) {
+            set_btype_raw(0);
+            DP_TBFLAG_M32(s->tbflags, B, 0);
+            if (s->condexec_mask) {
+                s->tbflags_invalid = 1;
+            }
+        }
+    }
+}
+
 static void gen_pc_plus_diff(DisasContext *s, TCGv_i32 var, int64_t diff)
 {
     assert(s->pc_save != -1);
@@ -3564,6 +3603,8 @@ static bool trans_BLX_r(DisasContext *s, arg_BLX_r *a)
     if (!ENABLE_ARCH_5) {
         return false;
     }
+
+    set_btype(s);
     tmp = load_reg(s, a->rm);
     gen_pc_plus_diff(s, cpu_R[14], curr_insn_len(s) | s->thumb);
     gen_bx(s, tmp);
@@ -3581,6 +3622,7 @@ static bool trans_BXNS(DisasContext *s, arg_BXNS *a)
     if (!s->v8m_secure || IS_USER_ONLY) {
         unallocated_encoding(s);
     } else {
+        set_btype(s);
         gen_bxns(s, a->rm);
     }
     return true;
@@ -3591,6 +3633,7 @@ static bool trans_BLXNS(DisasContext *s, arg_BLXNS *a)
     if (!s->v8m_secure || IS_USER_ONLY) {
         unallocated_encoding(s);
     } else {
+        set_btype(s);
         gen_blxns(s, a->rm);
     }
     return true;
@@ -3650,6 +3693,8 @@ static bool trans_BKPT(DisasContext *s, arg_BKPT *a)
     } else {
         gen_exception_bkpt_insn(s, syn_aa32_bkpt(a->imm, curr_insn_len(s) == 2));
     }
+    /* BKPT doesn't clear BTI */
+    s->btype_set = 1;
     return true;
 }
 
@@ -3699,6 +3744,7 @@ static bool trans_SG(DisasContext *s, arg_SG *a)
      * in must match the current CPU state, because otherwise
      * get_phys_addr_pmsav8 would have generated an exception.
      */
+    reset_btype(s);
     if (s->v8m_secure) {
         /* Like the IT insn, we don't need to generate any code */
         s->condexec_cond = 0;
@@ -3808,6 +3854,10 @@ static bool op_load_rr(DisasContext *s, arg_ldst_rr *a,
      */
     op_addr_rr_post(s, a, addr);
     store_reg_from_load(s, a->rt, tmp);
+    if (dc_isar_feature(aa32_m_pacbti, s) && a->rt == 15) {
+        /* setting PC when the base != SP entails setting xPSR.B */
+        set_btype(s);
+    }
     return true;
 }
 
@@ -4013,6 +4063,10 @@ static bool op_load_ri(DisasContext *s, arg_ldst_ri *a,
      */
     op_addr_ri_post(s, a, addr);
     store_reg_from_load(s, a->rt, tmp);
+    if (dc_isar_feature(aa32_m_pacbti, s) && a->rn != 13 && a->rt == 15) {
+        /* setting PC when the base != SP entails setting xPSR.B */
+        set_btype(s);
+    }
     return true;
 }
 
@@ -5376,6 +5430,8 @@ static bool do_ldm(DisasContext *s, arg_ldst_block *a)
     bool loaded_base;
     bool user = a->u;
     bool exc_return = false;
+    bool pc_written = false;
+
     TCGv_i32 addr, tmp, loaded_var;
 
     if (user) {
@@ -5436,6 +5492,10 @@ static bool do_ldm(DisasContext *s, arg_ldst_block *a)
             store_reg_from_load(s, i, tmp);
         }
 
+        if (i == 15) {
+            pc_written = true;
+        }
+
         /* No need to add after the last transfer.  */
         if (++j != n) {
             tcg_gen_addi_i32(addr, addr, 4);
@@ -5447,6 +5507,15 @@ static bool do_ldm(DisasContext *s, arg_ldst_block *a)
     if (loaded_base) {
         /* Note that we reject base == pc above.  */
         store_reg(s, a->rn, loaded_var);
+    }
+
+    if (pc_written) {
+        if (a->rn != 13) {
+            set_btype(s);
+        } else if (a->rn == 13 && !a->w) {
+            /* no write-back, also set B */
+            set_btype(s);
+        }
     }
 
     if (exc_return) {
@@ -5576,6 +5645,8 @@ static bool trans_BLX_i(DisasContext *s, arg_BLX_i *a)
     if (s->thumb && (a->imm & 2)) {
         return false;
     }
+
+    set_btype(s);
     gen_pc_plus_diff(s, cpu_R[14], curr_insn_len(s) | s->thumb);
     store_cpu_field_constant(!s->thumb, thumb);
     /* This jump is computed from an aligned PC: subtract off the low bits. */
@@ -5609,6 +5680,7 @@ static bool trans_BLX_suffix(DisasContext *s, arg_BLX_suffix *a)
     if (!ENABLE_ARCH_5) {
         return false;
     }
+    set_btype(s);
     tmp = tcg_temp_new_i32();
     tcg_gen_addi_i32(tmp, cpu_R[14], a->imm << 1);
     tcg_gen_andi_i32(tmp, tmp, 0xfffffffc);
@@ -6751,6 +6823,31 @@ static uint32_t arm_ldl_code(CPUARMState *env, DisasContextBase *s,
     return translator_ldl_end(env, s, addr, sctlr_b ? MO_BE : MO_LE);
 }
 
+static bool bti_destination_ok(uint32_t insn, int btype)
+{
+    if ((insn & 0x000000ffu) == 0b10111110) {
+        /* bkpt */
+        return true;
+    } else if (insn == 0xf3af800f) {
+        /* bti */
+        return true;
+    } else if (insn == 0xf3af800d) {
+        /* pacbti */
+        return true;
+    } else {
+        return false;
+    }
+}
+
+static bool is_bti_enabled(CPUARMState *env, bool secure, bool is_priv)
+{
+    if (is_priv) {
+        return (env->v7m.control[secure] & R_V7M_CONTROL_BTI_EN_MASK) != 0;
+    } else {
+        return (env->v7m.control[secure] & R_V7M_CONTROL_UBTI_EN_MASK) != 0;
+    }
+}
+
 static void arm_tr_translate_insn(DisasContextBase *dcbase, CPUState *cpu)
 {
     DisasContext *dc = container_of(dcbase, DisasContext, base);
@@ -6923,6 +7020,25 @@ static void thumb_tr_translate_insn(DisasContextBase *dcbase, CPUState *cpu)
         }
     }
 
+    if (dc_isar_feature(aa32_m_pacbti, dc)) {
+        bool b = EX_TBFLAG_M32(dc->tbflags, B);
+        bool secure = EX_TBFLAG_M32(dc->tbflags, SECURE);
+        bool is_priv = IS_USER(dc);
+
+        tcg_debug_assert(!dc->btype_set);
+        if (dc->base.num_insns == 1) {
+            if (b && !bti_destination_ok(insn, b)) {
+                if (is_bti_enabled(env, secure, is_priv)) {
+                    gen_exception_insn(dc, 0, EXCP_INVSTATE,
+                        syn_uncategorized());
+                }
+            }
+        } else {
+            /* Not the first insn: B must be 0.  */
+            tcg_debug_assert(b == 0);
+        }
+    }
+
     if (is_16bit) {
         disas_thumb_insn(dc, insn);
     } else {
@@ -6951,6 +7067,10 @@ static void thumb_tr_translate_insn(DisasContextBase *dcbase, CPUState *cpu)
     }
 
     arm_post_translate_insn(dc);
+
+    if (!dc->btype_set && dc->base.is_jmp != DISAS_NORETURN) {
+        reset_btype(dc);
+    }
 
     /* Thumb is a variable-length ISA.  Stop translation when the next insn
      * will touch a new page.  This ensures that prefetch aborts occur at
