@@ -4,7 +4,8 @@
  * Both cores of the device are connected to one can-bus object, so core 0
  * sends and core 1 receives without a host CAN interface. The tests check
  * a plain transfer, a CAN FD transfer, the choice among several Ready TXT
- * buffers, the reuse of a TXT buffer and the RX FIFO when it gets full.
+ * buffers, the reuse of a TXT buffer, the RX FIFO when it gets full and
+ * the INTx pin that the two cores share.
  *
  * Copyright (c) 2026 Yashaswin Sharma Puranik
  *     <puranikyashaswinsharma@gmail.com>
@@ -18,6 +19,7 @@
 #include "libqtest.h"
 #include "libqos/pci.h"
 #include "libqos/pci-pc.h"
+#include "standard-headers/linux/pci_regs.h"
 
 /* The same guard as in hw/net/can/ctucan_core.h. */
 #if !HOST_BIG_ENDIAN
@@ -920,6 +922,114 @@ static void test_rx_fifo_three_words_free(void)
     ctucan_stop(&t);
 }
 
+/* Read INT_STAT of a core. */
+static union ctu_can_fd_int_stat ctucan_core_int_stat(CtuCanTest *t,
+                                                      int core)
+{
+    union ctu_can_fd_int_stat int_stat;
+
+    int_stat.u32 = ctucan_read(t, core, CTU_CAN_FD_INT_STAT);
+    return int_stat;
+}
+
+/* True while the INTx pin of the card is high (STATUS[Interrupt Status]). */
+static bool ctucan_intx_high(CtuCanTest *t)
+{
+    return qpci_config_readw(t->dev, PCI_STATUS) & PCI_STATUS_INTERRUPT;
+}
+
+/* Enable the RBNEI interrupt of a core (INT_ENA_SET has the INT_STAT bits). */
+static void ctucan_enable_rbnei(CtuCanTest *t, int core)
+{
+    union ctu_can_fd_int_stat rbnei;
+
+    rbnei.u32 = 0;
+    rbnei.s.rbnei = 1;
+    ctucan_write(t, core, CTU_CAN_FD_INT_ENA_SET, rbnei.u32);
+}
+
+/* Write 1 to every INT_STAT bit of a core, which clears the bits. */
+static void ctucan_clear_int_stat(CtuCanTest *t, int core)
+{
+    ctucan_write(t, core, CTU_CAN_FD_INT_STAT, CTUCAN_INT_ALL);
+}
+
+/* Send an empty frame from TXT buffer 0 of core "from". */
+static void ctucan_send_empty_frame(CtuCanTest *t, int from)
+{
+    union ctu_can_fd_tx_command cmd;
+    union ctu_can_fd_frame_form_w form;
+    union ctu_can_fd_identifier_w ident;
+    uint32_t base = ctucan_txbuf_base(0);
+
+    form.u32 = 0;
+    ident.u32 = 0;
+    ident.s.identifier_base = CTUCAN_ID_BASE;
+    ctucan_write(t, from, base + CTU_CAN_FD_FRAME_FORM_W, form.u32);
+    ctucan_write(t, from, base + CTU_CAN_FD_IDENTIFIER_W, ident.u32);
+
+    cmd.u32 = 0;
+    cmd.s.txb1 = 1;
+    cmd.s.txcr = 1;
+    ctucan_write(t, from, CTU_CAN_FD_TX_COMMAND, cmd.u32);
+}
+
+static CtuCanPoll ctucan_core_has_rbnei(CtuCanTest *t, unsigned core)
+{
+    return ctucan_core_int_stat(t, core).s.rbnei ? CTUCAN_DONE
+                                                 : CTUCAN_PENDING;
+}
+
+/*
+ * The two cores share one INTx pin, and the card raises it while any core
+ * has an enabled bit set in INT_STAT. Core "from" sends a frame to core
+ * "to". Then "to" holds RBNEI and "from" holds no enabled bit. A write to
+ * INT_STAT of "from" makes it update the pin from its own state, and that
+ * must not lower the pin while "to" still holds RBNEI.
+ */
+static void ctucan_test_shared_intx(int from, int to)
+{
+    CtuCanTest t;
+    unsigned i;
+
+    ctucan_start(&t);
+    g_assert_false(ctucan_intx_high(&t));
+    ctucan_enable_rbnei(&t, from);
+    ctucan_enable_rbnei(&t, to);
+
+    ctucan_send_empty_frame(&t, from);
+    ctucan_assert_wait(ctucan_wait(&t, ctucan_core_has_rbnei, to, 1),
+                       "RBNEI of core %d", to);
+    g_assert_cmpuint(ctucan_core_int_stat(&t, from).s.rbnei, ==, 0);
+    g_assert_true(ctucan_intx_high(&t));
+
+    ctucan_clear_int_stat(&t, from);
+    g_assert_cmpuint(ctucan_core_int_stat(&t, to).s.rbnei, ==, 1);
+    g_assert_true(ctucan_intx_high(&t));
+
+    /* Take the frame out of the RX FIFO of "to". Now nothing is pending. */
+    for (i = 0; i < CTUCAN_EMPTY_FRAME_WORDS; i++) {
+        ctucan_read(&t, to, CTU_CAN_FD_RX_DATA);
+    }
+    ctucan_clear_int_stat(&t, to);
+    g_assert_cmpuint(ctucan_core_int_stat(&t, to).s.rbnei, ==, 0);
+    g_assert_false(ctucan_intx_high(&t));
+
+    ctucan_stop(&t);
+}
+
+/* Core 1 holds the interrupt and core 0 updates the pin. */
+static void test_shared_intx_core1_pending(void)
+{
+    ctucan_test_shared_intx(CTUCAN_TX_CORE, CTUCAN_RX_CORE);
+}
+
+/* Core 0 holds the interrupt and core 1 updates the pin. */
+static void test_shared_intx_core0_pending(void)
+{
+    ctucan_test_shared_intx(CTUCAN_RX_CORE, CTUCAN_TX_CORE);
+}
+
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL);
@@ -943,6 +1053,10 @@ int main(int argc, char **argv)
                    test_rx_fifo_full_level);
     qtest_add_func("/net/ctucan/rx_fifo_three_words_free",
                    test_rx_fifo_three_words_free);
+    qtest_add_func("/net/ctucan/shared_intx_core1_pending",
+                   test_shared_intx_core1_pending);
+    qtest_add_func("/net/ctucan/shared_intx_core0_pending",
+                   test_shared_intx_core0_pending);
 
     return g_test_run();
 }
