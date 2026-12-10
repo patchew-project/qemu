@@ -161,6 +161,9 @@ static void ctucan_update_irq(CtuCanCoreState *s)
     if (s->rx_status_rx_settings.s.rxfrc) {
         int_rq.s.rbnei = 1;
     }
+    if (s->rx_cnt == CTUCAN_RCV_BUF_LEN) {
+        int_rq.s.rxfi = 1;
+    }
 
     int_rq.u32 &= ~s->int_mask.u32;
     s->int_stat.u32 |= int_rq.u32;
@@ -558,9 +561,6 @@ ssize_t ctucan_receive(CanBusClientState *client, const qemu_can_frame *frames,
     s->status.s.idle = 0;
     s->status.s.rxs = 1;
     int_stat.s.rxi = 1;
-    if (((s->rx_cnt + 3) & ~3) == CTUCAN_RCV_BUF_LEN) {
-        int_stat.s.rxfi = 1;
-    }
     s->int_stat.u32 |= int_stat.u32 & ~s->int_mask.u32;
     s->rx_fr_ctr.s.rx_fr_ctr_val++;
     s->rx_status_rx_settings.s.rxfrc++;
