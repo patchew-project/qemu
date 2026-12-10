@@ -1537,7 +1537,7 @@ static void mps3tz_an547_class_init(ObjectClass *oc, const void *data)
     MachineClass *mc = MACHINE_CLASS(oc);
     MPS2TZMachineClass *mmc = MPS2TZ_MACHINE_CLASS(oc);
     static const char * const valid_cpu_types[] = {
-        ARM_CPU_TYPE_NAME("cortex-m55"),
+        ARM_CPU_TYPE_NAME("cortex-m85"),
         NULL
     };
 
@@ -1546,7 +1546,7 @@ static void mps3tz_an547_class_init(ObjectClass *oc, const void *data)
     mc->min_cpus = mc->default_cpus;
     mc->max_cpus = mc->default_cpus;
     mmc->fpga_type = FPGA_AN547;
-    mc->default_cpu_type = ARM_CPU_TYPE_NAME("cortex-m55");
+    mc->default_cpu_type = ARM_CPU_TYPE_NAME("cortex-m85");
     mc->valid_cpu_types = valid_cpu_types;
     mmc->scc_id = 0x41055470;
     mmc->sysclk_frq = 32 * 1000 * 1000; /* 32MHz */
