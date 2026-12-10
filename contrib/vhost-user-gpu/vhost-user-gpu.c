@@ -481,6 +481,11 @@ vg_get_edid(VuGpu *vg, struct virtio_gpu_ctrl_command *cmd)
     VUGPU_FILL_CMD(get_edid);
     virtio_gpu_bswap_32(&get_edid, sizeof(get_edid));
 
+    if (get_edid.scanout >= VIRTIO_GPU_MAX_SCANOUTS) {
+        cmd->error = VIRTIO_GPU_RESP_ERR_INVALID_PARAMETER;
+        return;
+    }
+
     VhostUserGpuMsg msg = {
         .request = VHOST_USER_GPU_GET_EDID,
         .size = sizeof(VhostUserGpuEdidRequest),
