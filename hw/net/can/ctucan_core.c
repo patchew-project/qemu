@@ -554,7 +554,9 @@ ssize_t ctucan_receive(CanBusClientState *client, const qemu_can_frame *frames,
     if (s->rx_cnt + ret > CTUCAN_RCV_BUF_LEN) { /* Data overrun. */
         s->status.s.dor = 1;
         int_stat.s.doi = 1;
+        int_stat.s.rxi = 1;
         s->int_stat.u32 |= int_stat.u32 & ~s->int_mask.u32;
+        s->rx_fr_ctr.s.rx_fr_ctr_val++;
         ctucan_update_irq(s);
         DPRINTF("Receive FIFO overrun\n");
         return ret;

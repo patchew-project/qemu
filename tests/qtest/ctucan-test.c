@@ -756,6 +756,12 @@ static void test_rx_fifo_full_overrun(void)
     g_assert_cmpuint(ctucan_read(&t, CTUCAN_RX_CORE, CTU_CAN_FD_RX_FR_CTR),
                      ==, frames);
 
+    /* The latch of RXI holds an old frame. Clear it to see the next one. */
+    int_stat.u32 = 0;
+    int_stat.s.rxi = 1;
+    ctucan_write(&t, CTUCAN_RX_CORE, CTU_CAN_FD_INT_STAT, int_stat.u32);
+    g_assert_cmpuint(ctucan_rx_int_stat(&t).s.rxi, ==, 0);
+
     /*
      * One more frame does not fit. Buffer 0 is TX OK from its last frame,
      * so the wait for the receiver tells that the frame really arrived.
@@ -771,6 +777,13 @@ static void test_rx_fifo_full_overrun(void)
     g_assert_cmpuint(int_stat.s.doi, ==, 1);
     rx.u32 = ctucan_read(&t, CTUCAN_RX_CORE, CTU_CAN_FD_RX_STATUS);
     g_assert_cmpuint(rx.s.rxfrc, ==, frames);
+    /*
+     * The core received the frame on the bus, so it counts the frame and
+     * sets RXI (datasheet sections 2.12.1 and 3.1.47).
+     */
+    g_assert_cmpuint(int_stat.s.rxi, ==, 1);
+    g_assert_cmpuint(ctucan_read(&t, CTUCAN_RX_CORE, CTU_CAN_FD_RX_FR_CTR),
+                     ==, frames + 1);
 
     /* Clearing the overrun flag does not touch the frames in the FIFO. */
     command.u32 = 0;
