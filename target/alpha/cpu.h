@@ -213,6 +213,8 @@ typedef struct CPUArchState {
     float_status fp_status;
     uint8_t fpcr_dyn_round;
     uint8_t fpcr_flush_to_zero;
+    /* Flush tiny results of the current insn to zero, set by setflushzero. */
+    uint8_t insn_flush_to_zero;
 
     /* Mask of PALmode, Processor State et al.  Most of this gets copied
        into the TranslatorBlock flags and controls code generation.  */

@@ -32,7 +32,7 @@ void HELPER(setroundmode)(CPUAlphaState *env, uint32_t val)
 
 void HELPER(setflushzero)(CPUAlphaState *env, uint32_t val)
 {
-    set_flush_to_zero(val, &FP_STATUS);
+    env->insn_flush_to_zero = val;
 }
 
 #define CONVERT_BIT(X, SRC, DST) \
@@ -56,39 +56,51 @@ static uint32_t soft_to_fpcr_exc(CPUAlphaState *env)
 }
 
 /*
- * Alpha raises underflow only if the delivered result is tiny. In user
- * mode, a denormal operand means the result is the one the kernel's
- * software completion would compute, and that detects tininess after
- * rounding as softfloat does.
+ * Alpha decides underflow from the result rounded to the destination
+ * format, so a result that rounds up to the smallest normal is not tiny.
+ * When flushing, a tiny result raises underflow and inexact, even if it
+ * is an exact denormal, and is replaced with +0. In user mode, a denormal
+ * operand means the result is the one the kernel's software completion
+ * would compute, and that detects tininess after rounding as softfloat
+ * does and flushes only if the program set IEEE_MAP_UMZ.
  */
-static void fp_result_exc(CPUAlphaState *env, bool normal)
+static bool fp_result_exc(CPUAlphaState *env, bool normal, bool denormal)
 {
     uint32_t ret;
+    bool flush = false;
 
 #ifdef CONFIG_USER_ONLY
     if (get_float_exception_flags(&FP_STATUS)
         & float_flag_input_denormal_used) {
         /* The kernel's software completion computes this result. */
-        env->error_code = soft_to_fpcr_exc(env);
-        return;
+        ret = env->error_code = soft_to_fpcr_exc(env);
+        return (env->swcr & SWCR_MAP_UMZ) && (ret & FPCR_UNF);
     }
 #endif
     ret = soft_to_fpcr_exc(env);
     if (normal) {
         ret &= ~FPCR_UNF;
+    } else if (env->insn_flush_to_zero && (denormal || (ret & FPCR_UNF))) {
+        ret |= FPCR_UNF | FPCR_INE;
+        flush = true;
     }
     env->error_code = ret;
+    return flush;
 }
 
 static float32 s_result(CPUAlphaState *env, float32 r)
 {
-    fp_result_exc(env, float32_is_normal(r));
+    if (fp_result_exc(env, float32_is_normal(r), float32_is_denormal(r))) {
+        return float32_zero;
+    }
     return r;
 }
 
 static float64 t_result(CPUAlphaState *env, float64 r)
 {
-    fp_result_exc(env, float64_is_normal(r));
+    if (fp_result_exc(env, float64_is_normal(r), float64_is_denormal(r))) {
+        return float64_zero;
+    }
     return r;
 }
 
