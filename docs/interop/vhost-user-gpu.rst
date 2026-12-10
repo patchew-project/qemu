@@ -205,6 +205,19 @@ requests sent before the stop may still arrive after it. The back-end
 must consume and discard them, so they are not taken for the replies to
 later requests.
 
+Replies
+-------
+
+The front-end must reply to every request that has a reply payload,
+even when the request is invalid, since the back-end may wait for it.
+The reply has the same request type, the reply flag set, and the reply
+payload documented for the request. Replies are sent in the order of
+the requests.
+
+Errors are reported in the reply payload when it allows it. For a
+virtio-gpu response structure, the ``type`` field of its header is set
+to one of the ``VIRTIO_GPU_RESP_ERR_*`` values.
+
 Message types
 -------------
 
