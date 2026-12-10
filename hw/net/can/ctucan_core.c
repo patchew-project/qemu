@@ -332,6 +332,7 @@ void ctucan_mem_write(CtuCanCoreState *s, hwaddr addr, uint64_t val,
                 s->rx_cnt = 0;
                 s->rx_frame_rem = 0;
                 s->rx_status_rx_settings.s.rxfrc = 0;
+                s->status.s.rxne = 0;
             }
             if (command.s.txfcrst) {
                 s->tx_fr_ctr.s.tx_fr_ctr_val = 0;
