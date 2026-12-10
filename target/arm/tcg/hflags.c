@@ -834,6 +834,10 @@ TCGTBCPUState arm_get_tb_cpu_state(CPUState *cs)
             if (mve_no_pred(env)) {
                 DP_TBFLAG_M32(flags, MVE_NO_PRED, 1);
             }
+
+            if (cpu_isar_feature(aa32_m_pacbti, env_archcpu(env))) {
+                DP_TBFLAG_M32(flags, B, env->btype);
+            }
         } else {
             /* Note that VECLEN+VECSTRIDE are RES0 for M-profile. */
             DP_TBFLAG_A32(flags, VECLEN, env->vfp.vec_len);

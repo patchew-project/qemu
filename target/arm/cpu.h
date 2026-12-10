@@ -292,7 +292,7 @@ typedef struct CPUArchState {
     uint32_t QF; /* 0 or 1 */
     uint32_t GE; /* cpsr[19:16] */
     uint32_t condexec_bits; /* IT bits.  cpsr[15:10,26:25].  */
-    uint32_t btype;  /* BTI branch type.  spsr[11:10].  */
+    uint32_t btype;  /* BTI branch type.  spsr[11:10]. M-profile: epsr[21] */
     uint64_t daif; /* exception masks, in the bits they are in PSTATE */
     uint64_t svcr; /* PSTATE.{SM,ZA} in the bits they are in SVCR */
 
@@ -1593,6 +1593,7 @@ void pmu_init(ARMCPU *cpu);
 #define XPSR_N CPSR_N
 #define XPSR_NZCV CPSR_NZCV
 #define XPSR_IT CPSR_IT
+#define XPSR_B (1U << 21)
 
 /* Bit definitions for ARMv8 SPSR (PSTATE) format.
  * Only these are valid when in AArch64 mode; in
@@ -1706,6 +1707,7 @@ static inline uint32_t xpsr_read(CPUARMState *env)
         | (env->CF << 29) | ((env->VF & 0x80000000) >> 3) | (env->QF << 27)
         | (env->thumb << 24) | ((env->condexec_bits & 3) << 25)
         | ((env->condexec_bits & 0xfc) << 8)
+        | (env->btype << 21)
         | (env->GE << 16)
         | env->v7m.exception;
 }
@@ -1740,6 +1742,10 @@ static inline void xpsr_write(CPUARMState *env, uint32_t val, uint32_t mask)
     if (mask & XPSR_EXCP) {
         /* Note that this only happens on exception exit */
         write_v7m_exception(env, val & XPSR_EXCP);
+    }
+
+    if (mask & XPSR_B) {
+        env->btype = ((val & XPSR_B) != 0);
     }
 #endif
 }
@@ -2577,6 +2583,8 @@ FIELD(TBFLAG_M32, FPCCR_S_WRONG, 4, 1)          /* Not cached. */
 FIELD(TBFLAG_M32, MVE_NO_PRED, 5, 1)            /* Not cached. */
 /* Set if in secure mode */
 FIELD(TBFLAG_M32, SECURE, 6, 1)
+/* B: set on BTI-setting instructions. */
+FIELD(TBFLAG_M32, B, 7, 1)
 
 /*
  * Bit usage when in AArch64 state
