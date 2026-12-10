@@ -174,7 +174,16 @@ static void mailbox_reg_write(void *opaque, hwaddr offset, uint64_t value,
 
     switch (size) {
     case 4:
-        mailbox_mem_writel(cxl_dstate->mbox_reg_state32, offset, value);
+        if (offset == A_CXL_DEV_MAILBOX_CMD ||
+            offset == A_CXL_DEV_MAILBOX_CMD + 4) {
+            uint64_t *cmd =
+                &cxl_dstate->mbox_reg_state64[R_CXL_DEV_MAILBOX_CMD];
+
+            *cmd = deposit64(*cmd, (offset - A_CXL_DEV_MAILBOX_CMD) * 8,
+                             32, value);
+        } else {
+            mailbox_mem_writel(cxl_dstate->mbox_reg_state32, offset, value);
+        }
         break;
     case 8:
         mailbox_mem_writeq(cxl_dstate->mbox_reg_state64, offset, value);
