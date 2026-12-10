@@ -486,7 +486,7 @@ virgl_cmd_resource_flush(VuGpu *g,
             .payload.update.width = rf.r.width,
             .payload.update.height = rf.r.height
         };
-        if (!vg_send_msg(g, &msg, -1) || !vg_wait_ok(g)) {
+        if (!vg_send_msg(g, &msg, -1) || !vg_wait_update_ok(g)) {
             cmd->error = VIRTIO_GPU_RESP_ERR_UNSPEC;
             return;
         }
