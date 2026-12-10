@@ -46,6 +46,11 @@ ssize_t net_stream_data_receive(NetStreamData *d, const uint8_t *buf,
     size_t remaining;
     ssize_t ret;
 
+    if (d->ioc == NULL) {
+        /* When no valid stream is available, drop the operation.*/
+        return size;
+    }
+
     remaining = iov_size(iov, 2) - d->send_index;
     nlocal_iov = iov_copy(local_iov, 2, iov, 2, d->send_index, remaining);
     ret = qio_channel_writev(d->ioc, local_iov, nlocal_iov, NULL);
