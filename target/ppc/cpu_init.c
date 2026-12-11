@@ -6006,6 +6006,7 @@ POWERPC_FAMILY(970)(ObjectClass *oc, const void *data)
                        PPC_SEGMENT_64B | PPC_SLBI;
     pcc->insns_flags2 = PPC2_FP_CVT_S64 | PPC2_MEM_LWSYNC;
     pcc->msr_mask = (1ull << MSR_SF) |
+                    (1ull << MSR_HV) |
                     (1ull << MSR_VR) |
                     (1ull << MSR_POW) |
                     (1ull << MSR_EE) |
@@ -6086,6 +6087,7 @@ POWERPC_FAMILY(POWER5P)(ObjectClass *oc, const void *data)
                        PPC_SEGMENT_64B | PPC_SLBI;
     pcc->insns_flags2 = PPC2_FP_CVT_S64 | PPC2_MEM_LWSYNC;
     pcc->msr_mask = (1ull << MSR_SF) |
+                    (1ull << MSR_HV) |
                     (1ull << MSR_VR) |
                     (1ull << MSR_POW) |
                     (1ull << MSR_EE) |
@@ -7434,10 +7436,7 @@ static void ppc_cpu_instance_init(Object *obj)
      * Mark HV mode as supported if the CPU has an MSR_HV bit in the
      * msr_mask. The mask can later be cleared by PAPR mode but the hv
      * mode support will remain, thus enforcing that we cannot use
-     * priv. instructions in guest in PAPR mode. For 970 we currently
-     * simply don't set HV in msr_mask thus simulating an "Apple mode"
-     * 970. If we ever want to support 970 HV mode, we'll have to add
-     * a processor attribute of some sort.
+     * priv. instructions in guest in PAPR mode.
      */
 #if !defined(CONFIG_USER_ONLY)
     env->has_hv_mode = !!(env->msr_mask & MSR_HVB);

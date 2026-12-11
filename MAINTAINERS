@@ -359,6 +359,7 @@ F: docs/system/target-ppc.rst
 F: tests/tcg/ppc*/*
 F: tests/functional/ppc*/meson.build
 F: tests/functional/ppc/test_74xx.py
+F: tests/qtest/ppc-hv-test.c
 
 RISC-V TCG CPUs
 M: Palmer Dabbelt <palmer@dabbelt.com>

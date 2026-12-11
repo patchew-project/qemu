@@ -256,6 +256,12 @@ static int cpu_post_load(void *opaque, int version_id)
 
     if (!cpu->vhyp) {
         ppc_store_sdr1(env, env->spr[SPR_SDR1]);
+    } else if (env->excp_model == POWERPC_EXCP_970) {
+        /*
+         * A QEMU whose 970 had no MSR[HV] kept no LPCR for it, and
+         * LPES0=0 would send external interrupts to the hypervisor.
+         */
+        ppc_store_lpcr(cpu, env->spr[SPR_LPCR] | LPCR_LPES0 | LPCR_LPES1);
     }
 
     if (!cpu->rtas_stopped_state) {
