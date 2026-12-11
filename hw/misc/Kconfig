@@ -137,6 +137,10 @@ config FSL_IMX8MP_CCM
 config FSL_IMX95_ANALOG
     bool
 
+config FSL_IMX95_CCM
+    bool
+    select IMX_CCM
+
 config STM32_RCC
     bool
 
