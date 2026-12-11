@@ -1,0 +1,67 @@
+#!/bin/sh
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# Query for closed confidential issue cleanup
+#
+# Goal: long term all confidential issues should become public
+#
+# Exceptions which we keep private as a precaution:
+#
+#   * label=Closed::Spam - the reporter was flagged as a
+#     spammer for abusing project with bulk filed issues.
+#     Might be a valid security flaw, but project won't
+#     triage the such issues.
+#
+#   * label=Closed::Report - the reporter closed their own
+#     issue with no explanation. It might be a invalid
+#     bug or it might be an unidentified dupe of something
+#     else.
+#
+#   * label=Kind::Question - a question about some security
+#     aspect. Might be relevant security information, but
+#     actual flaws will be tracked separately.
+#
+# Actions:
+#   * If an issue is marked as a duplicate, then it
+#     should be made public when the target issue is
+#     also public. This script automates that action
+#
+#   * If an issue has a patch published, it should be
+#     made public. This script flags that for manual
+#     human review and action
+#
+#   * Otherwise
+#      - Add one of the above exception labels
+#      - Mark as a duplicate of another issue
+#      - Make public for some other justification
+##
+
+closed_issues=$(
+    glab api --paginate 'projects/:id/issues?confidential=true&state=closed&not[labels]=Closed::Reporter,Closed::Spam,Kind::Question' --method GET |
+    jq -r '.[] |  [.iid, ._links.closed_as_duplicate_of] | @csv'
+	     )
+
+for row in $closed_issues
+do
+    issueid=$(echo $row | awk -F , '{print $1}' | sed -e 's,",,g')
+    dupe=$(echo $row | awk -F , '{print $2}' | sed -e 's,",,g')
+    if test "$dupe" == ""
+    then
+	echo "Confidential issue $issueid is closed and not a duplicate, take action:"
+	echo "  - If a patch is published, make this issue public"
+	echo "  - Tag with Closed::Spam, or Closed::Reporter or Kind::Question to hide"
+	continue
+    fi
+
+    dupeapi=$(echo $dupe | sed -e 's,.*v4/,,')
+    dupeid=$(echo $dupeapi | sed -e 's,.*issues/,,')
+    echo "Confidential issue $issueid is closed as duplicate of $dupeid"
+
+    conf=$(glab api $dupeapi | jq '.confidential')
+    if test $conf = "false"
+    then
+	echo " >> Dupe $dupeid is public, making $issueid public too"
+	glab issue update --public $issueid
+    fi
+done
