@@ -6204,6 +6204,7 @@ POWERPC_FAMILY(POWER7)(ObjectClass *oc, const void *data)
                         PPC2_FP_TST_ISA206 | PPC2_FP_CVT_S64 |
                         PPC2_PM_ISA206 | PPC2_MEM_LWSYNC | PPC2_BCDA_ISA206;
     pcc->msr_mask = (1ull << MSR_SF) |
+                    (1ull << MSR_HV) |
                     (1ull << MSR_VR) |
                     (1ull << MSR_VSX) |
                     (1ull << MSR_EE) |

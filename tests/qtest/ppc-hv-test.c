@@ -30,6 +30,7 @@ static const struct {
 } cpus[] = {
     { "970", false },
     { "power5+", false },
+    { "power7", true },
 };
 
 static const uint8_t prog_sc1[PROG_SIZE] = {
