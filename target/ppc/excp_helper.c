@@ -1409,6 +1409,36 @@ static bool is_prefix_insn_excp(PowerPCCPU *cpu, int excp)
 }
 #endif
 
+/*
+ * Power ISA 2.02 Book III 5.5, Figure 35: with LPES1=0 these interrupts
+ * set MSR[HV] ("m"), and so does sc whatever its LEV ("s").  2.02 has
+ * no Vector Unavailable interrupt; 2.06 Figure 44 marks it "m" too.
+ */
+static bool books_970_lpes1_sets_hv(CPUPPCState *env, int excp)
+{
+    if (env->spr[SPR_LPCR] & LPCR_LPES1) {
+        return false;
+    }
+
+    switch (excp) {
+    case POWERPC_EXCP_DSI:
+    case POWERPC_EXCP_DSEG:
+    case POWERPC_EXCP_ISI:
+    case POWERPC_EXCP_ISEG:
+    case POWERPC_EXCP_ALIGN:
+    case POWERPC_EXCP_PROGRAM:
+    case POWERPC_EXCP_FPU:
+    case POWERPC_EXCP_DECR:
+    case POWERPC_EXCP_SYSCALL:
+    case POWERPC_EXCP_TRACE:
+    case POWERPC_EXCP_PERFM:
+    case POWERPC_EXCP_VPU:
+        return true;
+    default:
+        return false;
+    }
+}
+
 static void powerpc_excp_books(PowerPCCPU *cpu, int excp)
 {
     CPUPPCState *env = &cpu->env;
@@ -1691,6 +1721,11 @@ static void powerpc_excp_books(PowerPCCPU *cpu, int excp)
         cpu_abort(env_cpu(env), "Invalid PowerPC exception %d. Aborting\n",
                   excp);
         break;
+    }
+
+    if (env->excp_model == POWERPC_EXCP_970 && (env->msr_mask & MSR_HVB) &&
+        books_970_lpes1_sets_hv(env, excp)) {
+        new_msr |= (target_ulong)MSR_HVB;
     }
 
     if (ppc_interrupts_little_endian(cpu, !!(new_msr & MSR_HVB))) {
