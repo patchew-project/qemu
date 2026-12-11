@@ -22,6 +22,10 @@ config K230_WDT
     bool
     select PTIMER
 
+config IMX_LPWDT
+    bool
+    select PTIMER
+
 config WDT_SBSA
     bool
 
