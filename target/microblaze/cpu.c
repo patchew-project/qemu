@@ -459,7 +459,7 @@ static const TCGCPUOps mb_tcg_ops = {
     .mmu_index = mb_cpu_mmu_index,
 
 #ifndef CONFIG_USER_ONLY
-    .tlb_fill = mb_cpu_tlb_fill,
+    .tlb_fill_align = mb_cpu_tlb_fill_align,
     .pointer_wrap = cpu_pointer_wrap_uint32,
     .cpu_exec_interrupt = mb_cpu_exec_interrupt,
     .cpu_exec_reset = cpu_reset,
