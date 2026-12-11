@@ -828,9 +828,10 @@ static const char *access_type_names[] = { "MMU_DATA_LOAD ", "MMU_DATA_STORE",
 static const char *mmu_idx_names[] = { "MMU_USER_IDX", "MMU_GUEST_IDX",
                                        "MMU_KERNEL_IDX" };
 
-static bool hexagon_tlb_fill(CPUState *cs, vaddr address, int size,
-                             MMUAccessType access_type, int mmu_idx, bool probe,
-                             uintptr_t retaddr)
+static bool hexagon_tlb_fill_align(CPUState *cs, CPUTLBEntryFull *out,
+                                   vaddr address, MMUAccessType access_type,
+                                   int mmu_idx, MemOp memop, int size,
+                                   bool probe, uintptr_t retaddr)
 {
     CPUHexagonState *env = cpu_env(cs);
     int slot = 0;
@@ -851,8 +852,13 @@ static bool hexagon_tlb_fill(CPUState *cs, vaddr address, int size,
     if (ret) {
         if (!excp) {
             find_qemu_subpage(&address, &phys, page_size);
-            tlb_set_page(cs, address, phys, prot, mmu_idx, TARGET_PAGE_SIZE);
-            return ret;
+
+            memset(out, 0, sizeof(*out));
+            out->phys_addr = phys;
+            out->prot = prot;
+            out->lg_page_size = TARGET_PAGE_BITS;
+            out->attrs = MEMTXATTRS_UNSPECIFIED;
+            return true;
         }
         if (probe) {
             return false;
@@ -935,7 +941,7 @@ static const TCGCPUOps hexagon_tcg_ops = {
     .cpu_exec_interrupt = hexagon_cpu_exec_interrupt,
     .pointer_wrap = hexagon_pointer_wrap,
     .cpu_exec_reset = cpu_reset,
-    .tlb_fill = hexagon_tlb_fill,
+    .tlb_fill_align = hexagon_tlb_fill_align,
     .do_unaligned_access = hexagon_cpu_do_unaligned_access,
     .do_interrupt = hexagon_cpu_do_interrupt,
 #endif /* !CONFIG_USER_ONLY */
