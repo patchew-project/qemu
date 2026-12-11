@@ -3275,6 +3275,8 @@ static void nvme_do_copy(NvmeCopyAIOCB *iocb)
                 goto invalid;
             }
         } else {
+            iocb->sns = dns;
+
             if (((slba + nlb) > iocb->slba) &&
                 ((slba + nlb) < (iocb->slba + iocb->tcl))) {
                 status = NVME_CMD_OVERLAP_IO_RANGE | NVME_DNR;
