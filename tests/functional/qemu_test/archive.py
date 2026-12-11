@@ -14,6 +14,7 @@ from urllib.parse import urlparse
 import zipfile
 
 from .asset import Asset
+from .cmd import which
 
 
 def tar_extract(archive, dest_dir, member=None):
@@ -39,6 +40,19 @@ def cpio_extract(archive, output_path):
             input=archive.read(),
             stdout=DEVNULL, stderr=DEVNULL)
     os.chdir(cwd)
+
+def find_7z_tool():
+    '''Name of an installed 7z extractor, or None.'''
+    return next((t for t in ('7z', '7za', '7zz') if which(t)), None)
+
+def sevenz_extract(archive, dest_dir, member=None):
+    tool = find_7z_tool()
+    if tool is None:
+        raise Exception("A 7z tool (7z, 7za or 7zz) is needed to extract")
+    cmd = [tool, 'x', '-y', f'-o{dest_dir}', archive]
+    if member:
+        cmd.append(member)
+    check_call(cmd, stdout=DEVNULL)
 
 def zip_extract(archive, dest_dir, member=None):
     with zipfile.ZipFile(archive, 'r') as zf:
@@ -86,6 +100,8 @@ def archive_extract(archive, dest_dir, format=None, member=None):
         if member is not None:
             raise Exception("Unable to filter cpio extraction")
         cpio_extract(archive, dest_dir)
+    elif format == "7z":
+        sevenz_extract(archive, dest_dir, member)
     elif format == "deb":
         if type(archive) != str:
             raise Exception("Unable to use file-like object with deb archives")
@@ -109,6 +125,8 @@ def guess_archive_format(archive):
         return "tar"
     elif archive.endswith(".zip"):
         return "zip"
+    elif archive.endswith(".7z"):
+        return "7z"
     elif archive.endswith(".cpio"):
         return "cpio"
     elif archive.endswith(".deb") or archive.endswith(".udeb"):

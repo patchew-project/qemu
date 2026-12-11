@@ -65,7 +65,7 @@ class QemuBaseTest(unittest.TestCase):
     def archive_extract(self, archive, format=None, sub_dir=None, member=None):
         '''
         @params archive: filename, Asset, or file-like object to extract
-        @params format: optional archive format (tar, zip, deb, cpio)
+        @params format: optional archive format (tar, zip, deb, cpio, 7z)
         @params sub_dir: optional sub-directory to extract into
         @params member: optional member file to limit extraction to
 
