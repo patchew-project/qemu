@@ -1097,6 +1097,7 @@ const VMStateDescription vmstate_ppc_timebase = {
 void cpu_ppc_tb_init(CPUPPCState *env, uint32_t freq)
 {
     PowerPCCPU *cpu = env_archcpu(env);
+    PowerPCCPUClass *pcc = POWERPC_CPU_GET_CLASS(cpu);
     ppc_tb_t *tb_env;
 
     tb_env = g_new0(ppc_tb_t, 1);
@@ -1115,7 +1116,12 @@ void cpu_ppc_tb_init(CPUPPCState *env, uint32_t freq)
     /* Create new timer */
     tb_env->decr_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL,
                                       &cpu_ppc_decr_cb, cpu);
-    if (env->has_hv_mode && !cpu->vhyp) {
+    /*
+     * Only a CPU with LPCR[HDICE] can take an HDEC interrupt.  The 970
+     * has its enable in HID0 and its HDEC as SPR 310, and QEMU models
+     * neither, so it gets no timer.
+     */
+    if (env->has_hv_mode && !cpu->vhyp && (pcc->lpcr_mask & LPCR_HDICE)) {
         tb_env->hdecr_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL,
                                            &cpu_ppc_hdecr_cb, cpu);
     } else {
