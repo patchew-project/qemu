@@ -679,9 +679,11 @@ static void sdhci_sdma_transfer_multi_blocks(SDHCIState *s)
     /*
      * XXX: Some sd/mmc drivers (for example, u-boot-slp) do not account for
      * possible stop at page boundary if initial address is not page aligned,
-     * allow them to work properly
+     * allow them to work properly. For the U-Boot i.MX eSDHC implementation
+     * this would fail, so, as a workaround, make it an exception.
      */
-    if ((sdma_address % boundary_chk) == 0) {
+    if ((sdma_address % boundary_chk) == 0 &&
+        !object_dynamic_cast(OBJECT(s), TYPE_IMX_USDHC)) {
         page_aligned = true;
     }
 
