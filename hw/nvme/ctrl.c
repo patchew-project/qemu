@@ -7015,6 +7015,10 @@ static uint16_t nvme_ns_attachment(NvmeCtrl *n, NvmeRequest *req)
         return NVME_INVALID_FIELD | NVME_DNR;
     }
 
+    if (ns->status) {
+        return ns->status;
+    }
+
     ret = nvme_h2c(n, (uint8_t *)list, 4096, req);
     if (ret) {
         return ret;
