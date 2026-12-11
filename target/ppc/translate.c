@@ -1355,6 +1355,12 @@ void spr_write_lpcr(DisasContext *ctx, int sprn, int gprn)
     gen_helper_store_lpcr(tcg_env, cpu_gpr[gprn]);
 }
 
+void spr_write_970_hid4(DisasContext *ctx, int sprn, int gprn)
+{
+    translator_io_start(&ctx->base);
+    gen_helper_store_970_hid4(tcg_env, cpu_gpr[gprn]);
+}
+
 void spr_read_pmsr(DisasContext *ctx, int gprn, int sprn)
 {
     translator_io_start(&ctx->base);

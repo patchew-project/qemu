@@ -5413,14 +5413,13 @@ static void register_970_lpar_sprs(CPUPPCState *env)
 #if !defined(CONFIG_USER_ONLY)
     /*
      * PPC970: HID4 covers things later controlled by the LPCR and
-     * RMOR in later CPUs, but with a different encoding.  We only
-     * support the 970 in "Apple mode" which has all hypervisor
-     * facilities disabled by strapping, so we can basically just
-     * ignore it
+     * RMOR in later CPUs, but with a different encoding.  Only LPES
+     * is carried over into the LPCR; RMLR, RMOR and LPID are not.
      */
-    spr_register(env, SPR_970_HID4, "HID4",
+    spr_register_hv(env, SPR_970_HID4, "HID4",
                  SPR_NOACCESS, SPR_NOACCESS,
-                 &spr_read_generic, &spr_write_generic,
+                 SPR_NOACCESS, SPR_NOACCESS,
+                 &spr_read_generic, &spr_write_970_hid4,
                  0x00000000);
 #endif
 }
@@ -6014,6 +6013,7 @@ POWERPC_FAMILY(970)(ObjectClass *oc, const void *data)
                     (1ull << MSR_DR) |
                     (1ull << MSR_PMM) |
                     (1ull << MSR_RI);
+    pcc->lpcr_mask = LPCR_LPES0 | LPCR_LPES1;
     pcc->mmu_model = POWERPC_MMU_64B;
 #if !defined(CONFIG_USER_ONLY)
     pcc->hash64_opts = &ppc_hash64_opts_basic;
@@ -7342,6 +7342,13 @@ static void ppc_cpu_reset_hold(Object *obj, ResetType type)
             continue;
         }
         env->spr[i] = spr->default_value;
+    }
+    /*
+     * The 970 has no LPCR to register; the LPES it keeps in HID4 are
+     * copied into env->spr[SPR_LPCR], which the loop above skips.
+     */
+    if (!env->spr_cb[SPR_LPCR].name) {
+        env->spr[SPR_LPCR] = 0;
     }
 
 #if defined(TARGET_PPC64)

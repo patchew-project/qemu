@@ -1226,6 +1226,27 @@ void HELPER(store_lpcr)(CPUPPCState *env, target_ulong val)
 
     ppc_store_lpcr(cpu, val);
 }
+
+void HELPER(store_970_hid4)(CPUPPCState *env, target_ulong val)
+{
+    PowerPCCPU *cpu = env_archcpu(env);
+    target_ulong lpcr;
+
+    env->spr[SPR_970_HID4] = val;
+
+    /* Under a virtual hypervisor the machine owns LPES, not the guest */
+    if (cpu->vhyp) {
+        return;
+    }
+    lpcr = env->spr[SPR_LPCR] & ~(LPCR_LPES0 | LPCR_LPES1);
+    if (val & HID4_970_LPES0) {
+        lpcr |= LPCR_LPES0;
+    }
+    if (val & HID4_970_LPES1) {
+        lpcr |= LPCR_LPES1;
+    }
+    ppc_store_lpcr(cpu, lpcr);
+}
 #endif
 
 void ppc_hash64_init(PowerPCCPU *cpu)

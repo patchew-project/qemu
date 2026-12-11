@@ -2406,6 +2406,10 @@ void ppc_compat_add_property(Object *obj, const char *name,
 #define HID0_ENABLE_ATTN    PPC_BIT(31) /* POWER8 */
 #define HID0_POWER9_ENABLE_ATTN PPC_BIT(3)
 
+/* 970 HID4 bits, 970MP User's Manual 2.1.2.2 */
+#define HID4_970_LPES0      PPC_BIT(0)
+#define HID4_970_LPES1      PPC_BIT(57)
+
 /*****************************************************************************/
 /* PowerPC Instructions types definitions                                    */
 enum {
