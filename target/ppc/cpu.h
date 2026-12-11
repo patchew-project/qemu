@@ -3059,8 +3059,16 @@ static inline bool ppc_interrupts_little_endian(const PowerPCCPU *cpu, bool hv)
     if (hv && env->has_hv_mode) {
         if (is_isa300(pcc)) {
             ile = !!(env->spr[SPR_HID0] & HID0_POWER9_HILE);
-        } else {
+        } else if (pcc->insns_flags2 & PPC2_ISA207) {
             ile = !!(env->spr[SPR_HID0] & HID0_HILE);
+        } else {
+            /*
+             * Power ISA 2.02 Book III 5.5 has an interrupt that sets
+             * MSR[HV] clear MSR[LE].  2.06 copies LE from HILE, whose
+             * location is implementation-dependent and not documented
+             * for POWER7; HID0 bit 19 is something else on the 970.
+             */
+            ile = false;
         }
 
     } else if (pcc->lpcr_mask & LPCR_ILE) {
