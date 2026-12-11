@@ -190,6 +190,11 @@ so the concept of an 'unavailable' trace event no longer exists.
 The ``ignore-unavailable`` parameter in ``trace-event-set-state``
 thus has no effect and should no longer be used.
 
+``query-machines`` return value member ``alias`` (since 12.0)
+'''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''
+
+Use member ``aliases`` instead.
+
 Human Machine Protocol (HMP) commands
 -------------------------------------
 
