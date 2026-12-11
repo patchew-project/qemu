@@ -83,11 +83,6 @@ static inline size_t tlb_n_entries(CPUTLBDescFast *fast)
     return (fast->mask >> CPU_TLB_ENTRY_BITS) + 1;
 }
 
-static inline size_t sizeof_tlb(CPUTLBDescFast *fast)
-{
-    return fast->mask + (1 << CPU_TLB_ENTRY_BITS);
-}
-
 static inline uint64_t tlb_read_idx(const CPUTLBEntry *entry,
                                     MMUAccessType access_type)
 {
@@ -274,7 +269,13 @@ static void tlb_mmu_resize_locked(CPUTLBDesc *desc, CPUTLBDescFast *fast,
 static void tlbfast_flush_locked(CPUTLBDesc *desc, CPUTLBDescFast *fast)
 {
     desc->n_used_entries = 0;
-    memset(fast->table, -1, sizeof_tlb(fast));
+    for (size_t i = 0, n = tlb_n_entries(fast); i < n; ++i) {
+        CPUTLBEntry *e = &fast->table[i];
+        e->addr_read = -1;
+        e->addr_write = -1;
+        e->addend = 0;
+        e->tree = NULL;
+    }
 }
 
 static CPUTLBEntryTree *tlbtree_lookup_range(CPUTLBDesc *desc, vaddr s, vaddr l)
@@ -455,7 +456,10 @@ static bool tlb_flush_entry_mask_locked(CPUTLBEntry *tlb_entry,
                                         vaddr mask)
 {
     if (tlb_hit_page_mask_anyprot(tlb_entry, page, mask)) {
-        memset(tlb_entry, -1, sizeof(*tlb_entry));
+        tlb_entry->addr_read = -1;
+        tlb_entry->addr_write = -1;
+        tlb_entry->addend = 0;
+        tlb_entry->tree = NULL;
         return true;
     }
     return false;
@@ -1139,6 +1143,7 @@ void tlb_set_page_full(CPUState *cpu, int mmu_idx,
 
     /* Now calculate the new entry */
     node->copy.addend = addend - addr_page;
+    node->copy.tree = node;
 
     if (wp_flags & BP_MEM_READ) {
         read_flags |= TLB_WATCHPOINT;
@@ -1274,7 +1279,6 @@ static bool tlb_lookup(CPUState *cpu, TLBLookupOutput *o,
     MemOp memop = probe ? 0 : i->memop_probe;
     int flags = TLB_FLAGS_MASK & ~TLB_FORCE_SLOW;
     CPUTLBEntry *entry = NULL;
-    CPUTLBEntryFull *full = NULL;
     CPUTLBEntryTree *node;
 
     o->did_tlb_fill = false;
@@ -1282,8 +1286,8 @@ static bool tlb_lookup(CPUState *cpu, TLBLookupOutput *o,
     /* Primary lookup in the fast tlb, data only. */
     if (access_type != MMU_INST_FETCH) {
         entry = tlbfast_entry(fast, addr);
-        full = &desc->fulltlb[tlbfast_index(fast, addr)];
         if (tlb_hit(tlb_read_idx(entry, access_type), addr)) {
+            node = entry->tree;
             goto found_data;
         }
     }
@@ -1293,6 +1297,7 @@ static bool tlb_lookup(CPUState *cpu, TLBLookupOutput *o,
     if (node) {
         if (access_type == MMU_INST_FETCH) {
             if (node->full.prot & PAGE_EXEC) {
+                entry = &node->copy;
                 goto found_code;
             }
         } else {
@@ -1301,7 +1306,6 @@ static bool tlb_lookup(CPUState *cpu, TLBLookupOutput *o,
                 qemu_spin_lock(&cpu->neg.tlb.c.lock);
                 copy_tlb_helper_locked(entry, &node->copy);
                 qemu_spin_unlock(&cpu->neg.tlb.c.lock);
-                *full = node->full;
                 goto found_data;
             }
         }
@@ -1318,23 +1322,20 @@ static bool tlb_lookup(CPUState *cpu, TLBLookupOutput *o,
     /* Find the node just inserted by tlb_fill_align. */
     node = tlbtree_lookup_addr(desc, addr);
     tcg_debug_assert(node);
+    entry = &node->copy;
 
     if (access_type != MMU_INST_FETCH) {
-        full = &node->full;
-        entry = &node->copy;
         goto found_data;
     }
 
  found_code:
-    full = &node->full;
-    entry = &node->copy;
-    flags = full->slow_flags[MMU_DATA_LOAD] & TLB_MMIO;
+    flags = node->full.slow_flags[MMU_DATA_LOAD] & TLB_MMIO;
     goto done;
 
  found_data:
     flags = TLB_FLAGS_MASK & ~TLB_FORCE_SLOW;
     flags &= tlb_read_idx(entry, access_type);
-    flags |= full->slow_flags[access_type];
+    flags |= node->full.slow_flags[access_type];
 
     if (o->did_tlb_fill) {
         /*
@@ -1353,7 +1354,7 @@ static bool tlb_lookup(CPUState *cpu, TLBLookupOutput *o,
 
  done:
     o->flags = flags;
-    o->full = full;
+    o->full = &node->full;
     o->haddr = (void *)((uintptr_t)addr + entry->addend);
     return true;
 }
@@ -1624,7 +1625,6 @@ bool tlb_plugin_lookup(CPUState *cpu, vaddr addr, int mmu_idx,
                        bool is_store, struct qemu_plugin_hwaddr *data)
 {
     CPUTLBEntry *tlbe = tlb_entry(cpu, mmu_idx, addr);
-    uintptr_t index = tlb_index(cpu, mmu_idx, addr);
     MMUAccessType access_type = is_store ? MMU_DATA_STORE : MMU_DATA_LOAD;
     uint64_t tlb_addr = tlb_read_idx(tlbe, access_type);
     CPUTLBEntryFull *full;
@@ -1633,7 +1633,7 @@ bool tlb_plugin_lookup(CPUState *cpu, vaddr addr, int mmu_idx,
         return false;
     }
 
-    full = &cpu->neg.tlb.d[mmu_idx].fulltlb[index];
+    full = &tlbe->tree->full;
     data->phys_addr = full->phys_addr | (addr & ~TARGET_PAGE_MASK);
 
     /* We must have an iotlb entry for MMIO */
