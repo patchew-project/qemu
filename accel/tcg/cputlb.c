@@ -882,15 +882,13 @@ void tlb_unprotect_code(ram_addr_t ram_addr)
  *
  * Called with tlb_c.lock held.
  */
-static void tlb_reset_dirty_range_locked(CPUTLBEntryFull *full, CPUTLBEntry *ent,
-                                         uintptr_t start, uintptr_t length)
+static void tlb_reset_dirty_range_locked(CPUTLBEntry *ent, uintptr_t start,
+                                         uintptr_t length)
 {
-    const uintptr_t addr = ent->addr_write;
-    int flags = addr | full->slow_flags[MMU_DATA_STORE];
+    const uintptr_t addr = qatomic_read(&ent->addr_write);
 
-    flags &= TLB_INVALID_MASK | TLB_MMIO | TLB_DISCARD_WRITE | TLB_NOTDIRTY;
-    if (flags == 0) {
-        uintptr_t host = (addr & TARGET_PAGE_MASK) + ent->addend;
+    if (!(addr & (TLB_INVALID_MASK | TLB_NOTDIRTY))) {
+        uintptr_t host = (addr & ~TLB_FLAGS_MASK) + ent->addend;
         if ((host - start) < length) {
             qatomic_set(&ent->addr_write, addr | TLB_NOTDIRTY);
         }
@@ -919,17 +917,14 @@ void tlb_reset_dirty(CPUState *cpu, uintptr_t start, uintptr_t length)
     for (mmu_idx = 0; mmu_idx < NB_MMU_MODES; mmu_idx++) {
         CPUTLBDesc *desc = &cpu->neg.tlb.d[mmu_idx];
         CPUTLBDescFast *fast = cpu_tlb_fast(cpu, mmu_idx);
-        unsigned int n = tlb_n_entries(fast);
-        unsigned int i;
 
-        for (i = 0; i < n; i++) {
-            tlb_reset_dirty_range_locked(&desc->fulltlb[i], &fast->table[i],
-                                         start, length);
+        for (size_t i = 0, n = tlb_n_entries(fast); i < n; i++) {
+            tlb_reset_dirty_range_locked(&fast->table[i], start, length);
         }
 
         for (CPUTLBEntryTree *t = tlbtree_lookup_range(desc, 0, -1); t;
              t = tlbtree_lookup_range_next(t, 0, -1)) {
-            tlb_reset_dirty_range_locked(&t->full, &t->copy, start, length);
+            tlb_reset_dirty_range_locked(&t->copy, start, length);
         }
     }
     qemu_spin_unlock(&cpu->neg.tlb.c.lock);
