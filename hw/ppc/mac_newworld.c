@@ -71,6 +71,7 @@
 #include "qemu/error-report.h"
 #include "system/kvm.h"
 #include "system/reset.h"
+#include "helper_regs.h"
 #include "kvm_ppc.h"
 #include "hw/usb/usb.h"
 #include "hw/core/sysbus.h"
@@ -127,6 +128,11 @@ static void ppc_core99_reset(void *opaque)
     cpu_reset(CPU(cpu));
     /* 970 CPUs want to get their initial IP as part of their boot protocol */
     cpu->env.nip = PROM_BASE + 0x100;
+    /* A system reset puts a CPU with hypervisor state into it */
+    if (!kvm_enabled() && (cpu->env.msr_mask & MSR_HVB)) {
+        cpu->env.msr |= MSR_HVB;
+        hreg_compute_hflags(&cpu->env);
+    }
 }
 
 /* PowerPC Mac99 hardware initialisation */
@@ -164,6 +170,14 @@ static void ppc_core99_init(MachineState *machine)
 
         /* Set time-base frequency to 100 Mhz */
         cpu_ppc_tb_init(env, TBFREQ);
+        /*
+         * The 970 in Apple's machines runs with MSR[HV] set, and LPES0
+         * and LPES1 in HID4 stay 0.  Linux tells this apart from a 970
+         * that can run a partition by whether LPES1 can be set
+         * (969391c58a4e); xnu starts with HV set.  Under KVM the host
+         * decides both.
+         */
+        cpu->lpes_read_only = !kvm_enabled();
         qemu_register_reset(ppc_core99_reset, cpu);
     }
 

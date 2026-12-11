@@ -1532,6 +1532,7 @@ struct ArchCPU {
     int32_t node_id; /* NUMA node this CPU belongs to */
     PPCHash64Options *hash64_opts;
     bool rtas_stopped_state;
+    bool lpes_read_only;    /* HID4 keeps LPES at 0 */
 
     /* Those resources are used only during code translation */
     /* opcode handlers */

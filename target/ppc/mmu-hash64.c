@@ -1232,6 +1232,9 @@ void HELPER(store_970_hid4)(CPUPPCState *env, target_ulong val)
     PowerPCCPU *cpu = env_archcpu(env);
     target_ulong lpcr;
 
+    if (cpu->lpes_read_only) {
+        val &= ~(HID4_970_LPES0 | HID4_970_LPES1);
+    }
     env->spr[SPR_970_HID4] = val;
 
     /* Under a virtual hypervisor the machine owns LPES, not the guest */
