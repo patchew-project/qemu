@@ -1490,6 +1490,13 @@ static void powerpc_excp_books(PowerPCCPU *cpu, int excp)
         lpes0 = !!(env->spr[SPR_LPCR] & LPCR_LPES0);
         if (!lpes0) {
             new_msr |= (target_ulong)MSR_HVB;
+            /*
+             * Power ISA 2.02 Book III 5.5.7 saves the state in SRR0/1
+             * whatever LPES0 is; HSRR0/1 came with 2.06.
+             */
+            if (env->excp_model == POWERPC_EXCP_970) {
+                break;
+            }
             new_msr |= env->msr & ((target_ulong)1 << MSR_RI);
             srr0 = SPR_HSRR0;
             srr1 = SPR_HSRR1;
@@ -2224,10 +2231,13 @@ static int ppc_next_unmasked_interrupt(CPUPPCState *env)
     if (pending_interrupts & PPC_INTERRUPT_EXT) {
         bool lpes0 = !!(lpcr & LPCR_LPES0);
         bool heic = !!(lpcr & LPCR_HEIC);
+        /* Power ISA 2.02 Book III 5.5.7 gates it on MSR[EE] alone */
+        bool ee_only = env->excp_model == POWERPC_EXCP_970;
         /* HEIC blocks delivery to the hypervisor */
         if ((async_deliver && !(heic && FIELD_EX64_HV(env->msr) &&
             !FIELD_EX64(env->msr, MSR, PR))) ||
-            (env->has_hv_mode && !FIELD_EX64_HV(env->msr) && !lpes0)) {
+            (env->has_hv_mode && !ee_only &&
+             !FIELD_EX64_HV(env->msr) && !lpes0)) {
             return PPC_INTERRUPT_EXT;
         }
     }
