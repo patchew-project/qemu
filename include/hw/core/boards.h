@@ -262,6 +262,9 @@ typedef struct {
  * @get_valid_cpu_types:
  *    Returns a list of valid CPU types for this board. May be NULL
  *    if not needed.
+ * @has_loadparm:
+ *    Whether the machine supports use of the 'loadparm' property
+ *    on bootable devices.
  */
 struct MachineClass {
     /*< private >*/
@@ -318,6 +321,7 @@ struct MachineClass {
     bool numa_mem_supported;
     bool auto_enable_numa;
     bool cpu_cluster_has_numa_boundary;
+    bool has_loadparm;
     SMPCompatProps smp_props;
     const char *default_ram_id;
 

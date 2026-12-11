@@ -2891,7 +2891,14 @@ static char *pci_qdev_property_get_loadparm(Object *obj, Error **errp)
 static void pci_qdev_property_set_loadparm(Object *obj, const char *value,
                                        Error **errp)
 {
+    MachineClass *mc = MACHINE_CLASS(
+        object_get_class(OBJECT(current_machine)));
     void *lp_str;
+
+    if (!mc->has_loadparm) {
+        error_setg(errp, "'loadparm' is not supported on this machine type");
+        return;
+    }
 
     if (object_property_get_int(obj, "bootindex", NULL) < 0) {
         error_setg(errp, "'loadparm' is only valid for boot devices");
@@ -2910,14 +2917,11 @@ void pci_qdev_property_add_specifics(DeviceClass *dc)
 {
     ObjectClass *oc = OBJECT_CLASS(dc);
 
-    /* The loadparm property is only supported on s390x */
-    if (target_s390x()) {
-        object_class_property_add_str(oc, "loadparm",
-                                      pci_qdev_property_get_loadparm,
-                                      pci_qdev_property_set_loadparm);
-        object_class_property_set_description(oc, "loadparm",
-                                              "load parameter (s390x only)");
-    }
+    object_class_property_add_str(oc, "loadparm",
+                                  pci_qdev_property_get_loadparm,
+                                  pci_qdev_property_set_loadparm);
+    object_class_property_set_description(oc, "loadparm",
+                                          "load parameter (s390x only)");
 }
 
 MemoryRegion *pci_address_space(PCIDevice *dev)
