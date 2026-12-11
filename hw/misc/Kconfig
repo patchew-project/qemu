@@ -141,6 +141,9 @@ config FSL_IMX95_CCM
     bool
     select IMX_CCM
 
+config FSL_IMX95_SRC
+    bool
+
 config STM32_RCC
     bool
 
