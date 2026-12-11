@@ -22,6 +22,8 @@
 #include "qemu/osdep.h"
 #include "libqtest.h"
 #include "qemu/bswap.h"
+#include "qobject/qdict.h"
+#include "qobject/qlist.h"
 
 #define MSR_HV          (1ull << 60)
 #define SRR1_ILLEGAL    (1ull << 19)    /* Power ISA 2.02 Book III 5.5.9 */
@@ -157,6 +159,93 @@ static const uint32_t prog_reset_c00[] = {
     0x48000000,     /* b . */
 };
 
+/*
+ * Power ISA 2.02 Book III 5.5, Figure 35: an interrupt that sets MSR[HV]
+ * sets MSR[LE] to 0.  On its first entry the 'sc 1' handler sets HID0
+ * bit 19, which QEMU reads as HILE on POWER8, and calls 'sc 1' again.
+ * This runs on POWER7: the 970 and POWER5+ HID0 can only be cleared by
+ * mtspr in QEMU.  The handler starts with a word that is 'b .+8' when
+ * fetched big-endian and a no-op (tdi 0,r0,0x48) when fetched
+ * little-endian; the little-endian path stores 0x5678 at DONE, so that
+ * the test fails at once instead of waiting.
+ */
+static const uint32_t prog_le_c00[] = {
+    0x48000008,     /* b .+8, or tdi 0,r0,0x48 little-endian */
+    0x5c000048,     /* little-endian: b .+0x5c */
+    0x80c02000,     /* lwz r6,0x2000(0) */
+    0x2c060000,     /* cmpwi r6,0 */
+    0x40820024,     /* bne 0xc34 */
+    0x38c00001,     /* li r6,1 */
+    0x90c02000,     /* stw r6,0x2000(0) */
+    0x38600001,     /* li r3,1 */
+    0x786364c6,     /* sldi r3,r3,44 */
+    0x7c70fba6,     /* mtspr 1008,r3 */
+    0x4c00012c,     /* isync */
+    0x44000022,     /* sc 1 */
+    0x48000000,     /* b . */
+    0x7ca000a6,     /* 0xc34: mfmsr r5 */
+    0xf8a00108,     /* std r5,0x108(0) */
+    0x38801234,     /* li r4,0x1234 */
+    0x90800100,     /* stw r4,0x100(0) */
+    0x48000000,     /* b . */
+};
+
+static const uint32_t prog_le_c60[] = {
+    0x78568038,     /* little-endian: li r4,0x5678 */
+    0x00018090,     /* little-endian: stw r4,0x100(0) */
+    0x00000048,     /* little-endian: b . */
+};
+
+/*
+ * Power ISA 2.02 Book III 5.5.7: an External interrupt is taken only
+ * when MSR[EE]=1, saves the state in SRR0 and SRR1, and with LPES0=0
+ * sets MSR[HV].  The handler for 'sc 1' puts a marker into HSRR0 and
+ * returns to 0x200 in supervisor state with EE=0, which stores 1 at
+ * STOPPED and waits for the test to store 1 at PASS before setting EE.
+ */
+#define HSRR0_MARK      0xd00
+#define EXT_SRR1        0x110
+#define EXT_HSRR0       0x118
+#define EXT_MSR         0x120
+#define MSR_EE          (1ull << 15)
+#define PPC970_INPUT_INT 5
+
+static const uint32_t prog_ext_c00[] = {
+    0x38600d00,     /* li r3,0xd00 */
+    0x7c7a4ba6,     /* mtspr HSRR0,r3 */
+    0x38600200,     /* li r3,0x200 */
+    0x7c7a03a6,     /* mtsrr0 r3 */
+    0x38800000,     /* li r4,0 */
+    0x7c9b03a6,     /* mtsrr1 r4 */
+    0x4c000024,     /* rfid */
+};
+
+static const uint32_t prog_ext_200[] = {
+    0x38c00001,     /* li r6,1 */
+    0x90c02004,     /* stw r6,0x2004(0) */
+    0x80c02000,     /* 0x208: lwz r6,0x2000(0) */
+    0x2c060000,     /* cmpwi r6,0 */
+    0x4182fff8,     /* beq 0x208 */
+    0x38e00000,     /* li r7,0 */
+    0x60e78000,     /* ori r7,r7,0x8000 */
+    0x7ce10164,     /* mtmsrd r7,1 */
+    0x48000000,     /* 0x220: b . */
+};
+
+static const uint32_t prog_ext_500[] = {
+    0x7cba02a6,     /* mfsrr0 r5 */
+    0xf8a00108,     /* std r5,0x108(0) */
+    0x7cbb02a6,     /* mfsrr1 r5 */
+    0xf8a00110,     /* std r5,0x110(0) */
+    0x7cba4aa6,     /* mfspr r5,HSRR0 */
+    0xf8a00118,     /* std r5,0x118(0) */
+    0x7ca000a6,     /* mfmsr r5 */
+    0xf8a00120,     /* std r5,0x120(0) */
+    0x38801234,     /* li r4,0x1234 */
+    0x90800100,     /* stw r4,0x100(0) */
+    0x48000000,     /* b . */
+};
+
 static void put_insns(uint8_t *mem, uint32_t addr, const uint32_t *insns,
                       size_t n)
 {
@@ -172,6 +261,14 @@ static void wait_for(QTestState *qts, uint32_t addr, uint32_t val)
         g_usleep(10000);
     }
     g_assert_cmphex(qtest_readl(qts, addr), ==, val);
+}
+
+static void wait_nonzero(QTestState *qts, uint32_t addr)
+{
+    /* Wait at most 600 seconds, as prom-env-test does */
+    for (int i = 0; i < 60000 && !qtest_readl(qts, addr); i++) {
+        g_usleep(10000);
+    }
 }
 
 static QTestState *start_prog(const char *cpu, const uint8_t *code)
@@ -277,6 +374,66 @@ static void test_lpes1_reset(void)
     qtest_quit(qts);
 }
 
+static void test_hv_le(const void *data)
+{
+    g_autofree uint8_t *mem = g_malloc0(PROG_SIZE);
+    QTestState *qts;
+
+    put_insns(mem, 0, prog_lpes_0, ARRAY_SIZE(prog_lpes_0));
+    put_insns(mem, 0xc00, prog_le_c00, ARRAY_SIZE(prog_le_c00));
+    put_insns(mem, 0xc60, prog_le_c60, ARRAY_SIZE(prog_le_c60));
+
+    qts = start_prog(data, mem);
+    wait_nonzero(qts, DONE);
+    g_assert_cmphex(qtest_readl(qts, DONE), ==, DONE_MAGIC);
+    g_assert_cmphex(qtest_readq(qts, RESULT) & (MSR_HV | 1), ==, MSR_HV);
+    qtest_quit(qts);
+}
+
+static char *cpu_qom_path(QTestState *qts)
+{
+    QDict *resp = qtest_qmp(qts, "{ 'execute': 'query-cpus-fast' }");
+    QList *cpus = qdict_get_qlist(resp, "return");
+    QDict *cpu = qobject_to(QDict, qlist_peek(cpus));
+    char *path = g_strdup(qdict_get_str(cpu, "qom-path"));
+
+    qobject_unref(resp);
+    return path;
+}
+
+static void test_ext_970(void)
+{
+    g_autofree uint8_t *mem = g_malloc0(PROG_SIZE);
+    g_autofree char *cpu = NULL;
+    QTestState *qts;
+    uint64_t srr0;
+
+    put_insns(mem, 0, prog_lpes_0, ARRAY_SIZE(prog_lpes_0));
+    put_insns(mem, 0x200, prog_ext_200, ARRAY_SIZE(prog_ext_200));
+    put_insns(mem, 0x500, prog_ext_500, ARRAY_SIZE(prog_ext_500));
+    put_insns(mem, 0xc00, prog_ext_c00, ARRAY_SIZE(prog_ext_c00));
+
+    qts = start_prog("970", mem);
+    wait_for(qts, STOPPED, 1);
+    cpu = cpu_qom_path(qts);
+    qtest_set_irq_in(qts, cpu, NULL, PPC970_INPUT_INT, 1);
+
+    /* Held while MSR[EE]=0, even with HV=0 and LPES0=0 */
+    g_usleep(500000);
+    g_assert_cmphex(qtest_readl(qts, DONE), ==, 0);
+
+    qtest_writel(qts, PASS, 1);
+    wait_for(qts, DONE, DONE_MAGIC);
+    srr0 = qtest_readq(qts, RESULT);
+    g_assert_cmphex(srr0, >=, 0x208);
+    g_assert_cmphex(srr0, <=, 0x220);
+    g_assert_cmphex(qtest_readq(qts, EXT_SRR1) & (MSR_EE | MSR_HV), ==,
+                    MSR_EE);
+    g_assert_cmphex(qtest_readq(qts, EXT_HSRR0), ==, HSRR0_MARK);
+    g_assert_cmphex(qtest_readq(qts, EXT_MSR) & MSR_HV, ==, MSR_HV);
+    qtest_quit(qts);
+}
+
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL);
@@ -309,6 +466,10 @@ int main(int argc, char **argv)
     if (qtest_has_cpu_model("970")) {
         qtest_add_func("/ppc/hv/lpes1/970/reset", test_lpes1_reset);
         qtest_add_func("/ppc/hv/hid4-priv/970", test_hid4_priv);
+        qtest_add_func("/ppc/hv/external/970", test_ext_970);
+    }
+    if (qtest_has_cpu_model("power7")) {
+        qtest_add_data_func("/ppc/hv/le/power7", "power7", test_hv_le);
     }
 
     return g_test_run();
