@@ -96,8 +96,9 @@ static inline uint64_t tlb_read_idx(const CPUTLBEntry *entry,
                       MMU_DATA_LOAD * sizeof(uintptr_t));
     QEMU_BUILD_BUG_ON(offsetof(CPUTLBEntry, addr_write) !=
                       MMU_DATA_STORE * sizeof(uintptr_t));
-    QEMU_BUILD_BUG_ON(offsetof(CPUTLBEntry, addr_code) !=
-                      MMU_INST_FETCH * sizeof(uintptr_t));
+
+    tcg_debug_assert(access_type == MMU_DATA_LOAD ||
+                     access_type == MMU_DATA_STORE);
 
     const uintptr_t *ptr = &entry->addr_idx[access_type];
     /* ofs might correspond to .addr_write, so use qatomic_read */
@@ -445,8 +446,7 @@ static bool tlb_hit_page_mask_anyprot(CPUTLBEntry *tlb_entry,
     mask &= TARGET_PAGE_MASK | TLB_INVALID_MASK;
 
     return (page == (tlb_entry->addr_read & mask) ||
-            page == (tlb_addr_write(tlb_entry) & mask) ||
-            page == (tlb_entry->addr_code & mask));
+            page == (tlb_addr_write(tlb_entry) & mask));
 }
 
 /* Called with tlb_c.lock held */
@@ -1140,9 +1140,6 @@ void tlb_set_page_full(CPUState *cpu, int mmu_idx,
     /* Now calculate the new entry */
     node->copy.addend = addend - addr_page;
 
-    tlb_set_compare(full, &node->copy, addr_page, read_flags,
-                    MMU_INST_FETCH, prot & PAGE_EXEC);
-
     if (wp_flags & BP_MEM_READ) {
         read_flags |= TLB_WATCHPOINT;
     }
@@ -1273,35 +1270,40 @@ static bool tlb_lookup(CPUState *cpu, TLBLookupOutput *o,
     CPUTLBDescFast *fast = cpu_tlb_fast(cpu, i->mmu_idx);
     vaddr addr = i->addr;
     MMUAccessType access_type = i->access_type;
-    CPUTLBEntryFull *full;
-    CPUTLBEntryTree *node;
-    CPUTLBEntry *entry;
-    uint64_t cmp;
     bool probe = i->memop_probe < 0;
     MemOp memop = probe ? 0 : i->memop_probe;
     int flags = TLB_FLAGS_MASK & ~TLB_FORCE_SLOW;
+    CPUTLBEntry *entry = NULL;
+    CPUTLBEntryFull *full = NULL;
+    CPUTLBEntryTree *node;
 
     o->did_tlb_fill = false;
 
-    /* Primary lookup in the fast tlb. */
-    entry = tlbfast_entry(fast, addr);
-    full = &desc->fulltlb[tlbfast_index(fast, addr)];
-    cmp = tlb_read_idx(entry, access_type);
-    if (tlb_hit(cmp, addr)) {
-        goto found;
+    /* Primary lookup in the fast tlb, data only. */
+    if (access_type != MMU_INST_FETCH) {
+        entry = tlbfast_entry(fast, addr);
+        full = &desc->fulltlb[tlbfast_index(fast, addr)];
+        if (tlb_hit(tlb_read_idx(entry, access_type), addr)) {
+            goto found_data;
+        }
     }
 
     /* Secondary lookup in the IntervalTree. */
     node = tlbtree_lookup_addr(desc, addr);
     if (node) {
-        cmp = tlb_read_idx(&node->copy, access_type);
-        if (tlb_hit(cmp, addr)) {
-            /* Install the cached entry. */
-            qemu_spin_lock(&cpu->neg.tlb.c.lock);
-            copy_tlb_helper_locked(entry, &node->copy);
-            qemu_spin_unlock(&cpu->neg.tlb.c.lock);
-            *full = node->full;
-            goto found;
+        if (access_type == MMU_INST_FETCH) {
+            if (node->full.prot & PAGE_EXEC) {
+                goto found_code;
+            }
+        } else {
+            if (tlb_hit(tlb_read_idx(&node->copy, access_type), addr)) {
+                /* Install the cached entry. */
+                qemu_spin_lock(&cpu->neg.tlb.c.lock);
+                copy_tlb_helper_locked(entry, &node->copy);
+                qemu_spin_unlock(&cpu->neg.tlb.c.lock);
+                *full = node->full;
+                goto found_data;
+            }
         }
     }
 
@@ -1311,23 +1313,38 @@ static bool tlb_lookup(CPUState *cpu, TLBLookupOutput *o,
         tcg_debug_assert(probe);
         return false;
     }
-
     o->did_tlb_fill = true;
 
-    entry = tlbfast_entry(fast, addr);
-    full = &desc->fulltlb[tlbfast_index(fast, addr)];
-    cmp = tlb_read_idx(entry, access_type);
-    /*
-     * With PAGE_WRITE_INV, we set TLB_INVALID_MASK immediately,
-     * to force the next access through tlb_fill_align.  We've just
-     * called tlb_fill_align, so we know that this entry *is* valid.
-     */
-    flags &= ~TLB_INVALID_MASK;
+    /* Find the node just inserted by tlb_fill_align. */
+    node = tlbtree_lookup_addr(desc, addr);
+    tcg_debug_assert(node);
+
+    if (access_type != MMU_INST_FETCH) {
+        full = &node->full;
+        entry = &node->copy;
+        goto found_data;
+    }
+
+ found_code:
+    full = &node->full;
+    entry = &node->copy;
+    flags = full->slow_flags[MMU_DATA_LOAD] & TLB_MMIO;
     goto done;
 
- found:
-    /* Alignment has not been checked by tlb_fill_align. */
-    {
+ found_data:
+    flags = TLB_FLAGS_MASK & ~TLB_FORCE_SLOW;
+    flags &= tlb_read_idx(entry, access_type);
+    flags |= full->slow_flags[access_type];
+
+    if (o->did_tlb_fill) {
+        /*
+         * With PAGE_WRITE_INV, we set TLB_INVALID_MASK immediately,
+         * to force the next access through tlb_fill_align.  We've just
+         * called tlb_fill_align, so we know that this entry *is* valid.
+         */
+        flags &= ~TLB_INVALID_MASK;
+    } else {
+        /* Alignment has not been checked by tlb_fill_align. */
         int a_bits = memop_tlb_alignment_bits(memop, flags & TLB_CHECK_ALIGNED);
         if (unlikely(addr & ((1 << a_bits) - 1))) {
             cpu_unaligned_access(cpu, addr, access_type, i->mmu_idx, i->ra);
@@ -1335,8 +1352,6 @@ static bool tlb_lookup(CPUState *cpu, TLBLookupOutput *o,
     }
 
  done:
-    flags &= cmp;
-    flags |= full->slow_flags[access_type];
     o->flags = flags;
     o->full = full;
     o->haddr = (void *)((uintptr_t)addr + entry->addend);
