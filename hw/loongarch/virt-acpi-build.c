@@ -36,15 +36,10 @@
 #include "hw/acpi/aml-build.h"
 #include "hw/acpi/hmat.h"
 
+#include "trace.h"
+
 #define ACPI_BUILD_ALIGN_SIZE             0x1000
 #define ACPI_BUILD_TABLE_SIZE             0x20000
-
-#ifdef DEBUG_ACPI_BUILD
-#define ACPI_BUILD_DPRINTF(fmt, ...)        \
-    do {printf("ACPI_BUILD: " fmt, ## __VA_ARGS__); } while (0)
-#else
-#define ACPI_BUILD_DPRINTF(fmt, ...)
-#endif
 
 static void virt_madt_cpu_entry(int uid,
                                 const CPUArchIdList *apic_ids,
@@ -497,7 +492,7 @@ static void acpi_build(AcpiBuildTables *tables, MachineState *machine)
     init_common_fadt_data(&fadt_data);
 
     table_offsets = g_array_new(false, true, sizeof(uint32_t));
-    ACPI_BUILD_DPRINTF("init ACPI tables\n");
+    trace_virt_acpi_build_init();
 
     bios_linker_loader_alloc(tables->linker,
                              ACPI_BUILD_TABLE_FILE, tables_blob,
@@ -677,12 +672,12 @@ void virt_acpi_setup(LoongArchVirtMachineState *lvms)
     AcpiBuildState *build_state;
 
     if (!lvms->fw_cfg) {
-        ACPI_BUILD_DPRINTF("No fw cfg. Bailing out.\n");
+        trace_virt_acpi_build_no_fw_cfg();
         return;
     }
 
     if (!virt_is_acpi_enabled(lvms)) {
-        ACPI_BUILD_DPRINTF("ACPI disabled. Bailing out.\n");
+        trace_virt_acpi_build_disabled_acpi();
         return;
     }
 

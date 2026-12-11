@@ -1,0 +1,6 @@
+# See docs/devel/tracing.rst for syntax documentation.
+
+# virt-acpi-build.c
+virt_acpi_build_init(void) "init ACPI tables"
+virt_acpi_build_no_fw_cfg(void) "bailing out"
+virt_acpi_build_disabled_acpi(void) "bailing out"
