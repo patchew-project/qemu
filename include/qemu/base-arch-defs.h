@@ -9,7 +9,27 @@
 
 #include "qapi/qapi-types-machine.h"
 
+/* Takes an integer value for SYS_EMU_TARGET_xxx constant */
 #define QEMU_ARCH_BIT(target) (1ULL << (target))
+
+#define _QEMU_ARCH_1(a) QEMU_ARCH_BIT(SYS_EMU_TARGET_##a)
+#define _QEMU_ARCH_2(a, ...) (_QEMU_ARCH_1(a) | _QEMU_ARCH_1(__VA_ARGS__))
+#define _QEMU_ARCH_3(a, ...) (_QEMU_ARCH_1(a) | _QEMU_ARCH_2(__VA_ARGS__))
+#define _QEMU_ARCH_4(a, ...) (_QEMU_ARCH_1(a) | _QEMU_ARCH_3(__VA_ARGS__))
+#define _QEMU_ARCH_5(a, ...) (_QEMU_ARCH_1(a) | _QEMU_ARCH_4(__VA_ARGS__))
+#define _QEMU_ARCH_6(a, ...) (_QEMU_ARCH_1(a) | _QEMU_ARCH_5(__VA_ARGS__))
+#define _QEMU_ARCH_7(a, ...) (_QEMU_ARCH_1(a) | _QEMU_ARCH_6(__VA_ARGS__))
+#define _QEMU_ARCH_8(a, ...) (_QEMU_ARCH_1(a) | _QEMU_ARCH_7(__VA_ARGS__))
+
+#define _QEMU_ARCH_SELECT(_1, _2, _3, _4, _5, _6, _7, _8, NAME, ...) NAME
+
+/* Takes a list of SYS_EMU_TARGET_ suffixes */
+#define QEMU_ARCH(...) \
+    (_QEMU_ARCH_SELECT(__VA_ARGS__, \
+                       _QEMU_ARCH_8, _QEMU_ARCH_7, \
+                       _QEMU_ARCH_6, _QEMU_ARCH_5, \
+                       _QEMU_ARCH_4, _QEMU_ARCH_3, \
+                       _QEMU_ARCH_2, _QEMU_ARCH_1)(__VA_ARGS__))
 
 enum {
     QEMU_ARCH_ALPHA =       QEMU_ARCH_BIT(SYS_EMU_TARGET_ALPHA),
