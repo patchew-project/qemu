@@ -142,3 +142,9 @@ vmmouse_request_relative(void) ""
 vmmouse_request_absolute(void) ""
 vmmouse_disable(void) ""
 vmmouse_data(uint32_t size) "data: size=%" PRIu32
+
+# acpi-build.c
+acpi_build_init(void) "init ACPI tables"
+acpi_build_no_fw_cfg(void) "bailing out"
+acpi_build_disabled_build(void) "bailing out"
+acpi_build_disabled_acpi(void) "bailing out"

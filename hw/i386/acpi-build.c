@@ -57,6 +57,8 @@
 #include "system/reset.h"
 #include "hw/hyperv/vmbus-bridge.h"
 
+#include "trace.h"
+
 /* Supported chipsets: */
 #include "hw/southbridge/ich9.h"
 #include "hw/acpi/pcihp.h"
@@ -91,14 +93,6 @@
 #define ACPI_BUILD_ALIGN_SIZE             0x1000
 
 #define ACPI_BUILD_TABLE_SIZE             0x20000
-
-/* #define DEBUG_ACPI_BUILD */
-#ifdef DEBUG_ACPI_BUILD
-#define ACPI_BUILD_DPRINTF(fmt, ...)        \
-    do {printf("ACPI_BUILD: " fmt, ## __VA_ARGS__); } while (0)
-#else
-#define ACPI_BUILD_DPRINTF(fmt, ...)
-#endif
 
 typedef struct AcpiPmInfo {
     bool s3_disabled;
@@ -2081,7 +2075,7 @@ void acpi_build(AcpiBuildTables *tables, MachineState *machine)
 
     table_offsets = g_array_new(false, true /* clear */,
                                         sizeof(uint32_t));
-    ACPI_BUILD_DPRINTF("init ACPI tables\n");
+    trace_acpi_build_init();
 
     bios_linker_loader_alloc(tables->linker,
                              ACPI_BUILD_TABLE_FILE, tables_blob,
@@ -2316,17 +2310,17 @@ void acpi_setup(void)
 #endif
 
     if (!x86ms->fw_cfg) {
-        ACPI_BUILD_DPRINTF("No fw cfg. Bailing out.\n");
+        trace_acpi_build_no_fw_cfg();
         return;
     }
 
     if (!pcms->acpi_build_enabled) {
-        ACPI_BUILD_DPRINTF("ACPI build disabled. Bailing out.\n");
+        trace_acpi_build_disabled_build();
         return;
     }
 
     if (!x86_machine_is_acpi_enabled(X86_MACHINE(pcms))) {
-        ACPI_BUILD_DPRINTF("ACPI disabled. Bailing out.\n");
+        trace_acpi_build_disabled_acpi();
         return;
     }
 
