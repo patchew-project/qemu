@@ -256,9 +256,14 @@ typedef struct NvmeNamespace {
     unsigned int nlbaf;
     size_t       lbasz;
     uint8_t      csi;
+
+    /* unused; kept for migration compatibility */
     uint16_t     status;
     int          attached;
     uint8_t      pif;
+
+    /* non-NULL if namespace is being formatted */
+    struct NvmeFormatAIOCB *format;
 
     struct {
         uint16_t zrwas;

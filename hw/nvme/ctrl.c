@@ -4789,8 +4789,8 @@ static uint16_t nvme_io_cmd(NvmeCtrl *n, NvmeRequest *req)
         return NVME_INVALID_FIELD | NVME_DNR;
     }
 
-    if (ns->status) {
-        return ns->status;
+    if (ns->format) {
+        return NVME_FORMAT_IN_PROGRESS;
     }
 
     if (NVME_CMD_FLAGS_FUSE(req->cmd.flags)) {
@@ -7015,8 +7015,8 @@ static uint16_t nvme_ns_attachment(NvmeCtrl *n, NvmeRequest *req)
         return NVME_INVALID_FIELD | NVME_DNR;
     }
 
-    if (ns->status) {
-        return ns->status;
+    if (ns->format) {
+        return NVME_FORMAT_IN_PROGRESS;
     }
 
     ret = nvme_h2c(n, (uint8_t *)list, 4096, req);
@@ -7168,7 +7168,7 @@ static void nvme_format_ns_cb(void *opaque, int ret)
     }
 
     nvme_format_set(ns, iocb->lbaf, iocb->mset, iocb->pi, iocb->pil);
-    ns->status = 0x0;
+    ns->format = NULL;
     iocb->ns = NULL;
     iocb->offset = 0;
 
@@ -7178,6 +7178,10 @@ done:
 
 static uint16_t nvme_format_check(NvmeNamespace *ns, uint8_t lbaf, uint8_t pi)
 {
+    if (ns->format) {
+        return NVME_FORMAT_IN_PROGRESS;
+    }
+
     if (ns->params.zoned) {
         return NVME_INVALID_FORMAT | NVME_DNR;
     }
@@ -7201,10 +7205,7 @@ static void nvme_do_format(NvmeFormatAIOCB *iocb)
 {
     NvmeRequest *req = iocb->req;
     NvmeCtrl *n = nvme_ctrl(req);
-    uint32_t dw10 = le32_to_cpu(req->cmd.cdw10);
-    uint8_t lbaf = dw10 & 0xf;
-    uint8_t pi = (dw10 >> 5) & 0x7;
-    uint16_t status;
+    NvmeNamespace *ns;
     int i;
 
     if (iocb->ret < 0) {
@@ -7213,8 +7214,9 @@ static void nvme_do_format(NvmeFormatAIOCB *iocb)
 
     if (iocb->broadcast) {
         for (i = iocb->nsid + 1; i <= NVME_MAX_NAMESPACES; i++) {
-            iocb->ns = nvme_ns(n, i);
-            if (iocb->ns) {
+            ns = nvme_ns(n, i);
+            if (ns && ns->format == iocb) {
+                iocb->ns = ns;
                 iocb->nsid = i;
                 break;
             }
@@ -7225,17 +7227,21 @@ static void nvme_do_format(NvmeFormatAIOCB *iocb)
         goto done;
     }
 
-    status = nvme_format_check(iocb->ns, lbaf, pi);
-    if (status) {
-        req->status = status;
-        goto done;
-    }
-
-    iocb->ns->status = NVME_FORMAT_IN_PROGRESS;
     nvme_format_ns_cb(iocb, 0);
     return;
 
 done:
+    for (i = 1; i <= NVME_MAX_NAMESPACES; i++) {
+        ns = nvme_ns(n, i);
+        if (!ns) {
+            continue;
+        }
+
+        if (ns->format == iocb) {
+            ns->format = NULL;
+        }
+    }
+
     iocb->common.cb(iocb->common.opaque, iocb->ret);
     qemu_aio_unref(iocb);
 }
@@ -7279,6 +7285,36 @@ static uint16_t nvme_format(NvmeCtrl *n, NvmeRequest *req)
         if (!iocb->ns) {
             status = NVME_INVALID_FIELD | NVME_DNR;
             goto out;
+        }
+
+        status = nvme_format_check(iocb->ns, lbaf, pi);
+        if (status) {
+            goto out;
+        }
+
+        iocb->ns->format = iocb;
+    } else {
+        NvmeNamespace *ns;
+
+        for (nsid = 1; nsid <= NVME_MAX_NAMESPACES; nsid++) {
+            ns = nvme_ns(n, nsid);
+            if (!ns) {
+                continue;
+            }
+
+            status = nvme_format_check(ns, lbaf, pi);
+            if (status) {
+                goto out;
+            }
+        }
+
+        for (nsid = 1; nsid <= NVME_MAX_NAMESPACES; nsid++) {
+            ns = nvme_ns(n, nsid);
+            if (!ns) {
+                continue;
+            }
+
+            ns->format = iocb;
         }
     }
 

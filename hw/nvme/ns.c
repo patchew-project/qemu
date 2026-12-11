@@ -74,7 +74,7 @@ static int nvme_ns_init(NvmeNamespace *ns, Error **errp)
     int i;
 
     ns->csi = NVME_CSI_NVM;
-    ns->status = 0x0;
+    ns->format = NULL;
 
     ns->id_ns.dlfeat = 0x9;
 
