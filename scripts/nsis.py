@@ -36,6 +36,15 @@ def find_deps(exe_or_dll, search_path, analyzed_deps):
             continue
 
         analyzed_deps.add(dep)
+
+        # Special case: sdl2-compat loads SDL3.dll at runtime via LoadLibrary
+        # which objdump doesn't detect. We need to explicitly check for it.
+        if dep.upper() == "SDL2.DLL":
+            sdl3_dll = os.path.join(search_path, "SDL3.dll")
+            if os.path.exists(sdl3_dll) and "SDL3.dll" not in analyzed_deps:
+                analyzed_deps.add("SDL3.dll")
+                deps.append(sdl3_dll)
+
         # locate the dll dependencies recursively
         analyzed_deps, rdeps = find_deps(dll, search_path, analyzed_deps)
         deps.extend(rdeps)
