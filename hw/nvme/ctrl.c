@@ -3256,6 +3256,11 @@ static void nvme_do_copy(NvmeCopyAIOCB *iocb)
     uint32_t dnsid = le32_to_cpu(req->cmd.nsid);
     uint32_t snsid = dnsid;
 
+    if (iocb->sns) {
+        iocb->sns->io_outstanding--;
+        iocb->sns = NULL;
+    }
+
     if (iocb->ret < 0) {
         goto done;
     }
@@ -3273,13 +3278,18 @@ static void nvme_do_copy(NvmeCopyAIOCB *iocb)
                 status = NVME_INVALID_NSID | NVME_DNR;
                 goto invalid;
             }
-            iocb->sns = nvme_ns(iocb->n, snsid);
-            if (unlikely(!iocb->sns)) {
+            sns = nvme_ns(iocb->n, snsid);
+            if (unlikely(!sns)) {
                 status = NVME_INVALID_FIELD | NVME_DNR;
                 goto invalid;
             }
+
+            if (sns->format) {
+                status = NVME_FORMAT_IN_PROGRESS;
+                goto invalid;
+            }
         } else {
-            iocb->sns = dns;
+            sns = dns;
 
             if (((slba + nlb) > iocb->slba) &&
                 ((slba + nlb) < (iocb->slba + iocb->tcl))) {
@@ -3290,9 +3300,9 @@ static void nvme_do_copy(NvmeCopyAIOCB *iocb)
     } else {
         nvme_copy_source_range_parse(iocb->ranges, iocb->idx, iocb->format,
                                      &slba, &nlb, NULL, NULL, NULL, NULL);
+        sns = dns;
     }
 
-    sns = iocb->sns;
     if ((snsid == dnsid) && NVME_ID_NS_DPS_TYPE(sns->id_ns.dps) &&
         ((prinfor & NVME_PRINFO_PRACT) != (prinfow & NVME_PRINFO_PRACT))) {
         status = NVME_INVALID_FIELD | NVME_DNR;
@@ -3388,6 +3398,9 @@ static void nvme_do_copy(NvmeCopyAIOCB *iocb)
     assert(len <= blen);
     qemu_iovec_add(&iocb->iov, iocb->bounce, len);
 
+    sns->io_outstanding++;
+    iocb->sns = sns;
+
     block_acct_start(blk_get_stats(sns->blkconf.blk), &iocb->acct.read, len,
                      BLOCK_ACCT_READ);
 
@@ -3479,7 +3492,7 @@ static uint16_t nvme_copy(NvmeCtrl *n, NvmeRequest *req)
     qemu_iovec_init(&iocb->iov, 1);
 
     req->aiocb = &iocb->common;
-    iocb->sns = req->ns;
+    iocb->sns = NULL;
     iocb->n = n;
     iocb->bounce = NULL;
     nvme_do_copy(iocb);
