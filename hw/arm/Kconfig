@@ -672,6 +672,25 @@ config FSL_IMX8MM_EVK
     depends on TCG
     select FSL_IMX8MM
 
+config FSL_IMX95
+    bool
+    select ARM_V7M
+    select ARM_GIC
+    select FSL_IMX95_ANALOG
+    select FSL_IMX95_SRC
+    select FSL_IMX95_CCM
+    select IMX_LPUART
+    select IMX_MU
+    select SDHCI
+    select UNIMP
+    select IMX_LPWDT
+
+config FSL_IMX95_EVK
+    bool
+    default y
+    depends on TCG && ARM && AARCH64
+    select FSL_IMX95
+
 config TEGRA241_CMDQV
     bool
     depends on ARM_SMMUV3_ACCEL
