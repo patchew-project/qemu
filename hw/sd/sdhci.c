@@ -1787,11 +1787,17 @@ static void sdhci_bus_class_init(ObjectClass *klass, const void *data)
 }
 
 /* --- qdev i.MX eSDHC --- */
+#define ESDHC_SYS_CTRL                  0x2C
+#define ESDHC_SYS_CTRL_PEREN            BIT(2)
+#define ESDHC_SYS_CTRL_HCKEN            BIT(1)
+#define ESDHC_SYS_CTRL_IPGEN            BIT(0)
 
 #define ESDHC_MIX_CTRL                  0x48
 
 #define ESDHC_VENDOR_SPEC               0xc0
-#define ESDHC_FRC_SDCLK_ON              (1 << 8)
+#define ESDHC_VENDOR_SPEC_FRC_SDCLK_ON  (1 << 8)
+#define ESDHC_VENDOR_SPEC_PEREN         (1 << 13)
+#define ESDHC_VENDOR_SPEC_CKEN          (1 << 14)
 
 #define ESDHC_DLL_CTRL                  0x60
 
@@ -1851,6 +1857,8 @@ static uint64_t esdhc_read(void *opaque, hwaddr offset, unsigned size)
     case ESDHC_VENDOR_SPEC:
         ret = s->vendor_spec;
         break;
+    case ESDHC_SYS_CTRL:
+        return 0x0080800F;
     case ESDHC_DLL_CTRL:
     case ESDHC_TUNE_CTRL_STATUS:
     case ESDHC_UNDOCUMENTED_REG27:
@@ -1879,12 +1887,37 @@ esdhc_write(void *opaque, hwaddr offset, uint64_t val, unsigned size)
     case ESDHC_WTMK_LVL:
         break;
 
+    case ESDHC_SYS_CTRL:
+        if (value & (ESDHC_SYS_CTRL_PEREN |
+                     ESDHC_SYS_CTRL_HCKEN |
+                     ESDHC_SYS_CTRL_IPGEN)) {
+            s->clkcon |= SDHC_CLOCK_INT_STABLE |
+                         SDHC_CLOCK_INT_EN |
+                         SDHC_CLOCK_SDCLK_EN;
+        } else {
+            s->clkcon &= ~(SDHC_CLOCK_INT_STABLE |
+                           SDHC_CLOCK_INT_EN |
+                           SDHC_CLOCK_SDCLK_EN);
+        }
+
+        break;
+
     case ESDHC_VENDOR_SPEC:
         s->vendor_spec = value;
-        if (value & ESDHC_FRC_SDCLK_ON) {
+        if (value & ESDHC_VENDOR_SPEC_FRC_SDCLK_ON) {
             s->prnsts &= ~ESDHC_PRNSTS_CLOCK_GATE_OFF;
         } else {
             s->prnsts |= ESDHC_PRNSTS_CLOCK_GATE_OFF;
+        }
+
+        if (value & (ESDHC_VENDOR_SPEC_PEREN | ESDHC_VENDOR_SPEC_CKEN)) {
+            s->clkcon |= SDHC_CLOCK_INT_STABLE |
+                         SDHC_CLOCK_INT_EN |
+                         SDHC_CLOCK_SDCLK_EN;
+        } else {
+            s->clkcon &= ~(SDHC_CLOCK_INT_STABLE |
+                           SDHC_CLOCK_INT_EN |
+                           SDHC_CLOCK_SDCLK_EN);
         }
         break;
 
