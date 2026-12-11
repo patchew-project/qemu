@@ -166,6 +166,10 @@
 # @aliases: a list of aliases for the machine type name.
 #     The first element will always match @alias (since 12.0)
 #
+# @targets: a list of compatible targets for the machine (since 12.0)
+#      Note that this may include targets that the current
+#      binary is not capable of executing.
+#
 # @is-default: whether the machine is default
 #
 # @cpu-max: maximum number of CPUs supported by the machine type
@@ -201,7 +205,7 @@
 #
 # @unstable: Member @compat-props is experimental.
 #
-# @deprecated: Member @alias is deprecated. Use @aliases instead.
+# @deprecated: Member @alias is deprecated.  Use @aliases instead.
 #
 # Since: 1.2
 ##
@@ -209,6 +213,7 @@
   'data': { 'name': 'str',
             '*alias': { 'type': 'str', 'features': ['deprecated'] },
             '*aliases': ['str'],
+            '*targets': ['SysEmuTarget'],
             '*is-default': 'bool', 'cpu-max': 'int',
             'hotpluggable-cpus': 'bool',  'numa-mem-supported': 'bool',
             'deprecated': 'bool', '*default-cpu-type': 'str',
