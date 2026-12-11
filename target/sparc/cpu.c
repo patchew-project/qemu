@@ -1076,7 +1076,7 @@ static const TCGCPUOps sparc_tcg_ops = {
     .mmu_index = sparc_cpu_mmu_index,
 
 #ifndef CONFIG_USER_ONLY
-    .tlb_fill = sparc_cpu_tlb_fill,
+    .tlb_fill_align = sparc_cpu_tlb_fill_align,
     .pointer_wrap = sparc_pointer_wrap,
     .cpu_exec_interrupt = sparc_cpu_exec_interrupt,
     .cpu_exec_reset = cpu_reset,
