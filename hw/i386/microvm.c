@@ -644,6 +644,7 @@ static void microvm_class_init(ObjectClass *oc, const void *data)
     mc->default_cpu_type = TARGET_DEFAULT_CPU_TYPE;
     mc->nvdimm_supported = false;
     mc->default_ram_id = "microvm.ram";
+    mc->has_virtiomem_legacy_guests = true;
 
     /* Avoid relying too much on kernel components */
     mc->default_kernel_irqchip_split = true;

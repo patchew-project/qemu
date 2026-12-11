@@ -1713,6 +1713,7 @@ static void pc_machine_class_init(ObjectClass *oc, const void *data)
     mc->smp_props.cache_supported[CACHE_LEVEL_AND_TYPE_L2] = true;
     mc->smp_props.cache_supported[CACHE_LEVEL_AND_TYPE_L3] = true;
     mc->default_ram_id = "pc.ram";
+    mc->has_virtiomem_legacy_guests = true;
     pcmc->default_smbios_ep_type = SMBIOS_ENTRY_POINT_TYPE_AUTO;
 
     object_class_property_add(oc, PC_MACHINE_MAX_RAM_BELOW_4G, "size",

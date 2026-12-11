@@ -265,6 +265,10 @@ typedef struct {
  * @has_loadparm:
  *    Whether the machine supports use of the 'loadparm' property
  *    on bootable devices.
+ * @has_virtiomem_legacy_guests:
+ *    Whether the machine needs to support guests with the
+ *    configurable unplugged-inaccessible property for virtio
+ *    devices
  */
 struct MachineClass {
     /*< private >*/
@@ -322,6 +326,7 @@ struct MachineClass {
     bool auto_enable_numa;
     bool cpu_cluster_has_numa_boundary;
     bool has_loadparm;
+    bool has_virtiomem_legacy_guests;
     SMPCompatProps smp_props;
     const char *default_ram_id;
 
