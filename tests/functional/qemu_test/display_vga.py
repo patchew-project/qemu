@@ -47,3 +47,28 @@ class VgaText:
                 self.test.fail(f'timed out waiting for {what}, '
                                f'screen is:\n{screen}')
             time.sleep(0.5)
+
+    def wait_for_colour_bars(self, timeout=60):
+        '''
+        Wait until every cell has the background colour that
+        colour_bar_cells() gives it. Characters are not compared:
+        the guest prints its prompt over the picture.
+        '''
+        want = self._backgrounds(self.colour_bar_cells())
+        self._wait_for(
+            lambda: self._backgrounds(self.read_memory()) == want,
+            'colour bars', timeout)
+
+    @staticmethod
+    def colour_bar_cells():
+        '''
+        Text buffer content of a test picture: spaces whose background
+        colours form 8 vertical bars of 10 columns.
+        '''
+        row = b''.join(bytes([0x20, (col * 8 // VgaText.COLS) << 4 | 0x07])
+                       for col in range(VgaText.COLS))
+        return row * VgaText.ROWS
+
+    @staticmethod
+    def _backgrounds(cells):
+        return [attr >> 4 for attr in cells[1::2]]
