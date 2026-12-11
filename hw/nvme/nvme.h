@@ -265,6 +265,8 @@ typedef struct NvmeNamespace {
     /* non-NULL if namespace is being formatted */
     struct NvmeFormatAIOCB *format;
 
+    unsigned int io_outstanding;
+
     struct {
         uint16_t zrwas;
         uint16_t zrwafg;

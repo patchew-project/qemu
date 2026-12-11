@@ -1599,6 +1599,10 @@ static void nvme_enqueue_req_completion(NvmeCQueue *cq, NvmeRequest *req)
                                       req->status, req->cmd.opcode);
     }
 
+    if (req->ns) {
+        req->ns->io_outstanding--;
+    }
+
     nvme_sg_unmap(&req->sg);
 
     QTAILQ_REMOVE(&req->sq->out_req_list, req, entry);
@@ -4798,6 +4802,7 @@ static uint16_t nvme_io_cmd(NvmeCtrl *n, NvmeRequest *req)
     }
 
     req->ns = ns;
+    ns->io_outstanding++;
 
     switch (ns->csi) {
     case NVME_CSI_NVM:
@@ -7180,6 +7185,10 @@ static uint16_t nvme_format_check(NvmeNamespace *ns, uint8_t lbaf, uint8_t pi)
 {
     if (ns->format) {
         return NVME_FORMAT_IN_PROGRESS;
+    }
+
+    if (ns->io_outstanding) {
+        return NVME_CMD_SEQ_ERROR;
     }
 
     if (ns->params.zoned) {
