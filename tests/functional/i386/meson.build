@@ -5,6 +5,7 @@ tests_i386_system_quick = [
 ]
 
 tests_i386_system_thorough = [
+  'msdos_vga_dma',
   'replay',
   'tuxrun',
 ]

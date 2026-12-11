@@ -2137,6 +2137,7 @@ F: include/hw/isa/superio.h
 F: include/hw/timer/hpet.h
 F: include/hw/timer/i8254*
 F: include/hw/rtc/mc146818rtc*
+F: tests/functional/i386/test_msdos_vga_dma.py
 
 microvm
 M: Sergio Lopez <slp@redhat.com>
