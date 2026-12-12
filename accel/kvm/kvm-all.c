@@ -1478,13 +1478,40 @@ static QLIST_HEAD(, HWPoisonPage) hwpoison_page_list =
 
 static void kvm_unpoison_all(void *param)
 {
+    KVMState *s = kvm_state;
     HWPoisonPage *page, *next_page;
+    bool was_running;
+
+    s->restart_after_unpoison = false;
+
+    if (QLIST_EMPTY(&hwpoison_page_list)) {
+        return;
+    }
+
+    was_running = runstate_is_running();
+
+    if (vm_stop(RUN_STATE_PAUSED) < 0) {
+        error_report("Failed to stop VM before unpoisoning RAM");
+        return;
+    }
 
     QLIST_FOREACH_SAFE(page, &hwpoison_page_list, list, next_page) {
         QLIST_REMOVE(page, list);
         qemu_ram_remap(page->ram_addr);
         g_free(page);
     }
+
+    s->restart_after_unpoison = was_running;
+}
+
+/* Return and clear a restart request from accelerator reset handling. */
+static bool kvm_take_reset_restart_request(AccelState *as)
+{
+    KVMState *s = KVM_STATE(as);
+    bool restart = s->restart_after_unpoison;
+
+    s->restart_after_unpoison = false;
+    return restart;
 }
 
 void kvm_hwpoison_page_add(ram_addr_t ram_addr)
@@ -4295,6 +4322,7 @@ static void kvm_accel_class_init(ObjectClass *oc, const void *data)
     ac->rebuild_guest = kvm_reset_vmfd;
     ac->has_memory = kvm_accel_has_memory;
     ac->allowed = &kvm_allowed;
+    ac->take_reset_restart_request = kvm_take_reset_restart_request;
 
     object_class_property_add_enum(oc, "kernel-irqchip", "on|off|split",
                                    &OnOffSplit_type_info, NULL,

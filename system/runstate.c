@@ -1044,9 +1044,22 @@ static bool main_loop_should_exit(int *status)
     }
     request = qemu_reset_requested();
     if (request) {
+        AccelState *as = current_accel();
+        AccelClass *ac = ACCEL_GET_CLASS(as);
+        bool restart = false;
+
         pause_all_vcpus();
         qemu_system_reset(request);
+
+        if (ac->take_reset_restart_request) {
+            restart = ac->take_reset_restart_request(as);
+        }
+        if (restart && runstate_check(RUN_STATE_PAUSED)) {
+            vm_prepare_start(false);
+        }
+
         resume_all_vcpus();
+
         /*
          * runstate can change in pause_all_vcpus()
          * as iothread mutex is unlocked

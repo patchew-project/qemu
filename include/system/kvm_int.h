@@ -168,6 +168,7 @@ struct KVMState
     uint16_t xen_evtchn_max_pirq;
     char *device;
     OnOffAuto honor_guest_pat;
+    bool restart_after_unpoison;
 };
 
 void kvm_memory_listener_register(KVMState *s, KVMMemoryListener *kml,

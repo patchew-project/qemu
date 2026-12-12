@@ -34,6 +34,7 @@ struct AccelClass {
 
     /* system related hooks */
     void (*setup_post)(AccelState *as);
+    bool (*take_reset_restart_request)(AccelState *as);
     void (*pre_resume_vm)(AccelState *as, bool step_pending);
     bool (*has_memory)(AccelState *accel, AddressSpace *as,
                        hwaddr start_addr, hwaddr size);
