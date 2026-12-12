@@ -107,6 +107,17 @@ static const uint8_t kernel_nrf51[] = {
     0x1c, 0x25, 0x00, 0x40                  /* 0x4000251c = UART TXD */
 };
 
+static const uint8_t kernel_sf2[] = {
+    0x00, 0x00, 0x01, 0x20,                 /* Stack top address */
+    0x09, 0x00, 0x00, 0x00,                 /* Reset handler address */
+    0x02, 0x48,                             /* ldr  r0, [pc, #8] Get UART0 */
+    0x54, 0x21,                             /* movs r1, #'T' */
+    0x01, 0x70,                             /* strb r1, [r0] */
+    0xfe, 0xe7,                             /* b . */
+    0x00, 0xbf, 0x00, 0xbf,                 /* nop; nop (literal alignment) */
+    0x00, 0x00, 0x00, 0x40                  /* UART0 */
+};
+
 static const uint8_t kernel_stm32vldiscovery[] = {
     0x00, 0x00, 0x00, 0x00,                 /* Stack top address */
     0x1d, 0x00, 0x00, 0x00,                 /* Reset handler address */
@@ -199,6 +210,7 @@ static const testdef_t tests[] = {
     { "aarch64", "virt", "-cpu max", "TT", sizeof(kernel_aarch64),
       kernel_aarch64 },
     { "arm", "microbit", "", "T", sizeof(kernel_nrf51), kernel_nrf51 },
+    { "arm", "emcraft-sf2", "", "T", sizeof(kernel_sf2), kernel_sf2 },
     { "arm", "stm32vldiscovery", "", "T",
       sizeof(kernel_stm32vldiscovery), kernel_stm32vldiscovery },
     { "hexagon", "virt", "", "TT", sizeof(bios_hexagon), NULL,
