@@ -58,6 +58,20 @@ static const int spi_irq[MSF2_NUM_SPIS] = { 2, 3 };
 static const int uart_irq[MSF2_NUM_UARTS] = { 10, 11 };
 static const int timer_irq[MSF2_NUM_TIMERS] = { 14, 15 };
 
+static const UnimplementedDeviceConfig msf2_unimp_devs[] = {
+    { "i2c_0", "i2c_0", 0x40002000, 0x1000, -1000 },
+    { "dma", "dma", 0x40003000, 0x1000, -1000 },
+    { "watchdog", "watchdog", 0x40005000, 0x1000, -1000 },
+    { "i2c_1", "i2c_1", 0x40012000, 0x1000, -1000 },
+    { "gpio", "gpio", 0x40013000, 0x1000, -1000 },
+    { "hs-dma", "hs-dma", 0x40014000, 0x1000, -1000 },
+    { "can", "can", 0x40015000, 0x1000, -1000 },
+    { "rtc", "rtc", 0x40017000, 0x1000, -1000 },
+    { "apb_config", "apb_config", 0x40020000, 0x10000, -1000 },
+    { "usb", "usb", 0x40043000, 0x1000, -1000 },
+    { }
+};
+
 static void m2sxxx_soc_initfn(Object *obj)
 {
     MSF2State *s = MSF2_SOC(obj);
@@ -210,16 +224,7 @@ static void m2sxxx_soc_realize(DeviceState *dev_soc, Error **errp)
                        qdev_get_gpio_in(armv7m, MSF2_EMAC_IRQ));
 
     /* Below devices are not modelled yet. */
-    create_unimplemented_device("i2c_0", 0x40002000, 0x1000);
-    create_unimplemented_device("dma", 0x40003000, 0x1000);
-    create_unimplemented_device("watchdog", 0x40005000, 0x1000);
-    create_unimplemented_device("i2c_1", 0x40012000, 0x1000);
-    create_unimplemented_device("gpio", 0x40013000, 0x1000);
-    create_unimplemented_device("hs-dma", 0x40014000, 0x1000);
-    create_unimplemented_device("can", 0x40015000, 0x1000);
-    create_unimplemented_device("rtc", 0x40017000, 0x1000);
-    create_unimplemented_device("apb_config", 0x40020000, 0x10000);
-    create_unimplemented_device("usb", 0x40043000, 0x1000);
+    create_unimplemented_devices(OBJECT(s), system_memory, msf2_unimp_devs);
 }
 
 static const Property m2sxxx_soc_properties[] = {
