@@ -15,6 +15,7 @@
  */
 #include "qemu/osdep.h"
 #include "qemu/bitops.h"
+#include "qemu/log.h"
 #include "qemu/module.h"
 #include "system/watchdog.h"
 #include "migration/vmstate.h"
@@ -88,6 +89,9 @@ static uint64_t k230_wdt_read(void *opaque, hwaddr addr, unsigned int size)
             value = s->current_count;
         }
         break;
+    case K230_WDT_CRR:
+        value = 0; /* Write-only; reads return 0 */
+        break;
     case K230_WDT_STAT:
         value = s->stat;
         break;
@@ -122,7 +126,9 @@ static uint64_t k230_wdt_read(void *opaque, hwaddr addr, unsigned int size)
         value = K230_WDT_COMP_TYPE_VAL;
         break;
     default:
-        /* Other registers return 0 */
+        qemu_log_mask(LOG_GUEST_ERROR,
+                      "%s: bad read offset 0x%" HWADDR_PRIx "\n",
+                      TYPE_K230_WDT, addr);
         break;
     }
 
@@ -216,7 +222,10 @@ static void k230_wdt_write(void *opaque, hwaddr addr,
         break;
 
     default:
-        /* Read-only registers, ignore writes */
+        qemu_log_mask(LOG_GUEST_ERROR,
+                      "%s: bad write offset 0x%" HWADDR_PRIx
+                      " value 0x%" PRIx64 "\n",
+                      TYPE_K230_WDT, addr, value);
         break;
     }
 }

@@ -340,12 +340,6 @@ static void k230_soc_realize(DeviceState *dev, Error **errp)
     create_unimplemented_device("timer", memmap[K230_DEV_TIMER].base,
                                 memmap[K230_DEV_TIMER].size);
 
-    create_unimplemented_device("wdt0", memmap[K230_DEV_WDT0].base,
-                                memmap[K230_DEV_WDT0].size);
-
-    create_unimplemented_device("wdt1", memmap[K230_DEV_WDT1].base,
-                                memmap[K230_DEV_WDT1].size);
-
     create_unimplemented_device("ts", memmap[K230_DEV_TS].base,
                                 memmap[K230_DEV_TS].size);
 

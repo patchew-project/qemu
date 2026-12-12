@@ -42,7 +42,7 @@ enum K230WdtRegisters {
     K230_WDT_COMP_TYPE = 0xfc, /* Component Type Register */
 };
 
-#define K230_WDT_MMIO_SIZE 0x100
+#define K230_WDT_MMIO_SIZE 0x800
 
 /* Control Register (WDT_CR) definitions */
 #define K230_WDT_CR_RPL_MASK    0x7        /* Reset Pulse Length */
