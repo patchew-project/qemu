@@ -67,6 +67,35 @@ int qemu_madvise(void *addr, size_t len, int advice)
 #endif
 }
 
+bool qemu_page_resident(const void *addr, size_t len)
+{
+#if defined(CONFIG_MINCORE)
+    size_t psize = qemu_real_host_page_size();
+    uintptr_t start = QEMU_ALIGN_DOWN((uintptr_t)addr, psize);
+    uintptr_t end = QEMU_ALIGN_UP((uintptr_t)addr + len, psize);
+    size_t npages = (end - start) / psize;
+    g_autofree unsigned char *vec = g_malloc(npages);
+    size_t i;
+
+    /*
+     * The third argument is unsigned char * on Linux and char * on the
+     * BSDs and macOS; go through void * so that both prototypes are happy.
+     */
+    if (mincore((void *)start, end - start, (void *)vec) < 0) {
+        return true;
+    }
+
+    for (i = 0; i < npages; i++) {
+        if (!(vec[i] & 0x1)) {
+            return false;
+        }
+    }
+    return true;
+#else
+    return true;
+#endif
+}
+
 static int qemu_mprotect__osdep(void *addr, size_t size, int prot)
 {
     g_assert(!((uintptr_t)addr & ~qemu_real_host_page_mask()));

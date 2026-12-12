@@ -804,6 +804,27 @@ static inline intptr_t qemu_real_host_page_mask(void)
     return -(intptr_t)qemu_real_host_page_size();
 }
 
+/**
+ * qemu_page_resident:
+ * @addr: start of the range to query
+ * @len: length of the range to query, in bytes
+ *
+ * Query whether every host page backing [@addr, @addr + @len) is resident
+ * in memory, without faulting any of them in.
+ *
+ * Returns false only when residency could be determined and at least one
+ * page is not resident.  On hosts that cannot answer the question, or for
+ * mappings the query fails on, the range is reported as resident so that
+ * callers fall back to their normal behaviour.
+ *
+ * Note that a page may be reported as not resident because it has never
+ * been populated, because it was discarded (ballooning, MADV_DONTNEED),
+ * or because it was swapped out; the three cases are indistinguishable.
+ * For shared and file-backed mappings this reports page cache residency
+ * rather than the state of this process' page tables.
+ */
+bool qemu_page_resident(const void *addr, size_t len);
+
 /*
  * After using getopt or getopt_long, if you need to parse another set
  * of options, then you must reset optind.  Unfortunately the way to

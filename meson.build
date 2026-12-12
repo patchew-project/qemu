@@ -2806,6 +2806,10 @@ endif
 config_host_data.set('CONFIG_MADVISE', has_madvise)
 config_host_data.set('HAVE_MADVISE_WITHOUT_PROTOTYPE', missing_madvise_proto)
 
+config_host_data.set('CONFIG_MINCORE', cc.links(osdep_prefix + '''
+  #include <sys/mman.h>
+  int main(void) { unsigned char v; return mincore(0, 4096, (void *)&v); }'''))
+
 config_host_data.set('CONFIG_MEMFD', cc.links(osdep_prefix + '''
   #include <sys/mman.h>
   int main(void) { return memfd_create("foo", MFD_ALLOW_SEALING); }'''))
