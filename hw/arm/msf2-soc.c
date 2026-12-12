@@ -160,9 +160,11 @@ static void m2sxxx_soc_realize(DeviceState *dev_soc, Error **errp)
 
     for (i = 0; i < MSF2_NUM_UARTS; i++) {
         if (serial_hd(i)) {
-            serial_mm_init(get_system_memory(), uart_addr[i], 2,
-                           qdev_get_gpio_in(armv7m, uart_irq[i]),
-                           115200, serial_hd(i), DEVICE_NATIVE_ENDIAN);
+            g_autofree char *name = g_strdup_printf("uart%d", i);
+
+            serial_mm_create(OBJECT(s), name, uart_addr[i], 2,
+                             qdev_get_gpio_in(armv7m, uart_irq[i]),
+                             115200, serial_hd(i), DEVICE_NATIVE_ENDIAN);
         }
     }
 
