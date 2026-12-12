@@ -465,6 +465,11 @@ iommu_testdev_dma_armed(bool armed) "armed=%d"
 k230_decomp_gzip_read(uint64_t offset, unsigned int size, uint64_t value) "K230 DECOMP GZIP read: [0x%"PRIx64"] size %u -> 0x%"PRIx64
 k230_decomp_gzip_write(uint64_t offset, unsigned int size, uint64_t value) "K230 DECOMP GZIP write: [0x%"PRIx64"] size %u <- 0x%"PRIx64
 
+# k230_sysctl_boot.c
+k230_sysctl_boot_read(uint64_t offset, unsigned int size, uint64_t value) "K230 SYSCTL_BOOT read: [0x%"PRIx64"] size %u -> 0x%"PRIx64
+k230_sysctl_boot_write(uint64_t offset, unsigned int size, uint64_t value) "K230 SYSCTL_BOOT write: [0x%"PRIx64"] size %u <- 0x%"PRIx64
+k230_sysctl_boot_global_reset(void) "K230 SYSCTL_BOOT triggering SoC global reset"
+
 # vmlaunchupdate.c
 launch_update_write(void) ""
 vmlaunch_reset_enter(void) ""
