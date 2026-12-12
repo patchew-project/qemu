@@ -17,6 +17,7 @@
 #include "cpu-qom.h"
 #include "qemu/cutils.h"
 #include "qemu/error-report.h"
+#include "qemu/units.h"
 #include "qapi/error.h"
 #include "qapi/qapi-builtin-type-infos.h"
 #include "qapi/visitor.h"
@@ -34,9 +35,12 @@
 #include "hw/misc/unimp.h"
 
 /* Align K230_SDK k230_canmv_defconfig */
-#define K230_DIRECT_OPENSBI_ADDR 0x8000000
-#define K230_DIRECT_KERNEL_ADDR  0x8200000
-#define K230_DIRECT_DTB_ADDR     0xa000000
+#define K230_DIRECT_OPENSBI_ADDR        0x8000000
+#define K230_DIRECT_KERNEL_ADDR         0x8200000
+#define K230_DIRECT_DTB_ADDR            0xa000000
+
+#define K230_FIRMWARE_BOOT_MIN_RAM_SIZE (128 * MiB)
+#define K230_DIRECT_BOOT_MIN_RAM_SIZE   (256 * MiB)
 
 static const MemMapEntry memmap[] = {
     [K230_DEV_DDRC] =         { 0x00000000,  0x80000000 },
@@ -463,6 +467,16 @@ static void k230_direct_boot(K230MachineState *s, MachineState *machine)
 
     qemu_fdt_add_path(machine->fdt, "/chosen");
 
+    if (machine->initrd_filename) {
+        hwaddr initrd_start = K230_DIRECT_KERNEL_ADDR +
+                              MIN(machine->ram_size / 2, 512 * MiB);
+        if (initrd_start >= machine->ram_size) {
+            error_report("K230 direct boot with -initrd requires more RAM "
+                         "to place the initrd within DDR");
+            exit(EXIT_FAILURE);
+        }
+    }
+
     riscv_boot_info_init(&boot_info, &s->soc.c908_cpu);
     riscv_load_kernel(machine, &boot_info, K230_DIRECT_KERNEL_ADDR, true, NULL);
     kernel_entry = boot_info.image_low_addr;
@@ -519,14 +533,20 @@ static void k230_machine_done(Notifier *notifier, void *data)
 
 static void k230_machine_init(MachineState *machine)
 {
-    MachineClass *mc = MACHINE_GET_CLASS(machine);
     K230MachineState *s = RISCV_K230_MACHINE(machine);
     MemoryRegion *sys_mem = get_system_memory();
+    ram_addr_t min_ram_size = machine->kernel_filename ?
+                              K230_DIRECT_BOOT_MIN_RAM_SIZE :
+                              K230_FIRMWARE_BOOT_MIN_RAM_SIZE;
+    ram_addr_t max_ram_size = memmap[K230_DEV_DDRC].size;
 
-    if (machine->ram_size < mc->default_ram_size) {
-        char *sz = size_to_str(mc->default_ram_size);
-        error_report("Invalid RAM size, should be %s", sz);
-        g_free(sz);
+    if (machine->ram_size < min_ram_size ||
+        machine->ram_size > max_ram_size) {
+        g_autofree char *min_sz = size_to_str(min_ram_size);
+        g_autofree char *max_sz = size_to_str(max_ram_size);
+        error_report("Invalid RAM size%s, must be between %s and %s",
+                     machine->kernel_filename ? " for direct boot" : "",
+                     min_sz, max_sz);
         exit(EXIT_FAILURE);
     }
 

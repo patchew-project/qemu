@@ -37,6 +37,10 @@ value exposed by the K230 System Control Boot device (``0`` = SPI NOR Flash,
 The DDRC CFG and DDR PHY models allow the K230 SDK U-Boot SPL to complete DDR
 initialization before loading the next boot stage.
 
+The ``k230`` machine defaults to 2 GiB of DDR and accepts ``-m`` sizes from
+128 MiB up to 2 GiB for firmware boot, or from 256 MiB up to 2 GiB for direct
+Linux boot (additional RAM is required when passing ``-initrd``).
+
 K230 SDK Linux kernels use T-HEAD C9xx private MAEE page table attributes. QEMU
 does not implement MAEE in the generic RISC-V MMU, so such kernels need to be
 built with standard RISC-V PTE bits before they can boot under QEMU.
