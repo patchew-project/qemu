@@ -1458,29 +1458,39 @@ static void gen_set_zaddr(TCGv addr)
     gen_set_addr(addr, cpu_rampZ, cpu_r[31], cpu_r[30]);
 }
 
-static TCGv gen_get_addr(TCGv H, TCGv M, TCGv L)
+/* 16-bit data space address: RAMPn is not used for LD/ST on these parts. */
+static TCGv gen_get_addr(TCGv M, TCGv L)
 {
     TCGv addr = tcg_temp_new_i32();
 
-    tcg_gen_deposit_tl(addr, M, H, 8, 8);
-    tcg_gen_deposit_tl(addr, L, addr, 8, 16);
+    tcg_gen_deposit_tl(addr, L, M, 8, 8);
 
     return addr;
 }
 
 static TCGv gen_get_xaddr(void)
 {
-    return gen_get_addr(cpu_rampX, cpu_r[27], cpu_r[26]);
+    return gen_get_addr(cpu_r[27], cpu_r[26]);
 }
 
 static TCGv gen_get_yaddr(void)
 {
-    return gen_get_addr(cpu_rampY, cpu_r[29], cpu_r[28]);
+    return gen_get_addr(cpu_r[29], cpu_r[28]);
 }
 
 static TCGv gen_get_zaddr(void)
 {
-    return gen_get_addr(cpu_rampZ, cpu_r[31], cpu_r[30]);
+    return gen_get_addr(cpu_r[31], cpu_r[30]);
+}
+
+/* 24-bit program space address, RAMPZ:Z, as used by ELPM. */
+static TCGv gen_get_rampz_zaddr(void)
+{
+    TCGv addr = gen_get_zaddr();
+
+    tcg_gen_or_tl(addr, addr, cpu_rampZ);
+
+    return addr;
 }
 
 /*
@@ -2054,7 +2064,7 @@ static bool trans_ELPM1(DisasContext *ctx, arg_ELPM1 *a)
     }
 
     TCGv Rd = cpu_r[0];
-    TCGv addr = gen_get_zaddr();
+    TCGv addr = gen_get_rampz_zaddr();
 
     tcg_gen_qemu_ld_tl(Rd, addr, MMU_CODE_IDX, MO_UB);
     return true;
@@ -2067,7 +2077,7 @@ static bool trans_ELPM2(DisasContext *ctx, arg_ELPM2 *a)
     }
 
     TCGv Rd = cpu_r[a->rd];
-    TCGv addr = gen_get_zaddr();
+    TCGv addr = gen_get_rampz_zaddr();
 
     tcg_gen_qemu_ld_tl(Rd, addr, MMU_CODE_IDX, MO_UB);
     return true;
@@ -2080,7 +2090,7 @@ static bool trans_ELPMX(DisasContext *ctx, arg_ELPMX *a)
     }
 
     TCGv Rd = cpu_r[a->rd];
-    TCGv addr = gen_get_zaddr();
+    TCGv addr = gen_get_rampz_zaddr();
 
     tcg_gen_qemu_ld_tl(Rd, addr, MMU_CODE_IDX, MO_UB);
     tcg_gen_addi_tl(addr, addr, 1); /* addr = addr + 1 */

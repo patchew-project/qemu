@@ -244,6 +244,7 @@ F: docs/system/target-avr.rst
 F: gdbstub/gdb-xml/avr-cpu.xml
 F: target/avr/
 F: tests/functional/avr/
+F: tests/qtest/avr-elpm-test.c
 
 Hexagon TCG CPUs
 M: Brian Cain <brian.cain@oss.qualcomm.com>
