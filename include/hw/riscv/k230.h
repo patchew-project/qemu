@@ -21,6 +21,7 @@
 #include "hw/watchdog/k230_wdt.h"
 #include "hw/dma/k230_gsdma.h"
 #include "hw/misc/k230_decomp_gzip.h"
+#include "hw/misc/k230_sysctl_boot.h"
 
 #define C908_CPU_HARTID   (0)
 
@@ -37,6 +38,7 @@ typedef struct K230SoCState {
 
     K230DDRCfgState ddr_cfg;
     K230DDRPhyState ddr_phy;
+    K230SysctlBootState sysctl_boot;
     K230WdtState wdt[2];
     K230GSDMAState gsdma;
     K230DecompGzipState decomp_gzip;
@@ -57,6 +59,7 @@ typedef struct K230MachineState {
     /*< public >*/
     K230SoCState soc;
     Notifier machine_done;
+    uint32_t boot_mode;
 } K230MachineState;
 
 enum {

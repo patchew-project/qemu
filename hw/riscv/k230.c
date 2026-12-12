@@ -18,6 +18,8 @@
 #include "qemu/cutils.h"
 #include "qemu/error-report.h"
 #include "qapi/error.h"
+#include "qapi/qapi-builtin-type-infos.h"
+#include "qapi/visitor.h"
 #include "system/device_tree.h"
 #include "system/system.h"
 #include "system/memory.h"
@@ -113,6 +115,10 @@ static void k230_soc_init(Object *obj)
     object_initialize_child(obj, "ddr-phy", &s->ddr_phy,
                             TYPE_K230_DDR_PHY);
     s->ddr_cfg.phy = &s->ddr_phy;
+    object_initialize_child(obj, "sysctl-boot", &s->sysctl_boot,
+                            TYPE_K230_SYSCTL_BOOT);
+    object_property_add_alias(obj, "boot-mode", OBJECT(&s->sysctl_boot),
+                              "boot-mode");
     object_initialize_child(obj, "k230-wdt0", &s->wdt[0], TYPE_K230_WDT);
     object_initialize_child(obj, "k230-wdt1", &s->wdt[1], TYPE_K230_WDT);
     object_initialize_child(obj, "k230-gsdma", &s->gsdma, TYPE_K230_GSDMA);
@@ -177,6 +183,12 @@ static void k230_soc_realize(DeviceState *dev, Error **errp)
                     memmap[K230_DEV_DDRC_CFG].base);
     sysbus_mmio_map(SYS_BUS_DEVICE(&s->ddr_phy), 0,
                     memmap[K230_DEV_DDR_PHY].base);
+
+    if (!sysbus_realize(SYS_BUS_DEVICE(&s->sysctl_boot), errp)) {
+        return;
+    }
+    sysbus_mmio_map(SYS_BUS_DEVICE(&s->sysctl_boot), 0,
+                    memmap[K230_DEV_BOOT].base + K230_SYSCTL_BOOT_REG_OFFSET);
 
     c908_cpus = s->c908_cpu.num_harts;
 
@@ -313,8 +325,8 @@ static void k230_soc_realize(DeviceState *dev, Error **errp)
     create_unimplemented_device("rmu", memmap[K230_DEV_RMU].base,
                                 memmap[K230_DEV_RMU].size);
 
-    create_unimplemented_device("boot", memmap[K230_DEV_BOOT].base,
-                                memmap[K230_DEV_BOOT].size);
+    create_unimplemented_device("pll", memmap[K230_DEV_BOOT].base,
+                                K230_SYSCTL_BOOT_REG_OFFSET);
 
     create_unimplemented_device("pwr", memmap[K230_DEV_PWR].base,
                                 memmap[K230_DEV_PWR].size);
@@ -527,6 +539,7 @@ static void k230_machine_init(MachineState *machine)
     /* Initialize SoC */
     object_initialize_child(OBJECT(machine), "soc", &s->soc,
                             TYPE_RISCV_K230_SOC);
+    qdev_prop_set_uint32(DEVICE(&s->soc), "boot-mode", s->boot_mode);
     qdev_realize(DEVICE(&s->soc), NULL, &error_fatal);
 
     /* Data Memory */
@@ -537,8 +550,41 @@ static void k230_machine_init(MachineState *machine)
     qemu_add_machine_init_done_notifier(&s->machine_done);
 }
 
+static void k230_machine_get_boot_mode(Object *obj, Visitor *v,
+                                       const char *name, void *opaque,
+                                       Error **errp)
+{
+    K230MachineState *s = RISCV_K230_MACHINE(obj);
+    uint32_t value = s->boot_mode;
+
+    visit_type_uint32(v, name, &value, errp);
+}
+
+static void k230_machine_set_boot_mode(Object *obj, Visitor *v,
+                                       const char *name, void *opaque,
+                                       Error **errp)
+{
+    K230MachineState *s = RISCV_K230_MACHINE(obj);
+    uint32_t value;
+
+    if (!visit_type_uint32(v, name, &value, errp)) {
+        return;
+    }
+
+    if (value > K230_BOOT_MODE_SD) {
+        error_setg(errp, "Invalid K230 boot-mode %u (expected 0..3: "
+                   "0=NOR, 1=NAND, 2=eMMC, 3=SD)", value);
+        return;
+    }
+
+    s->boot_mode = value;
+}
+
 static void k230_machine_instance_init(Object *obj)
 {
+    K230MachineState *s = RISCV_K230_MACHINE(obj);
+
+    s->boot_mode = K230_BOOT_MODE_SD;
 }
 
 static void k230_machine_class_init(ObjectClass *oc, const void *data)
@@ -550,6 +596,13 @@ static void k230_machine_class_init(ObjectClass *oc, const void *data)
     mc->default_cpus = 1;
     mc->default_ram_id = "riscv.K230.ram"; /* DDR */
     mc->default_ram_size = memmap[K230_DEV_DDRC].size;
+
+    object_class_property_add(oc, "boot-mode", "uint32",
+                              &uint32_type_info,
+                              k230_machine_get_boot_mode,
+                              k230_machine_set_boot_mode, NULL, NULL);
+    object_class_property_set_description(oc, "boot-mode",
+        "Hardware BOOT[1:0] strap mode (0=NOR, 1=NAND, 2=eMMC, 3=SD)");
 }
 
 static const TypeInfo k230_machine_typeinfo = {

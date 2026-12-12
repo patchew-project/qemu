@@ -21,6 +21,7 @@ The ``k230`` machine supports the following devices:
 * 2 K230 Watchdog Timer
 * 5 UART
 * K230 DDRC CFG and DDR PHY
+* K230 System Control Boot
 * System Direct Memory Access (SDMA)
 * GZIP Decompress Engine (Decomp_gzip)
 
@@ -28,6 +29,10 @@ Boot options
 ------------
 The ``k230`` machine supports K230 SDK boot through M-mode U-Boot, which then
 starts OpenSBI/Linux with ``bootm``. It also supports direct Linux boot.
+
+The ``boot-mode`` machine property selects the hardware ``BOOT[1:0]`` strap
+value exposed by the K230 System Control Boot device (``0`` = SPI NOR Flash,
+``1`` = SPI NAND Flash, ``2`` = eMMC, ``3`` = SD card; default ``3``).
 
 The DDRC CFG and DDR PHY models allow the K230 SDK U-Boot SPL to complete DDR
 initialization before loading the next boot stage.
