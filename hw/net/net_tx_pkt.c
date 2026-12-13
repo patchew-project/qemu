@@ -17,12 +17,16 @@
 
 #include "qemu/osdep.h"
 #include "qemu/crc32c.h"
+#include "qemu/units.h"
 #include "net/eth.h"
 #include "net/checksum.h"
 #include "net/tap.h"
 #include "net/net.h"
 #include "hw/pci/pci_device.h"
 #include "net_tx_pkt.h"
+
+#define NET_TX_PKT_MAX_TCP_DATA (256 * KiB)
+#define NET_TX_PKT_MAX_TCP_SEGS 256
 
 enum {
     NET_TX_PKT_VHDR_FRAG = 0,
@@ -357,7 +361,7 @@ bool net_tx_pkt_build_vheader(struct NetTxPkt *pkt, bool tso_enable,
         bytes_read = iov_to_buf(&pkt->vec[NET_TX_PKT_PL_START_FRAG],
                                 pkt->payload_frags, 0, &l4hdr, sizeof(l4hdr));
         if (bytes_read < sizeof(l4hdr) ||
-            gso_size == 0 ||
+            gso_size == 0 || gso_size > UINT16_MAX ||
             l4hdr.th_off * sizeof(uint32_t) < sizeof(l4hdr) ||
             l4hdr.th_off * sizeof(uint32_t) > pkt->payload_len ||
             pkt->hdr_len + l4hdr.th_off * sizeof(uint32_t) > UINT16_MAX) {
@@ -732,6 +736,69 @@ static void net_tx_pkt_udp_fragment_fix(struct NetTxPkt *pkt,
     eth_fix_ip4_checksum(l3hdr->iov_base, l3hdr->iov_len);
 }
 
+static bool net_tx_pkt_is_oversized(struct NetTxPkt *pkt)
+{
+    size_t ip_len = pkt->vec[NET_TX_PKT_L3HDR_FRAG].iov_len;
+
+    return ip_len > ETH_MAX_IP_DGRAM_LEN ||
+           pkt->payload_len > ETH_MAX_IP_DGRAM_LEN - ip_len;
+}
+
+static bool net_tx_pkt_can_split(struct NetTxPkt *pkt, uint8_t gso_type)
+{
+    size_t ip_len = pkt->vec[NET_TX_PKT_L3HDR_FRAG].iov_len;
+    size_t mss = pkt->virt_hdr.gso_size;
+    size_t tcp_len, data_len;
+
+    if (gso_type != VIRTIO_NET_HDR_GSO_TCPV4) {
+        return false;
+    }
+    if (!mss || pkt->virt_hdr.hdr_len <= pkt->hdr_len) {
+        return false;
+    }
+    tcp_len = pkt->virt_hdr.hdr_len - pkt->hdr_len;
+    if (tcp_len < sizeof(struct tcp_hdr) || tcp_len > pkt->payload_len ||
+        ip_len + tcp_len + mss > ETH_MAX_IP_DGRAM_LEN) {
+        return false;
+    }
+
+    data_len = pkt->payload_len - tcp_len;
+    return data_len <= NET_TX_PKT_MAX_TCP_DATA &&
+           data_len <= NET_TX_PKT_MAX_TCP_SEGS * mss;
+}
+
+/*
+ * The vector filled before an MSS boundary. Copy this chunk instead
+ * of rewinding the source cursor, reusing the buffer on later spills.
+ */
+static size_t net_tx_pkt_linearize(struct NetTxPkt *pkt, int *src_idx,
+                                   size_t *src_offset, size_t len,
+                                   struct iovec *frag, int pl, int *end,
+                                   uint8_t **buf)
+{
+    size_t copied = 0;
+
+    if (!*buf) {
+        *buf = g_malloc(len);
+    }
+    for (;;) {
+        copied += iov_to_buf(frag + pl, *end - pl, 0, *buf + copied,
+                             len - copied);
+        if (copied == len) {
+            break;
+        }
+        *end = pl;
+        if (!net_tx_pkt_fetch_fragment(pkt, src_idx, src_offset,
+                                       len - copied, frag, end)) {
+            break;
+        }
+    }
+    frag[pl].iov_base = *buf;
+    frag[pl].iov_len = copied;
+    *end = pl + 1;
+    return copied;
+}
+
 static bool net_tx_pkt_do_sw_fragmentation(struct NetTxPkt *pkt,
                                            NetTxPktSend callback,
                                            void *context)
@@ -747,6 +814,7 @@ static bool net_tx_pkt_do_sw_fragmentation(struct NetTxPkt *pkt,
     size_t src_offset;
     size_t fragment_offset = 0;
     uint8_t last_flags = 0;
+    g_autofree uint8_t *linear = NULL;
     struct virtio_net_hdr virt_hdr = {
         .flags = pkt->virt_hdr.flags & VIRTIO_NET_HDR_F_NEEDS_CSUM ?
                  VIRTIO_NET_HDR_F_DATA_VALID : 0
@@ -792,6 +860,12 @@ static bool net_tx_pkt_do_sw_fragmentation(struct NetTxPkt *pkt,
         switch (gso_type) {
         case VIRTIO_NET_HDR_GSO_TCPV4:
         case VIRTIO_NET_HDR_GSO_TCPV6:
+            if (dst_idx == NET_MAX_FRAG_SG_LIST && fragment_len < src_len &&
+                fragment_offset + fragment_len + l4hdr_len < pkt->payload_len) {
+                fragment_len = net_tx_pkt_linearize(pkt, &src_idx, &src_offset,
+                                                    src_len, fragment, pl_idx,
+                                                    &dst_idx, &linear);
+            }
             if (fragment_offset + fragment_len + l4hdr_len ==
                 pkt->payload_len) {
                 struct tcp_hdr *th =
@@ -846,15 +920,14 @@ bool net_tx_pkt_send_custom(struct NetTxPkt *pkt, bool offload,
     uint8_t gso_type = pkt->virt_hdr.gso_type & ~VIRTIO_NET_HDR_GSO_ECN;
 
     /*
-     * Since underlying infrastructure does not support IP datagrams longer
-     * than 64K we should drop such packets and don't even try to send
+     * Keep oversized IP datagrams away from the backend. Split eligible
+     * TCP requests first and reject other oversized GSO requests.
      */
-    if (VIRTIO_NET_HDR_GSO_NONE != gso_type) {
-        if (pkt->payload_len >
-            ETH_MAX_IP_DGRAM_LEN -
-            pkt->vec[NET_TX_PKT_L3HDR_FRAG].iov_len) {
+    if (gso_type != VIRTIO_NET_HDR_GSO_NONE && net_tx_pkt_is_oversized(pkt)) {
+        if (!net_tx_pkt_can_split(pkt, gso_type)) {
             return false;
         }
+        return net_tx_pkt_do_sw_fragmentation(pkt, callback, context);
     }
 
     if (offload || gso_type == VIRTIO_NET_HDR_GSO_NONE) {
