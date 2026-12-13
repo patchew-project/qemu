@@ -606,7 +606,8 @@ static bool net_tx_pkt_tcp_fragment_init(struct NetTxPkt *pkt,
                                          size_t *l4hdr_len,
                                          int *src_idx,
                                          size_t *src_offset,
-                                         size_t *src_len)
+                                         size_t *src_len,
+                                         uint8_t *last_flags)
 {
     struct iovec *l4 = fragment + NET_TX_PKT_PL_START_FRAG;
     size_t bytes_read = 0;
@@ -638,6 +639,7 @@ static bool net_tx_pkt_tcp_fragment_init(struct NetTxPkt *pkt,
            *src_offset);
 
     th = l4->iov_base;
+    *last_flags = th->th_flags & (TH_FIN | TH_PUSH);
     th->th_flags &= ~(TH_FIN | TH_PUSH);
 
     *pl_idx = NET_TX_PKT_PL_START_FRAG + 1;
@@ -744,6 +746,7 @@ static bool net_tx_pkt_do_sw_fragmentation(struct NetTxPkt *pkt,
     int src_idx, dst_idx, pl_idx;
     size_t src_offset;
     size_t fragment_offset = 0;
+    uint8_t last_flags = 0;
     struct virtio_net_hdr virt_hdr = {
         .flags = pkt->virt_hdr.flags & VIRTIO_NET_HDR_F_NEEDS_CSUM ?
                  VIRTIO_NET_HDR_F_DATA_VALID : 0
@@ -759,7 +762,8 @@ static bool net_tx_pkt_do_sw_fragmentation(struct NetTxPkt *pkt,
     case VIRTIO_NET_HDR_GSO_TCPV4:
     case VIRTIO_NET_HDR_GSO_TCPV6:
         if (!net_tx_pkt_tcp_fragment_init(pkt, fragment, &pl_idx, &l4hdr_len,
-                                          &src_idx, &src_offset, &src_len)) {
+                                          &src_idx, &src_offset, &src_len,
+                                          &last_flags)) {
             return false;
         }
         break;
@@ -788,6 +792,13 @@ static bool net_tx_pkt_do_sw_fragmentation(struct NetTxPkt *pkt,
         switch (gso_type) {
         case VIRTIO_NET_HDR_GSO_TCPV4:
         case VIRTIO_NET_HDR_GSO_TCPV6:
+            if (fragment_offset + fragment_len + l4hdr_len ==
+                pkt->payload_len) {
+                struct tcp_hdr *th =
+                    fragment[NET_TX_PKT_PL_START_FRAG].iov_base;
+
+                th->th_flags |= last_flags;
+            }
             net_tx_pkt_tcp_fragment_fix(pkt, fragment, fragment_len, gso_type);
             net_tx_pkt_do_sw_csum(pkt, fragment + NET_TX_PKT_L2HDR_FRAG,
                                   dst_idx - NET_TX_PKT_L2HDR_FRAG,
