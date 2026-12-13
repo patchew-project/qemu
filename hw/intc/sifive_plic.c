@@ -245,7 +245,14 @@ static void sifive_plic_write(void *opaque, hwaddr addr, uint64_t value,
             }
         } else if (contextid == 4) {
             if (value < plic->num_sources) {
-                sifive_plic_set_claimed(plic, value, false);
+                /*
+                 * checks if the source (value) is enabled in this
+                 * context and ignores the completion if it is not
+                 */
+                if ((plic->enable[addrid * plic->bitfield_words +
+                    (value >> 5)] >> (value & 31)) & 1) {
+                    sifive_plic_set_claimed(plic, value, false);
+                }
                 sifive_plic_update(plic);
             }
         } else {
