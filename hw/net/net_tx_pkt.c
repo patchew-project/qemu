@@ -754,7 +754,11 @@ static bool net_tx_pkt_can_split(struct NetTxPkt *pkt, uint8_t gso_type)
     size_t mss = pkt->virt_hdr.gso_size;
     size_t tcp_len, data_len;
 
-    if (gso_type != VIRTIO_NET_HDR_GSO_TCPV4) {
+    /* Extension headers may require per-segment updates. */
+    if (gso_type != VIRTIO_NET_HDR_GSO_TCPV4 &&
+        !(gso_type == VIRTIO_NET_HDR_GSO_TCPV6 &&
+          ip_len == sizeof(struct ip6_header) &&
+          pkt->l3_hdr.ip6.ip6_nxt == IP_PROTO_TCP)) {
         return false;
     }
     if (!mss || pkt->virt_hdr.hdr_len <= pkt->hdr_len) {
@@ -818,14 +822,19 @@ static size_t net_tx_pkt_batch_size(struct NetTxPkt *pkt, size_t tcp_len)
     return MAX(mss, room / mss * mss);
 }
 
-static void net_tx_pkt_prepare_tcp_gso(struct iovec *fragment, size_t tcp_len)
+static void net_tx_pkt_prepare_tcp_gso(struct iovec *fragment, size_t tcp_len,
+                                       uint8_t gso_type)
 {
     struct tcp_hdr *th = fragment[NET_TX_PKT_PL_START_FRAG].iov_base;
     void *ip = fragment[NET_TX_PKT_L3HDR_FRAG].iov_base;
     uint32_t offset, sum;
 
     assert(tcp_len <= UINT16_MAX);
-    sum = eth_calc_ip4_pseudo_hdr_csum(ip, tcp_len, &offset);
+    if (gso_type == VIRTIO_NET_HDR_GSO_TCPV4) {
+        sum = eth_calc_ip4_pseudo_hdr_csum(ip, tcp_len, &offset);
+    } else {
+        sum = eth_calc_ip6_pseudo_hdr_csum(ip, tcp_len, IP_PROTO_TCP, &offset);
+    }
     th->th_sum = cpu_to_be16(~net_checksum_finish(sum));
 }
 
@@ -911,7 +920,8 @@ static bool net_tx_pkt_do_sw_fragmentation(struct NetTxPkt *pkt,
             net_tx_pkt_tcp_fragment_fix(pkt, fragment, fragment_len, gso_type);
             if (fragment_len > pkt->virt_hdr.gso_size) {
                 fragment[NET_TX_PKT_VHDR_FRAG].iov_base = &pkt->virt_hdr;
-                net_tx_pkt_prepare_tcp_gso(fragment, l4hdr_len + fragment_len);
+                net_tx_pkt_prepare_tcp_gso(fragment, l4hdr_len + fragment_len,
+                                           gso_type);
                 break;
             }
             net_tx_pkt_do_sw_csum(pkt, fragment + NET_TX_PKT_L2HDR_FRAG,

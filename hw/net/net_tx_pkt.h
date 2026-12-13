@@ -219,13 +219,9 @@ bool net_tx_pkt_has_fragments(struct NetTxPkt *pkt);
 
 /**
  * Fix IPv6 'plen' field.
- * If ipv6 payload length field is 0 - then there should be Hop-by-Hop
- * option for packets greater than 65,535.
- * For packets with a payload less than 65,535: fix 'plen' field.
- * For backends with vheader, we need just one packet with proper
- * payload size. For now, qemu drops every packet with size greater 64K
- * (see net_tx_pkt_send()) so, there is no reason to add jumbo option to ip6
- * hop-by-hop extension if it's missed
+ * Fill in a missing payload length when it fits in the IPv6 header.
+ * Oversized TCPv6 requests are split separately in net_tx_pkt_send_custom().
+ * This helper does not construct IPv6 jumbograms.
  *
  * @pkt            packet
  */
