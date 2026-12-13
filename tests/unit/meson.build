@@ -130,6 +130,11 @@ if have_system
   tests += {
     'ptimer-test': ['ptimer-test-stubs.c', meson.project_source_root() / 'hw/core/ptimer.c'],
     'test-iov': [],
+    'test-net-tx-pkt': [
+      meson.project_source_root() / 'hw/net/net_tx_pkt.c',
+      meson.project_source_root() / 'net/checksum.c',
+      meson.project_source_root() / 'net/eth.c',
+    ],
     'test-opts-visitor': [testqapi],
     'test-xs-node': [qom],
     'test-virtio-dmabuf': [meson.project_source_root() / 'hw/display/virtio-dmabuf.c'],

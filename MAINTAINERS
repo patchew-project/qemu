@@ -2823,6 +2823,7 @@ F: include/net/eth.h
 F: net/eth.c
 F: hw/net/net_rx_pkt*
 F: hw/net/net_tx_pkt*
+F: tests/unit/test-net-tx-pkt.c
 
 VMware
 M: Dmitry Fleytman <dmitry.fleytman@gmail.com>
