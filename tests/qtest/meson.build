@@ -326,7 +326,9 @@ qtests_riscv64 = ['riscv-csr-test'] + \
    ['iommu-riscv-test'] : []) + \
   (config_all_devices.has_key('CONFIG_K230') ?
    ['k230-ddr-test', 'k230-wdt-test', 'k230-gsdma-test', 'k230-decomp-gzip-test'] : []) + \
-   ['milkv-duo-test']
+   ['milkv-duo-test'] + \
+  (config_all_devices.has_key('CONFIG_RISCV_VIRT') ?
+   ['sifive-plic-test'] : [])
 
 qtests_hexagon = ['boot-serial-test', 'hexagon-config-test', 'l2vic-test',
                   'qcom-dsp-test',
