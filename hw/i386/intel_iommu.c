@@ -1933,7 +1933,8 @@ static bool vtd_try_enable_pt_fast_path(IntelIOMMUState *s,
 static uint64_t vtd_fpte_rsvd[VTD_FPTE_RSVD_LEN];
 static uint64_t vtd_fpte_rsvd_large[VTD_FPTE_RSVD_LEN];
 
-static bool vtd_fspte_nonzero_rsvd(uint64_t fspte, uint32_t level)
+static bool vtd_fspte_nonzero_rsvd(IntelIOMMUState *s, uint64_t fspte,
+                                   uint32_t level)
 {
     uint64_t rsvd_mask;
 
@@ -1950,6 +1951,10 @@ static bool vtd_fspte_nonzero_rsvd(uint64_t fspte, uint32_t level)
 
     if ((level == VTD_PD_LEVEL || level == VTD_PDP_LEVEL) &&
         (fspte & VTD_PT_PAGE_SIZE_MASK)) {
+        if (level == VTD_PDP_LEVEL && !s->fs1gp) {
+            return true;
+        }
+
         /* large page */
         rsvd_mask = vtd_fpte_rsvd_large[level];
     } else {
@@ -2047,7 +2052,7 @@ static int vtd_iova_to_fspte(IntelIOMMUState *s, VTDContextEntry *ce,
         if (is_write && !(fspte & VTD_FS_RW) && iommu_idx != VTD_IDX_ATS) {
             return -VTD_FR_SM_WRITE;
         }
-        if (vtd_fspte_nonzero_rsvd(fspte, *fspte_level)) {
+        if (vtd_fspte_nonzero_rsvd(s, fspte, *fspte_level)) {
             error_report_once("%s: detected fspte reserved non-zero "
                               "iova=0x%" PRIx64 ", level=0x%" PRIx32
                               "fspte=0x%" PRIx64 ", pasid=0x%" PRIX32 ")",
