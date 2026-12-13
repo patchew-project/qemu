@@ -27,6 +27,8 @@
 
 #define NET_TX_PKT_MAX_TCP_DATA (256 * KiB)
 #define NET_TX_PKT_MAX_TCP_SEGS 256
+/* Includes the virtio header and the complete Ethernet frame. */
+#define NET_TX_PKT_MAX_GSO_BATCH (64 * KiB)
 
 enum {
     NET_TX_PKT_VHDR_FRAG = 0,
@@ -693,7 +695,9 @@ static void net_tx_pkt_tcp_fragment_advance(struct NetTxPkt *pkt,
     struct tcp_hdr *th = l4hdr->iov_base;
 
     if (gso_type == VIRTIO_NET_HDR_GSO_TCPV4) {
-        ip->ip_id = cpu_to_be16(be16_to_cpu(ip->ip_id) + 1);
+        unsigned count = DIV_ROUND_UP(fragment_len, pkt->virt_hdr.gso_size);
+
+        ip->ip_id = cpu_to_be16(be16_to_cpu(ip->ip_id) + count);
     }
 
     th->th_seq = cpu_to_be32(be32_to_cpu(th->th_seq) + fragment_len);
@@ -799,7 +803,35 @@ static size_t net_tx_pkt_linearize(struct NetTxPkt *pkt, int *src_idx,
     return copied;
 }
 
+static size_t net_tx_pkt_batch_size(struct NetTxPkt *pkt, size_t tcp_len)
+{
+    size_t hdr = sizeof(pkt->virt_hdr) + pkt->virt_hdr.hdr_len;
+    size_t ip = pkt->vec[NET_TX_PKT_L3HDR_FRAG].iov_len + tcp_len;
+    size_t mss = pkt->virt_hdr.gso_size;
+    size_t room;
+
+    if (!mss || hdr >= NET_TX_PKT_MAX_GSO_BATCH ||
+        ip >= ETH_MAX_IP_DGRAM_LEN) {
+        return mss;
+    }
+    room = MIN(NET_TX_PKT_MAX_GSO_BATCH - hdr, ETH_MAX_IP_DGRAM_LEN - ip);
+    return MAX(mss, room / mss * mss);
+}
+
+static void net_tx_pkt_prepare_tcp_gso(struct iovec *fragment, size_t tcp_len)
+{
+    struct tcp_hdr *th = fragment[NET_TX_PKT_PL_START_FRAG].iov_base;
+    void *ip = fragment[NET_TX_PKT_L3HDR_FRAG].iov_base;
+    uint32_t offset, sum;
+
+    assert(tcp_len <= UINT16_MAX);
+    sum = eth_calc_ip4_pseudo_hdr_csum(ip, tcp_len, &offset);
+    th->th_sum = cpu_to_be16(~net_checksum_finish(sum));
+}
+
+/* Split in software, retaining GSO for batches of multiple TCP segments. */
 static bool net_tx_pkt_do_sw_fragmentation(struct NetTxPkt *pkt,
+                                           bool offload,
                                            NetTxPktSend callback,
                                            void *context)
 {
@@ -821,7 +853,6 @@ static bool net_tx_pkt_do_sw_fragmentation(struct NetTxPkt *pkt,
     };
 
     /* Copy headers */
-    fragment[NET_TX_PKT_VHDR_FRAG].iov_base = &virt_hdr;
     fragment[NET_TX_PKT_VHDR_FRAG].iov_len = sizeof(virt_hdr);
     fragment[NET_TX_PKT_L2HDR_FRAG] = pkt->vec[NET_TX_PKT_L2HDR_FRAG];
     fragment[NET_TX_PKT_L3HDR_FRAG] = pkt->vec[NET_TX_PKT_L3HDR_FRAG];
@@ -833,6 +864,9 @@ static bool net_tx_pkt_do_sw_fragmentation(struct NetTxPkt *pkt,
                                           &src_idx, &src_offset, &src_len,
                                           &last_flags)) {
             return false;
+        }
+        if (offload && (pkt->virt_hdr.flags & VIRTIO_NET_HDR_F_NEEDS_CSUM)) {
+            src_len = net_tx_pkt_batch_size(pkt, l4hdr_len);
         }
         break;
 
@@ -850,6 +884,7 @@ static bool net_tx_pkt_do_sw_fragmentation(struct NetTxPkt *pkt,
 
     /* Put as much data as possible and send */
     while (true) {
+        fragment[NET_TX_PKT_VHDR_FRAG].iov_base = &virt_hdr;
         dst_idx = pl_idx;
         fragment_len = net_tx_pkt_fetch_fragment(pkt,
             &src_idx, &src_offset, src_len, fragment, &dst_idx);
@@ -874,6 +909,11 @@ static bool net_tx_pkt_do_sw_fragmentation(struct NetTxPkt *pkt,
                 th->th_flags |= last_flags;
             }
             net_tx_pkt_tcp_fragment_fix(pkt, fragment, fragment_len, gso_type);
+            if (fragment_len > pkt->virt_hdr.gso_size) {
+                fragment[NET_TX_PKT_VHDR_FRAG].iov_base = &pkt->virt_hdr;
+                net_tx_pkt_prepare_tcp_gso(fragment, l4hdr_len + fragment_len);
+                break;
+            }
             net_tx_pkt_do_sw_csum(pkt, fragment + NET_TX_PKT_L2HDR_FRAG,
                                   dst_idx - NET_TX_PKT_L2HDR_FRAG,
                                   l4hdr_len + fragment_len);
@@ -927,7 +967,7 @@ bool net_tx_pkt_send_custom(struct NetTxPkt *pkt, bool offload,
         if (!net_tx_pkt_can_split(pkt, gso_type)) {
             return false;
         }
-        return net_tx_pkt_do_sw_fragmentation(pkt, callback, context);
+        return net_tx_pkt_do_sw_fragmentation(pkt, offload, callback, context);
     }
 
     if (offload || gso_type == VIRTIO_NET_HDR_GSO_NONE) {
@@ -946,7 +986,7 @@ bool net_tx_pkt_send_custom(struct NetTxPkt *pkt, bool offload,
         return true;
     }
 
-    return net_tx_pkt_do_sw_fragmentation(pkt, callback, context);
+    return net_tx_pkt_do_sw_fragmentation(pkt, false, callback, context);
 }
 
 void net_tx_pkt_fix_ip6_payload_len(struct NetTxPkt *pkt)
