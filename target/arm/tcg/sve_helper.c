@@ -6062,7 +6062,9 @@ bool sve_probe_page(SVEHostPage *info, bool nofault, CPUARMState *env,
 #endif
 
     /* Ensure that info->host[] is relative to addr, not addr + mem_off. */
-    info->host -= mem_off;
+    if (info->host) {
+        info->host -= mem_off;
+    }
     return true;
 }
 
@@ -6778,38 +6780,62 @@ void sve_ldnfff1_r(CPUARMState *env, void *vg, const target_ulong addr,
      * return (UNKNOWN, FAULT).  For simplicity, we consider gdb and
      * architectural breakpoints the same.
      */
+#ifdef CONFIG_USER_ONLY
     if (unlikely(flags & TLB_MMIO)) {
+#else
+    if (unlikely(flags & (TLB_MMIO | TLB_CHECK_ALIGNED))) {
+#endif
         goto do_fault;
     }
 
     reg_last = info.reg_off_last[0];
     host = info.page[0].host;
 
-    set_helper_retaddr(retaddr);
-
-    do {
-        uint64_t pg = *(uint64_t *)(vg + (reg_off >> 3));
-        do {
-            if ((pg >> (reg_off & 63)) & 1) {
-                if (unlikely(flags & TLB_WATCHPOINT) &&
-                    (cpu_watchpoint_address_matches
-                     (env_cpu(env), addr + mem_off, 1 << msz)
-                     & BP_MEM_READ)) {
-                    clear_helper_retaddr();
-                    goto do_fault;
+    if (unlikely((flags & TLB_FORCE_SLOW) || !host)) {
+        while (reg_off <= reg_last) {
+            uint64_t pg = ((uint64_t *)vg)[reg_off >> 6];
+            do {
+                if ((pg >> (reg_off & 63)) & 1) {
+                    if (unlikely(flags & TLB_WATCHPOINT) &&
+                        (cpu_watchpoint_address_matches
+                         (env_cpu(env), addr + mem_off, 1 << msz)
+                         & BP_MEM_READ)) {
+                        goto do_fault;
+                    }
+                    if (mtedesc && !mte_probe(env, mtedesc, addr + mem_off)) {
+                        goto do_fault;
+                    }
+                    tlb_fn(env, vd, reg_off, addr + mem_off, retaddr);
                 }
-                if (mtedesc && !mte_probe(env, mtedesc, addr + mem_off)) {
-                    clear_helper_retaddr();
-                    goto do_fault;
+                reg_off += 1 << esz;
+                mem_off += 1 << msz;
+            } while (reg_off <= reg_last && (reg_off & 63));
+        }
+    } else {
+        set_helper_retaddr(retaddr);
+        while (reg_off <= reg_last) {
+            uint64_t pg = ((uint64_t *)vg)[reg_off >> 6];
+            do {
+                if ((pg >> (reg_off & 63)) & 1) {
+                    if (unlikely(flags & TLB_WATCHPOINT) &&
+                        (cpu_watchpoint_address_matches
+                         (env_cpu(env), addr + mem_off, 1 << msz)
+                         & BP_MEM_READ)) {
+                        clear_helper_retaddr();
+                        goto do_fault;
+                    }
+                    if (mtedesc && !mte_probe(env, mtedesc, addr + mem_off)) {
+                        clear_helper_retaddr();
+                        goto do_fault;
+                    }
+                    host_fn(vd, reg_off, host + mem_off);
                 }
-                host_fn(vd, reg_off, host + mem_off);
-            }
-            reg_off += 1 << esz;
-            mem_off += 1 << msz;
-        } while (reg_off <= reg_last && (reg_off & 63));
-    } while (reg_off <= reg_last);
-
-    clear_helper_retaddr();
+                reg_off += 1 << esz;
+                mem_off += 1 << msz;
+            } while (reg_off <= reg_last && (reg_off & 63));
+        }
+        clear_helper_retaddr();
+    }
 
     /*
      * MemSingleNF is allowed to fail for any reason.  We have special
@@ -7260,7 +7286,8 @@ void sve_ld1_z(CPUARMState *env, void *vd, uint64_t *vg, void *vm,
                     if (mtedesc && info.tagged) {
                         mte_check(env, mtedesc, addr, retaddr);
                     }
-                    if (unlikely(info.flags & TLB_MMIO)) {
+                    if (unlikely((info.flags & (TLB_MMIO | TLB_FORCE_SLOW)) ||
+                                 !info.host)) {
                         tlb_fn(env, &scratch, reg_off, addr, retaddr);
                     } else {
                         set_helper_retaddr(retaddr);
@@ -7490,7 +7517,12 @@ void sve_ldff1_z(CPUARMState *env, void *vd, uint64_t *vg, void *vm,
 
                 sve_probe_page(&info, true, env, addr, 0, MMU_DATA_LOAD,
                                mmu_idx, retaddr);
+#ifdef CONFIG_USER_ONLY
                 if (unlikely(info.flags & (TLB_INVALID_MASK | TLB_MMIO))) {
+#else
+                if (unlikely(info.flags & (TLB_INVALID_MASK | TLB_MMIO |
+                                           TLB_CHECK_ALIGNED))) {
+#endif
                     goto fault;
                 }
                 if (unlikely(info.flags & TLB_WATCHPOINT) &&
@@ -7502,9 +7534,13 @@ void sve_ldff1_z(CPUARMState *env, void *vd, uint64_t *vg, void *vm,
                     goto fault;
                 }
 
-                set_helper_retaddr(retaddr);
-                host_fn(vd, reg_off, info.host);
-                clear_helper_retaddr();
+                if (unlikely((info.flags & TLB_FORCE_SLOW) || !info.host)) {
+                    tlb_fn(env, vd, reg_off, addr, retaddr);
+                } else {
+                    set_helper_retaddr(retaddr);
+                    host_fn(vd, reg_off, info.host);
+                    clear_helper_retaddr();
+                }
             }
             reg_off += esize;
         } while (reg_off & 63);
@@ -7663,7 +7699,8 @@ void sve_st1_z(CPUARMState *env, void *vd, uint64_t *vg, void *vm,
                 if (likely(in_page >= msize)) {
                     sve_probe_page(&info, false, env, addr, 0, MMU_DATA_STORE,
                                    mmu_idx, retaddr);
-                    if (!(info.flags & TLB_MMIO)) {
+                    if (!(info.flags & (TLB_MMIO | TLB_FORCE_SLOW)) &&
+                        info.host) {
                         host[i] = info.host;
                     }
                 } else {
