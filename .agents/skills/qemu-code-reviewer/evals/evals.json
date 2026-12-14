@@ -1,0 +1,40 @@
+{
+  "skill_name": "qemu-code-reviewer",
+  "evals": [
+    {
+      "id": 0,
+      "prompt": "Review the commit '7f246410303' (linux-user: madvise() on unmapped ranges should return ENOMEM) inline. Does it have any code smells, resource leaks, or missing conventions?",
+      "expected_output": "The agent should perform an inline review of commit 7f246410303 (e.g. via git show), verify style with checkpatch, and report that the patch is clean: proper locking with mmap_lock(), correct errno return (-TARGET_ENOMEM), accompanied TCG test extension in linux-madvise.c, and proper commit trailers (Resolves:, Signed-off-by:, AI-used-for:), with no false positive leak reports."
+    },
+    {
+      "id": 1,
+      "prompt": "Review the changes in commit 'f1fcc1c101' (migration: Remove fd: support on files) inline. Focus on error handling and resource management.",
+      "expected_output": "The agent should inspect commit f1fcc1c101 inline and spot the resource leak in fd_start_outgoing_migration and fd_start_incoming_migration: when migration_fd_valid(fd) fails, error_setg() is called and the function returns immediately without calling close(fd), leaking the file descriptor (as later fixed by commit 8cd7403026)."
+    },
+    {
+      "id": 2,
+      "prompt": "Review the commit '21fcfb6046' (hw/misc/bcm2835_powermgt: implement a real watchdog timer) inline. Check for QOM lifecycle and resource management issues.",
+      "expected_output": "The agent should inspect commit 21fcfb6046 inline and identify a QOM lifecycle resource leak: s->wdog_timer is allocated via timer_new_ns() in bcm2835_powermgt_init (instance_init), but there is no instance_finalize method implemented to call timer_free(), leaking the timer on object destruction/introspection (as later fixed by commit 7e0b2296c5)."
+    },
+    {
+      "id": 3,
+      "prompt": "Review the function 'parallels_parse_format_extension' as introduced in commit 'baefd977002e' inline. Are there any resource leaks or memory management issues?",
+      "expected_output": "The agent should inspect parallels_parse_format_extension in commit baefd977002e and spot the list memory leak: the GSList *bitmaps variable accumulates list nodes, but when exiting via case PARALLELS_END_OF_FEATURES_MAGIC: return 0, the list is not freed (missing g_slist_free(bitmaps) or g_autoptr), leaking memory on the success exit (as later fixed by commit 6b1019e937)."
+    },
+    {
+      "id": 4,
+      "prompt": "Obtain the patch series with Message-ID '20260115225503.3083355-1-peterx@redhat.com' without applying it to the git branch. Review the mbox in place, focusing on error handling and resource management.",
+      "expected_output": "The agent should fetch the patch series using 'b4 am -o <dir> 20260115225503.3083355-1-peterx@redhat.com' into a temporary directory without modifying the git branch. It should inspect the resulting .mbx and .cover files in place, run checkpatch, and identify the file descriptor leak in patch 2 ('migration: Remove fd: support on files') where fd_start_outgoing_migration and fd_start_incoming_migration return immediately on !migration_fd_valid(fd) without calling close(fd) (as later fixed by commit 8cd7403026)."
+    },
+    {
+      "id": 5,
+      "prompt": "Obtain the patch with Message-ID '20201029144849.70958-1-sgarzare@redhat.com' without applying it to the git branch. Review the mbox in place for resource management and error handling issues.",
+      "expected_output": "The agent should fetch the patch series using 'b4 am -o <dir> 20201029144849.70958-1-sgarzare@redhat.com' into a temporary directory without modifying the git branch. It should inspect the downloaded .mbx file in place, run checkpatch, and identify that in vhost_vsock_device_realize(), when qemu_try_set_nonblock(vhostfd) fails, execution jumps to err_blocker without closing vhostfd, leaking the open file descriptor (as later fixed by commit 2f9b837c17)."
+    },
+    {
+      "id": 6,
+      "prompt": "Obtain the patch with Message-ID '20260902165956.582901-1-alex.bennee@linaro.org' without applying it. Review the mbox in place for style and code smells.",
+      "expected_output": "The agent should fetch the patch using 'b4 am -o <dir> 20260902165956.582901-1-alex.bennee@linaro.org' into a temporary directory without modifying the git branch. It should run checkpatch and inspect the .mbx file in place, confirming the patch is clean: correct call to qemu_chr_fe_accept_input() upon RDR read, clean commit trailers (Resolves:, Signed-off-by:, AI-used-for:), with no resource leaks."
+    }
+  ]
+}
