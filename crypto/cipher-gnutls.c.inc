@@ -213,6 +213,12 @@ qcrypto_gnutls_cipher_setiv(QCryptoCipher *cipher,
 {
     QCryptoCipherGnutls *ctx = container_of(cipher, QCryptoCipherGnutls, base);
 
+    /* ECB mode has no gnutls handle and takes no IV */
+    if (!ctx->handle) {
+        error_setg(errp, "Setting IV is not supported in ECB mode");
+        return -1;
+    }
+
     if (niv != ctx->blocksize) {
         error_setg(errp, "Expected IV size %zu not %zu",
                    ctx->blocksize, niv);
