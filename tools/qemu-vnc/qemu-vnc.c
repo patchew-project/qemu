@@ -409,13 +409,13 @@ main(int argc, char *argv[])
     g_auto(GStrv) object_strs = NULL;
     QemuVncState state = { 0 };
     bool has_vnc_password = false;
-    bool show_version = false;
-    bool no_vt = false;
-    bool wait_for_owner = false;
-    bool password = false;
-    bool sasl = false;
-    bool lossy = false;
-    bool non_adaptive = false;
+    gboolean show_version = FALSE;
+    gboolean no_vt = FALSE;
+    gboolean wait_for_owner = FALSE;
+    gboolean password = FALSE;
+    gboolean sasl = FALSE;
+    gboolean lossy = FALSE;
+    gboolean non_adaptive = FALSE;
     g_autoptr(GOptionContext) context = NULL;
     GOptionEntry entries[] = {
         { "dbus-address", 'a', 0, G_OPTION_ARG_STRING, &dbus_address,
