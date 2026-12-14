@@ -5238,7 +5238,7 @@ static coroutine_fn GRAPH_RDLOCK int qcow2_co_flush_to_os(BlockDriverState *bs)
 }
 
 static BlockMeasureInfo *qcow2_measure(QemuOpts *opts, BlockDriverState *in_bs,
-                                       Error **errp)
+                                       BlockDriverState *base_bs, Error **errp)
 {
     Error *local_err = NULL;
     BlockMeasureInfo *info;
@@ -5254,6 +5254,7 @@ static BlockMeasureInfo *qcow2_measure(QemuOpts *opts, BlockDriverState *in_bs,
     bool has_backing_file;
     bool has_luks;
     bool extended_l2;
+    bool base_discard_no_unref = false;
     size_t l2e_size;
 
     /* Parse image creation options */
@@ -5334,6 +5335,19 @@ static BlockMeasureInfo *qcow2_measure(QemuOpts *opts, BlockDriverState *in_bs,
             goto err;
         }
 
+        /*
+         * With --commit-base the base image is the target of the
+         * measurement, so its driver must be the same as the one
+         * performing the measurement. qemu-img checks this, so we can
+         * assert it here.
+         */
+        if (base_bs) {
+            BDRVQcow2State *base_s = base_bs->opaque;
+
+            assert(base_bs->drv == &bdrv_qcow2);
+            base_discard_no_unref = base_s->discard_no_unref;
+        }
+
         virtual_size = ROUND_UP(ssize, cluster_size);
 
         if (has_backing_file) {
@@ -5349,8 +5363,10 @@ static BlockMeasureInfo *qcow2_measure(QemuOpts *opts, BlockDriverState *in_bs,
 
             for (offset = 0; offset < ssize; offset += pnum) {
                 int ret;
+                int retp = 0;
+                bool count = false;
 
-                ret = bdrv_block_status_above(in_bs, NULL, offset,
+                ret = bdrv_block_status_above(in_bs, base_bs, offset,
                                               ssize - offset, &pnum, NULL,
                                               NULL);
                 if (ret < 0) {
@@ -5359,15 +5375,75 @@ static BlockMeasureInfo *qcow2_measure(QemuOpts *opts, BlockDriverState *in_bs,
                     goto err;
                 }
 
-                if (ret & BDRV_BLOCK_ZERO) {
+                if (ret & BDRV_BLOCK_ZERO && !base_bs) {
                     /* Skip zero regions (safe with no backing file) */
-                } else if ((ret & (BDRV_BLOCK_DATA | BDRV_BLOCK_ALLOCATED)) ==
-                           (BDRV_BLOCK_DATA | BDRV_BLOCK_ALLOCATED)) {
-                    /* Extend pnum to end of cluster for next iteration */
-                    pnum = ROUND_UP(offset + pnum, cluster_size) - offset;
+                } else {
+                    /*
+                     * If there is a base image in the chain, query its
+                     * allocation status for this region so we can decide
+                     * whether the cluster survives a commit into the base.
+                     */
+                    if (base_bs) {
+                        int64_t pnum_base = 0;
+                        retp = bdrv_block_status(base_bs, offset,
+                                            ssize - offset, &pnum_base, NULL,
+                                            NULL);
+                        if (retp < 0) {
+                            error_setg_errno(&local_err, -retp,
+                                    "Unable to get block status of the base");
+                            goto err;
+                        }
+                        /*
+                         * If the base contiguous block is smaller,
+                         * use that pnum, so the next iteration starts with
+                         * the smallest offset.
+                         */
+                        if (pnum_base > 0 && pnum_base < pnum) {
+                            pnum = pnum_base;
+                        }
+                    }
 
-                    /* Count clusters we've seen */
-                    required += offset % cluster_size + pnum;
+                    if (ret & BDRV_BLOCK_DATA) {
+                        /* The overlay has its own data here; it is written. */
+                        count = true;
+                    } else if (base_discard_no_unref) {
+                        /*
+                         * With discard-no-unref enabled on the base,
+                         * clusters allocated in the base keep their
+                         * reference when the overlay is committed
+                         * (discarded clusters are only marked zero), so
+                         * count every cluster that is still allocated in
+                         * the base, including zero clusters that keep
+                         * their allocation.  Encrypted clusters report
+                         * DATA without OFFSET_VALID, so test both flags.
+                         */
+                        count = (retp & (BDRV_BLOCK_DATA |
+                                         BDRV_BLOCK_OFFSET_VALID)) != 0;
+                    } else {
+                        /*
+                         * Without discard-no-unref, committing the overlay
+                         * frees the base clusters that the overlay zeroes
+                         * out, so exclude those.  Every other cluster that
+                         * occupies file space in the base is counted:
+                         * this includes zero clusters that keep their
+                         * allocation, but excludes zero clusters without
+                         * an allocation (which occupy no file space) as
+                         * well as unallocated clusters.  Encrypted clusters
+                         * report DATA without OFFSET_VALID, so test both
+                         * flags.
+                         */
+                        count = (retp & (BDRV_BLOCK_DATA |
+                                         BDRV_BLOCK_OFFSET_VALID)) &&
+                                !(ret & BDRV_BLOCK_ZERO);
+                    }
+
+                    if (count) {
+                        /* Extend pnum to end of cluster for next iteration */
+                        pnum = ROUND_UP(offset + pnum, cluster_size) - offset;
+
+                        /* Count clusters we've seen */
+                        required += offset % cluster_size + pnum;
+                    }
                 }
             }
         }

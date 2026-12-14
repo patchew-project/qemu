@@ -632,7 +632,7 @@ Command description:
   For more information, consult ``include/block/block.h`` in QEMU's
   source code.
 
-.. option:: measure [--output=OFMT] [-O OUTPUT_FMT] [-o OPTIONS] [--size N | [--object OBJECTDEF] [--image-opts] [-f FMT] [-l SNAPSHOT_PARAM] FILENAME]
+.. option:: measure [--output=OFMT] [-O OUTPUT_FMT] [-o OPTIONS] [--size N | [--object OBJECTDEF] [--image-opts] [-f FMT] [-l SNAPSHOT_PARAM] [--commit-base BASE] FILENAME]
 
   Calculate the file size required for a new image.  This information
   can be used to size logical volumes or SAN LUNs appropriately for
@@ -648,6 +648,12 @@ Command description:
   file is given by *FMT*.
 
   A snapshot in an existing image can be specified using *SNAPSHOT_PARAM*.
+
+  If *BASE* is given, calculate the file size that *BASE* will occupy
+  after *FILENAME* is committed into it (i.e. the size of the merged
+  image), instead of the size of a standalone copy of *FILENAME*.
+  *BASE* has to be part of the backing chain of *FILENAME*, and the
+  output format is taken from the image format of *BASE*.
 
   The following fields are reported:
 

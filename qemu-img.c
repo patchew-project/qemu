@@ -88,6 +88,7 @@ enum {
     OPTION_SKIP_BROKEN = 277,
     OPTION_LIMITS = 278,
     OPTION_REMOVE_ALL = 279,
+    OPTION_COMMIT_BASE = 280,
 };
 
 typedef enum OutputFormat {
@@ -5700,8 +5701,9 @@ static int img_measure(const img_cmd_t *ccmd, int argc, char **argv)
     BlockBackend *in_blk = NULL;
     BlockDriver *drv;
     const char *filename = NULL;
+    const char *base_filename = NULL;
     const char *fmt = NULL;
-    const char *out_fmt = "raw";
+    const char *out_fmt = NULL;
     char *options = NULL;
     char *snapshot_name = NULL;
     bool force_share = false;
@@ -5711,6 +5713,7 @@ static int img_measure(const img_cmd_t *ccmd, int argc, char **argv)
     QemuOptsList *create_opts = NULL;
     bool image_opts = false;
     int64_t img_size = -1;
+    BlockDriverState *base_bs = NULL;
     BlockMeasureInfo *info = NULL;
     Error *local_err = NULL;
     int ret = 1;
@@ -5723,6 +5726,7 @@ static int img_measure(const img_cmd_t *ccmd, int argc, char **argv)
         {"image-opts", no_argument, 0, OPTION_IMAGE_OPTS},
         {"source-image-opts", no_argument, 0, OPTION_IMAGE_OPTS}, /* img_convert */
         {"snapshot", required_argument, 0, 'l'},
+        {"commit-base", required_argument, 0, OPTION_COMMIT_BASE},
         {"target-format", required_argument, 0, 'O'},
         {"target-format-options", required_argument, 0, 'o'}, /* img_convert */
         {"options", required_argument, 0, 'o'},
@@ -5738,8 +5742,8 @@ static int img_measure(const img_cmd_t *ccmd, int argc, char **argv)
         switch (c) {
         case 'h':
             cmd_help(ccmd, "[-f FMT|--image-opts] [-l SNAPSHOT]\n"
-"       [-O TARGET_FMT] [-o TARGET_FMT_OPTS] [--output human|json]\n"
-"       [--object OBJDEF] (--size SIZE | FILE)\n"
+"       [--commit-base BASE] [-O TARGET_FMT] [-o TARGET_FMT_OPTS]\n"
+"       [--output human|json] [--object OBJDEF] (--size SIZE | FILE)\n"
 ,
 "  -f, --format\n"
 "     specify format of FILE explicitly (default: probing is used)\n"
@@ -5748,6 +5752,10 @@ static int img_measure(const img_cmd_t *ccmd, int argc, char **argv)
 "     instead of a file name (incompatible with --format)\n"
 "  -l, --snapshot SNAPSHOT\n"
 "     use this snapshot in FILE as source\n"
+"  --commit-base BASE\n"
+"     calculate the size that BASE will occupy after FILE is committed\n"
+"     into it, instead of the size of a standalone copy of FILE.\n"
+"     BASE has to be part of the backing chain of FILE.\n"
 "  -O, --target-format TARGET_FMT\n"
 "     desired target/output image format (default: raw)\n"
 "  -o TARGET_FMT_OPTS\n"
@@ -5785,6 +5793,9 @@ static int img_measure(const img_cmd_t *ccmd, int argc, char **argv)
                 snapshot_name = optarg;
             }
             break;
+        case OPTION_COMMIT_BASE:
+            base_filename = optarg;
+            break;
         case 'O':
             out_fmt = optarg;
             break;
@@ -5820,8 +5831,10 @@ static int img_measure(const img_cmd_t *ccmd, int argc, char **argv)
         filename = argv[optind];
     }
 
-    if (!filename && (image_opts || fmt || snapshot_name || sn_opts)) {
-        error_report("--image-opts, -f, and -l require a filename argument.");
+    if (!filename && (image_opts || fmt || snapshot_name || sn_opts ||
+                      base_filename)) {
+        error_report("--image-opts, -f, -l, and --commit-base require a "
+                     "filename argument.");
         goto out;
     }
     if (filename && img_size != -1) {
@@ -5840,6 +5853,29 @@ static int img_measure(const img_cmd_t *ccmd, int argc, char **argv)
             goto out;
         }
 
+        if (base_filename) {
+            base_bs = bdrv_find_backing_image(blk_bs(in_blk), base_filename);
+            if (!base_bs) {
+                error_report("Did not find '%s' in the backing chain of '%s'",
+                             base_filename, filename);
+                goto out;
+            }
+
+            /*
+             * The base image is the target of the commit, i.e. the
+             * image whose size is measured. Its format defines the
+             * measurement, so -O must not specify anything else.
+             */
+            if (out_fmt && strcmp(out_fmt, base_bs->drv->format_name)) {
+                error_report("--commit-base requires the output format to "
+                             "match the base image format ('%s'), but '%s' "
+                             "was specified",
+                             base_bs->drv->format_name, out_fmt);
+                goto out;
+            }
+            out_fmt = base_bs->drv->format_name;
+        }
+
         if (sn_opts) {
             bdrv_snapshot_load_tmp(blk_bs(in_blk),
                     qemu_opt_get(sn_opts, SNAPSHOT_OPT_ID),
@@ -5853,6 +5889,10 @@ static int img_measure(const img_cmd_t *ccmd, int argc, char **argv)
             error_reportf_err(local_err, "Failed to load snapshot: ");
             goto out;
         }
+    }
+
+    if (!out_fmt) {
+        out_fmt = "raw";
     }
 
     drv = bdrv_find_format(out_fmt);
@@ -5880,7 +5920,8 @@ static int img_measure(const img_cmd_t *ccmd, int argc, char **argv)
         qemu_opt_set_number(opts, BLOCK_OPT_SIZE, img_size, &error_abort);
     }
 
-    info = bdrv_measure(drv, opts, in_blk ? blk_bs(in_blk) : NULL, &local_err);
+    info = bdrv_measure(drv, opts, in_blk ? blk_bs(in_blk) : NULL, base_bs,
+                        &local_err);
     if (local_err) {
         error_report_err(local_err);
         goto out;
