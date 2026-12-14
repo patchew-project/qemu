@@ -391,7 +391,9 @@ guests.
 Specifying a longer serial than can be exposed to the guest is a configuration
 error and deprecated; it will become a hard error in later versions. If the
 truncation is intentional, explicitly specify the serial already in truncated
-form on the command line instead.
+form on the command line instead. If the longer serial is intentional and
+doesn't cause compatibility problems in the guest, explicitly enable the new
+option ``long-serial=on``.
 
 Block device options
 ''''''''''''''''''''

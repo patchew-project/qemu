@@ -939,10 +939,19 @@ static void virtio_blk_handle_get_id(VirtIOBlockReq *req, struct iovec *in_iov,
          * Technically drivers have to ask for exactly VIRTIO_BLK_ID_BYTES, but
          * we have always tolerated other request sizes instead of returning an
          * error.
+         *
+         * If the serial is longer than VIRTIO_BLK_ID_BYTES, fill the whole
+         * buffer with NUL bytes and return an error.
          */
         id_string = s->conf.serial ?: "";
+        size = strlen(id_string);
+        if (size > VIRTIO_BLK_ID_BYTES) {
+            id_string = "";
+            size = 0;
+            status = VIRTIO_BLK_S_IOERR;
+        }
         req_size = MIN(req_size, VIRTIO_BLK_ID_BYTES);
-        size = MIN(strlen(id_string), req_size);
+        size = MIN(size, req_size);
     }
 
     /* The string is terminated by '\0' only when shorter than the buffer */
@@ -1923,16 +1932,32 @@ static void virtio_blk_device_realize(DeviceState *dev, Error **errp)
         return;
     }
 
-    if (conf->serial && strlen(conf->serial) > VIRTIO_BLK_ID_BYTES) {
-        char *truncated;
+    if (!virtio_has_feature(s->host_features, VIRTIO_BLK_F_EXT_GET_ID)) {
+        if (s->long_serial) {
+            error_setg(errp, "long-serial=on requires ext-get-id=on");
+            return;
+        }
+    }
+    if (conf->serial) {
+        if (!s->long_serial && strlen(conf->serial) > VIRTIO_BLK_ID_BYTES) {
+            char *truncated;
 
-        warn_report("serial is longer than %d characters and will be truncated "
-                    "for the guest. This configuration is deprecated.",
-                    VIRTIO_BLK_ID_BYTES);
+            warn_report("serial is longer than %d characters and will be "
+                        "truncated for the guest. This configuration is "
+                        "deprecated.", VIRTIO_BLK_ID_BYTES);
+            if (strlen(conf->serial) <= UINT8_MAX) {
+                error_printf("Hint: Consider enabling long-serial=on if the "
+                             "length of serial is intentional\n");
+            }
 
-        truncated = g_strndup(conf->serial, VIRTIO_BLK_ID_BYTES);
-        g_free(conf->serial);
-        conf->serial = truncated;
+            truncated = g_strndup(conf->serial, VIRTIO_BLK_ID_BYTES);
+            g_free(conf->serial);
+            conf->serial = truncated;
+        } else if (strlen(conf->serial) > UINT8_MAX) {
+            error_setg(errp, "serial must be at most %d characters",
+                       UINT8_MAX);
+            return;
+        }
     }
 
     if (!blkconf_apply_backend_options(&conf->conf,
@@ -2101,6 +2126,7 @@ static const Property virtio_blk_properties[] = {
     DEFINE_BLOCK_ERROR_PROPERTIES(VirtIOBlock, conf.conf),
     DEFINE_BLOCK_CHS_PROPERTIES(VirtIOBlock, conf.conf),
     DEFINE_PROP_STRING("serial", VirtIOBlock, conf.serial),
+    DEFINE_PROP_BOOL("long-serial", VirtIOBlock, long_serial, false),
     DEFINE_PROP_BIT64("ext-get-id", VirtIOBlock, host_features,
                       VIRTIO_BLK_F_EXT_GET_ID, true),
     DEFINE_PROP_BIT64("config-wce", VirtIOBlock, host_features,

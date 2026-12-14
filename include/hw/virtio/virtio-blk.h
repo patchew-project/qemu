@@ -60,6 +60,7 @@ struct VirtIOBlock {
     VirtIOBlkConf conf;
     unsigned short sector_mask;
     bool original_wce;
+    bool long_serial;
     VMChangeStateEntry *change;
     bool ioeventfd_disabled;
     bool ioeventfd_started;
