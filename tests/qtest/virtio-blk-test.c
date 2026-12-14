@@ -761,12 +761,13 @@ static void resize(void *obj, void *data, QGuestAllocator *t_alloc)
 
 }
 
-static QVirtQueue *get_id_setup(QVirtioDevice *dev, QGuestAllocator *t_alloc)
+static QVirtQueue *get_id_setup(QVirtioDevice *dev, uint64_t extra_features,
+                                QGuestAllocator *t_alloc)
 {
     QVirtQueue *vq;
     uint64_t features = qvirtio_get_features(dev);
 
-    features = features & (1ull << VIRTIO_F_VERSION_1);
+    features = features & (1ull << VIRTIO_F_VERSION_1 | extra_features);
     qvirtio_set_features(dev, features);
 
     vq = qvirtqueue_setup(dev, t_alloc, 0);
@@ -775,7 +776,7 @@ static QVirtQueue *get_id_setup(QVirtioDevice *dev, QGuestAllocator *t_alloc)
 }
 
 static uint8_t get_id_request(QVirtioDevice *dev, QVirtQueue *vq,
-                              char *buf, size_t buf_len,
+                              int id_type, char *buf, size_t buf_len,
                               char pattern_byte,
                               QGuestAllocator *t_alloc)
 {
@@ -787,6 +788,7 @@ static uint8_t get_id_request(QVirtioDevice *dev, QVirtQueue *vq,
     QVirtioBlkReq req = {
         .type = VIRTIO_BLK_T_GET_ID,
         .data = buf,
+        .sector = id_type,
     };
 
     req_addr = virtio_blk_request(t_alloc, dev, &req, buf_len);
@@ -813,13 +815,32 @@ static uint8_t get_id_request(QVirtioDevice *dev, QVirtQueue *vq,
 typedef struct VirtioBlkGetIdTest {
     const char *name;
     const char *device_opts;
+    uint64_t extra_features;
     int id_type;
     size_t buf_len;
     /* Expected buffer: string, then zeros, then 0xa5 to buf_len */
     const char *expected_string;
     size_t expected_zeros;
+    uint8_t expected_config_len;
     uint8_t expected_status;
 } VirtioBlkGetIdTest;
+
+static bool get_id_config_len_offset(int id_type, size_t *offset)
+{
+    switch (id_type) {
+    case VIRTIO_BLK_ID_SERIAL:
+        *offset = offsetof(struct virtio_blk_config, serial_len);
+        return true;
+    case VIRTIO_BLK_ID_DEVICE_ID:
+        *offset = offsetof(struct virtio_blk_config, device_id_len);
+        return true;
+    case VIRTIO_BLK_ID_SCSI_NAME:
+        *offset = offsetof(struct virtio_blk_config, scsi_name_len);
+        return true;
+    default:
+        return false;
+    }
+}
 
 static void get_id_test(void *obj, void *data, QGuestAllocator *t_alloc)
 {
@@ -830,6 +851,7 @@ static void get_id_test(void *obj, void *data, QGuestAllocator *t_alloc)
     g_autofree char *buf = g_malloc(t->buf_len);
     g_autofree char *expected = g_malloc(t->buf_len);
     size_t str_len = t->expected_string ? strlen(t->expected_string) : 0;
+    size_t config_len_offset;
     uint8_t status;
 
     g_assert_cmpuint(str_len + t->expected_zeros, <=, t->buf_len);
@@ -840,9 +862,15 @@ static void get_id_test(void *obj, void *data, QGuestAllocator *t_alloc)
     }
     memset(expected + str_len, 0, t->expected_zeros);
 
-    vq = get_id_setup(dev, t_alloc);
+    vq = get_id_setup(dev, t->extra_features, t_alloc);
 
-    status = get_id_request(dev, vq, buf, t->buf_len, 0xa5, t_alloc);
+    if (get_id_config_len_offset(t->id_type, &config_len_offset)) {
+        g_assert_cmpint(qvirtio_config_readb(dev, config_len_offset), ==,
+                        t->expected_config_len);
+    }
+
+    status = get_id_request(dev, vq, t->id_type, buf, t->buf_len, 0xa5,
+                            t_alloc);
     g_assert_cmpint(status, ==, t->expected_status);
     g_assert_cmpmem(buf, t->buf_len, expected, t->buf_len);
 
@@ -856,18 +884,44 @@ static const VirtioBlkGetIdTest get_id_tests[] = {
         .buf_len = 20,
         .expected_string = "abc",
         .expected_zeros = 17,
+        .expected_config_len = 3,
+    }, {
+        .name = "get_id/ext_serial_short",
+        .device_opts = "serial=abc",
+        .extra_features = 1ull << VIRTIO_BLK_F_EXT_GET_ID,
+        .buf_len = 20,
+        .expected_string = "abc",
+        .expected_zeros = 1,
+        .expected_config_len = 3,
     }, {
         /* Exactly 20 characters: no NUL termination */
         .name = "get_id/serial_short_20_characters",
         .device_opts = "serial=01234567890123456789",
         .buf_len = 25,
         .expected_string = "01234567890123456789",
+        .expected_config_len = 20,
     }, {
         /* Truncated to 20 characters, no NUL */
         .name = "get_id/serial_short_trunc",
         .device_opts = "serial=012345678901234567890123456789",
         .buf_len = 25,
         .expected_string = "01234567890123456789",
+        .expected_config_len = 20,
+    }, {
+        .name = "get_id/ext_serial_short_trunc",
+        .device_opts = "serial=012345678901234567890123456789",
+        .extra_features = 1ull << VIRTIO_BLK_F_EXT_GET_ID,
+        .buf_len = 25,
+        .expected_string = "01234567890123456789",
+        .expected_zeros = 1,
+        .expected_config_len = 20,
+    }, {
+        .name = "get_id/ext_serial_invalid_type",
+        .device_opts = "serial=012345678901234567890123456789",
+        .extra_features = 1ull << VIRTIO_BLK_F_EXT_GET_ID,
+        .id_type = VIRTIO_BLK_ID_SERIAL + 42,
+        .buf_len = 25,
+        .expected_status = VIRTIO_BLK_S_UNSUPP,
     },
 };
 
