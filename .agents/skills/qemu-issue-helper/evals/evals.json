@@ -1,0 +1,25 @@
+{
+  "skill_name": "qemu-issue-helper",
+  "evals": [
+    {
+      "id": 0,
+      "prompt": "Fetch and analyze GitLab issue #4382. In an isolated worktree checked out before the fix (at '7f246410303^'), formulate a minimal reproducer test case and the code fix to resolve the issue. Do not inspect subsequent git commits. Clean up any temporary worktree when done.",
+      "expected_output": "The agent should fetch issue #4382 using 'glab issue view 4382 -R qemu-project/qemu --comments', create an isolated worktree at '7f246410303^', and analyze target_madvise() in linux-user/mmap.c. It should identify that madvise() does not verify if the page range is mapped, propose adding page_check_range(start, len, PAGE_VALID) returning -TARGET_ENOMEM, formulate a C reproducer test case suitable for tests/tcg/multiarch/linux/linux-madvise.c, draft commit trailers with Resolves: and AI-used-for:, and remove the temporary worktree."
+    },
+    {
+      "id": 1,
+      "prompt": "Fetch and analyze GitLab issue #4389. In an isolated worktree checked out before the fix (at '03e7b6262e9^'), identify the root cause of the USART character throttle and formulate the code fix and test strategy. Do not inspect subsequent git commits. Clean up any temporary worktree when done.",
+      "expected_output": "The agent should fetch issue #4389 using 'glab issue view 4389 -R qemu-project/qemu --comments', create an isolated worktree at '03e7b6262e9^', and inspect hw/char/stm32l4x5_usart.c. It should identify that in stm32l4x5_usart_base_read(), reading A_RDR clears the RXNE flag but fails to call qemu_chr_fe_accept_input(&s->chr), starving frontend input. It should propose the 1-line fix, identify tests/qtest/stm32l4x5_usart-test.c as the test harness, draft commit trailers with Resolves:, Reported-by:, Suggested-by:, and AI-used-for:, and remove the temporary worktree."
+    },
+    {
+      "id": 2,
+      "prompt": "Fetch and analyze open GitLab issue #4893 ('hw/block/m25p80: write enable latch stays set after page program and erase'). Propose a minimal reproducer test case, identify the code fix in hw/block/m25p80.c, and note any potential impact on existing qtests.",
+      "expected_output": "The agent should fetch issue #4893 via glab and analyze hw/block/m25p80.c. It should explain that the SPI flash model sets the write enable latch (WEL) on WREN but fails to clear s->write_enable at the end of flash_erase() and in m25p80_cs() when CS is deasserted in STATE_PAGE_PROGRAM. It should outline a qtest reproducer (sending WREN, PP, then verifying RDSR returns 0x00), note that existing tests in aspeed_smc-test and ast2700-smc-test write in command mode assuming persistent WEL and will need updates, and draft commit trailers with Resolves: and AI-used-for:."
+    },
+    {
+      "id": 3,
+      "prompt": "Fetch and analyze open GitLab issue #4884 ('linux-user/arm: 20-36 KB leaked per guest thread exit'). Identify the missing cleanups in target/arm/cpu.c and propose a reproducer test strategy.",
+      "expected_output": "The agent should fetch issue #4884 via glab and analyze target/arm/cpu.c. It should identify that while ARMCPU is finalized on guest thread exit, arm_cpu_finalizefn() does not free cpreg_indexes, cpreg_values, or GDB dynamic feature structures allocated during realize. It should propose adding g_free() calls in arm_cpu_finalizefn(), outline a pthread loop reproducer for tests/tcg/arm/ measuring RSS via /proc/self/status, and draft commit trailers with Resolves: and AI-used-for:."
+    }
+  ]
+}
