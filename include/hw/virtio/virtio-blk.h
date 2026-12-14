@@ -40,6 +40,8 @@ struct VirtIOBlkConf
     IOThread *iothread;
     IOThreadVirtQueueMappingList *iothread_vq_mapping_list;
     char *serial;
+    char *device_id;
+    char *scsi_name;
     uint32_t request_merging;
     uint16_t num_queues;
     uint16_t queue_size;

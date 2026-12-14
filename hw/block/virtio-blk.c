@@ -922,7 +922,17 @@ static void virtio_blk_handle_get_id(VirtIOBlockReq *req, struct iovec *in_iov,
         case VIRTIO_BLK_ID_SERIAL:
             id_string = s->conf.serial ?: "";
             break;
+        case VIRTIO_BLK_ID_DEVICE_ID:
+            id_string = s->conf.device_id;
+            break;
+        case VIRTIO_BLK_ID_SCSI_NAME:
+            id_string = s->conf.scsi_name;
+            break;
         default:
+            id_string = NULL;
+            break;
+        }
+        if (id_string == NULL) {
             status = VIRTIO_BLK_S_UNSUPP;
             goto out;
         }
@@ -1385,6 +1395,8 @@ static void virtio_blk_update_config(VirtIODevice *vdev, uint8_t *config)
 
     if (virtio_host_has_feature(vdev, VIRTIO_BLK_F_EXT_GET_ID)) {
         blkcfg.serial_len = strlen(s->conf.serial ?: "");
+        blkcfg.device_id_len = strlen(s->conf.device_id ?: "");
+        blkcfg.scsi_name_len = strlen(s->conf.scsi_name ?: "");
     }
 
     if (bs->bl.zoned != BLK_Z_NONE) {
@@ -1936,6 +1948,12 @@ static void virtio_blk_device_realize(DeviceState *dev, Error **errp)
         if (s->long_serial) {
             error_setg(errp, "long-serial=on requires ext-get-id=on");
             return;
+        } else if (conf->device_id) {
+            error_setg(errp, "device_id requires ext-get-id=on");
+            return;
+        } else if (conf->scsi_name) {
+            error_setg(errp, "scsi_name requires ext-get-id=on");
+            return;
         }
     }
     if (conf->serial) {
@@ -1958,6 +1976,16 @@ static void virtio_blk_device_realize(DeviceState *dev, Error **errp)
                        UINT8_MAX);
             return;
         }
+    }
+    if (conf->device_id && strlen(conf->device_id) > UINT8_MAX) {
+        error_setg(errp, "device_id must be at most %d characters",
+                   UINT8_MAX);
+        return;
+    }
+    if (conf->scsi_name && strlen(conf->scsi_name) > UINT8_MAX) {
+        error_setg(errp, "scsi_name must be at most %d characters",
+                   UINT8_MAX);
+        return;
     }
 
     if (!blkconf_apply_backend_options(&conf->conf,
@@ -2127,6 +2155,8 @@ static const Property virtio_blk_properties[] = {
     DEFINE_BLOCK_CHS_PROPERTIES(VirtIOBlock, conf.conf),
     DEFINE_PROP_STRING("serial", VirtIOBlock, conf.serial),
     DEFINE_PROP_BOOL("long-serial", VirtIOBlock, long_serial, false),
+    DEFINE_PROP_STRING("device_id", VirtIOBlock, conf.device_id),
+    DEFINE_PROP_STRING("scsi_name", VirtIOBlock, conf.scsi_name),
     DEFINE_PROP_BIT64("ext-get-id", VirtIOBlock, host_features,
                       VIRTIO_BLK_F_EXT_GET_ID, true),
     DEFINE_PROP_BIT64("config-wce", VirtIOBlock, host_features,
