@@ -457,6 +457,10 @@ static int cryptodev_builtin_sym_operation(
     }
 
     if (op_info->iv_len > 0) {
+        if (sess->cipher->mode == QCRYPTO_CIPHER_MODE_ECB) {
+            error_setg(errp, "IV is not supported in ECB mode");
+            return -VIRTIO_CRYPTO_ERR;
+        }
         ret = qcrypto_cipher_setiv(sess->cipher, op_info->iv,
                                    op_info->iv_len, errp);
         if (ret < 0) {
