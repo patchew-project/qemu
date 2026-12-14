@@ -41,11 +41,15 @@
 #include "qemu/audio.h"
 #include "hw/arm/smmuv3.h"
 
+/* FIXME ext-get-id will miss 11.2 and should be in a future hw_compat__11_2 */
+
 GlobalProperty hw_compat_11_1[] = {
     { "sysbus-ehci-usb", "x-migrate-fetch-addr-64bit", "off" },
     { "pci-ehci-usb", "x-migrate-fetch-addr-64bit", "off" },
     { "pcie-root-port", "speed", "16" },
     { "virtio-blk-device", "fua", "off" },
+    /* FIXME Should be in a future hw_compat__11_2 */
+    { "virtio-blk-device", "ext-get-id", "off" },
 };
 const size_t hw_compat_11_1_len = G_N_ELEMENTS(hw_compat_11_1);
 

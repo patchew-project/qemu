@@ -910,21 +910,50 @@ static void virtio_blk_handle_get_id(VirtIOBlockReq *req, struct iovec *in_iov,
                                      unsigned in_num)
 {
     VirtIOBlock *s = req->dev;
+    VirtIODevice *vdev = VIRTIO_DEVICE(s);
+    const char *id_string;
+    size_t size, padding;
+    size_t req_size = iov_size(in_iov, in_num);
+    unsigned char status = VIRTIO_BLK_S_OK;
 
-    /*
-     * The spec requires NUL-padding for the output. The string is
-     * terminated by '\0' only when shorter than buffer.
-     */
-    const char *serial = s->conf.serial ? s->conf.serial : "";
-    size_t req_size = MIN(iov_size(in_iov, in_num), VIRTIO_BLK_ID_BYTES);
-    size_t size = MIN(strlen(serial), req_size);
-    size_t padding = req_size - size;
+    if (virtio_vdev_has_feature(vdev, VIRTIO_BLK_F_EXT_GET_ID)) {
+        uint64_t type = virtio_ldq_p(vdev, &req->out.sector);
+        switch (type) {
+        case VIRTIO_BLK_ID_SERIAL:
+            id_string = s->conf.serial ?: "";
+            break;
+        default:
+            status = VIRTIO_BLK_S_UNSUPP;
+            goto out;
+        }
 
-    iov_from_buf(in_iov, in_num, 0, serial, size);
+        size = strlen(id_string);
+        if (size >= req_size) {
+            status = VIRTIO_BLK_S_IOERR;
+            goto out;
+        }
+        req_size = size + 1;
+    } else {
+        /*
+         * Without VIRTIO_BLK_F_EXT_GET_ID, the buffer has NUL-padding.
+         * Technically drivers have to ask for exactly VIRTIO_BLK_ID_BYTES, but
+         * we have always tolerated other request sizes instead of returning an
+         * error.
+         */
+        id_string = s->conf.serial ?: "";
+        req_size = MIN(req_size, VIRTIO_BLK_ID_BYTES);
+        size = MIN(strlen(id_string), req_size);
+    }
+
+    /* The string is terminated by '\0' only when shorter than the buffer */
+    padding = req_size - size;
+
+    iov_from_buf(in_iov, in_num, 0, id_string, size);
     if (padding) {
         iov_memset(in_iov, in_num, size, 0, padding);
     }
-    virtio_blk_req_complete(req, VIRTIO_BLK_S_OK);
+out:
+    virtio_blk_req_complete(req, status);
     g_free(req);
 }
 
@@ -1344,6 +1373,11 @@ static void virtio_blk_update_config(VirtIODevice *vdev, uint8_t *config)
         blkcfg.write_zeroes_may_unmap = 1;
         virtio_stl_p(vdev, &blkcfg.max_write_zeroes_seg, 1);
     }
+
+    if (virtio_host_has_feature(vdev, VIRTIO_BLK_F_EXT_GET_ID)) {
+        blkcfg.serial_len = strlen(s->conf.serial ?: "");
+    }
+
     if (bs->bl.zoned != BLK_Z_NONE) {
         switch (bs->bl.zoned) {
         case BLK_Z_HM:
@@ -2067,6 +2101,8 @@ static const Property virtio_blk_properties[] = {
     DEFINE_BLOCK_ERROR_PROPERTIES(VirtIOBlock, conf.conf),
     DEFINE_BLOCK_CHS_PROPERTIES(VirtIOBlock, conf.conf),
     DEFINE_PROP_STRING("serial", VirtIOBlock, conf.serial),
+    DEFINE_PROP_BIT64("ext-get-id", VirtIOBlock, host_features,
+                      VIRTIO_BLK_F_EXT_GET_ID, true),
     DEFINE_PROP_BIT64("config-wce", VirtIOBlock, host_features,
                       VIRTIO_BLK_F_CONFIG_WCE, true),
     DEFINE_PROP_BIT("request-merging", VirtIOBlock, conf.request_merging, 0,
