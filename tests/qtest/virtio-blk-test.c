@@ -946,6 +946,58 @@ static const VirtioBlkGetIdTest get_id_tests[] = {
         .buf_len = 30,
         .expected_config_len = 30,
         .expected_status = VIRTIO_BLK_S_IOERR,
+    }, {
+        .name = "get_id/ext_device_id",
+        .device_opts = "device_id=device-id-1",
+        .extra_features = 1ull << VIRTIO_BLK_F_EXT_GET_ID,
+        .id_type = VIRTIO_BLK_ID_DEVICE_ID,
+        .buf_len = 20,
+        .expected_string = "device-id-1",
+        .expected_zeros = 1,
+        .expected_config_len = 11,
+    }, {
+        .name = "get_id/ext_scsi_name",
+        .device_opts = "scsi_name=naa.1234567890abcdef",
+        .extra_features = 1ull << VIRTIO_BLK_F_EXT_GET_ID,
+        .id_type = VIRTIO_BLK_ID_SCSI_NAME,
+        .buf_len = 30,
+        .expected_string = "naa.1234567890abcdef",
+        .expected_zeros = 1,
+        .expected_config_len = 20,
+    }, {
+        .name = "get_id/ext_device_id_unset",
+        .device_opts = "serial=abc",
+        .extra_features = 1ull << VIRTIO_BLK_F_EXT_GET_ID,
+        .id_type = VIRTIO_BLK_ID_DEVICE_ID,
+        .buf_len = 20,
+        .expected_config_len = 0,
+        .expected_status = VIRTIO_BLK_S_UNSUPP,
+    }, {
+        .name = "get_id/ext_scsi_name_unset",
+        .device_opts = "serial=abc",
+        .extra_features = 1ull << VIRTIO_BLK_F_EXT_GET_ID,
+        .id_type = VIRTIO_BLK_ID_SCSI_NAME,
+        .buf_len = 20,
+        .expected_config_len = 0,
+        .expected_status = VIRTIO_BLK_S_UNSUPP,
+    }, {
+        /* The NUL terminator doesn't fit */
+        .name = "get_id/ext_device_id_buf_too_small",
+        .device_opts = "device_id=device-id-1",
+        .extra_features = 1ull << VIRTIO_BLK_F_EXT_GET_ID,
+        .id_type = VIRTIO_BLK_ID_DEVICE_ID,
+        .buf_len = 11,
+        .expected_config_len = 11,
+        .expected_status = VIRTIO_BLK_S_IOERR,
+    }, {
+        /* The NUL terminator doesn't fit */
+        .name = "get_id/ext_scsi_name_buf_too_small",
+        .device_opts = "scsi_name=naa.1234567890abcdef",
+        .extra_features = 1ull << VIRTIO_BLK_F_EXT_GET_ID,
+        .id_type = VIRTIO_BLK_ID_SCSI_NAME,
+        .buf_len = 20,
+        .expected_config_len = 20,
+        .expected_status = VIRTIO_BLK_S_IOERR,
     },
 };
 
