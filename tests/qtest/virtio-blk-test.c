@@ -810,60 +810,66 @@ static uint8_t get_id_request(QVirtioDevice *dev, QVirtQueue *vq,
     return status;
 }
 
-static void get_id_serial_short(void *obj, void *data, QGuestAllocator *t_alloc)
+typedef struct VirtioBlkGetIdTest {
+    const char *name;
+    const char *device_opts;
+    int id_type;
+    size_t buf_len;
+    /* Expected buffer: string, then zeros, then 0xa5 to buf_len */
+    const char *expected_string;
+    size_t expected_zeros;
+    uint8_t expected_status;
+} VirtioBlkGetIdTest;
+
+static void get_id_test(void *obj, void *data, QGuestAllocator *t_alloc)
 {
     QVirtioBlk *blk_if = obj;
     QVirtioDevice *dev = blk_if->vdev;
+    const VirtioBlkGetIdTest *t = data;
     QVirtQueue *vq;
+    g_autofree char *buf = g_malloc(t->buf_len);
+    g_autofree char *expected = g_malloc(t->buf_len);
+    size_t str_len = t->expected_string ? strlen(t->expected_string) : 0;
     uint8_t status;
-    const char expected[20] = "abc";
-    char buf[20];
+
+    g_assert_cmpuint(str_len + t->expected_zeros, <=, t->buf_len);
+
+    memset(expected, 0xa5, t->buf_len);
+    if (str_len) {
+        memcpy(expected, t->expected_string, str_len);
+    }
+    memset(expected + str_len, 0, t->expected_zeros);
 
     vq = get_id_setup(dev, t_alloc);
-    status = get_id_request(dev, vq, buf, 20, 0xa5, t_alloc);
-    g_assert_cmpint(status, ==, 0);
-    g_assert_cmpmem(buf, 20, expected, sizeof(expected));
+
+    status = get_id_request(dev, vq, buf, t->buf_len, 0xa5, t_alloc);
+    g_assert_cmpint(status, ==, t->expected_status);
+    g_assert_cmpmem(buf, t->buf_len, expected, t->buf_len);
 
     qvirtqueue_cleanup(blk_if->vdev->bus, vq, t_alloc);
 }
 
-static void get_id_serial_short_20_characters(void *obj, void *data,
-                                              QGuestAllocator *t_alloc)
-{
-    QVirtioBlk *blk_if = obj;
-    QVirtioDevice *dev = blk_if->vdev;
-    QVirtQueue *vq;
-    uint8_t status;
-    /* Edge case of a serial with exactly 20 characters: No NUL termination */
-    const char expected[25] = "01234567890123456789\xa5\xa5\xa5\xa5\xa5";
-    char buf[25];
-
-    vq = get_id_setup(dev, t_alloc);
-    status = get_id_request(dev, vq, buf, 25, 0xa5, t_alloc);
-    g_assert_cmpint(status, ==, 0);
-    g_assert_cmpmem(buf, 25, expected, sizeof(expected));
-
-    qvirtqueue_cleanup(blk_if->vdev->bus, vq, t_alloc);
-}
-
-static void get_id_serial_short_trunc(void *obj, void *data,
-                                      QGuestAllocator *t_alloc)
-{
-    QVirtioBlk *blk_if = obj;
-    QVirtioDevice *dev = blk_if->vdev;
-    QVirtQueue *vq;
-    uint8_t status;
-    /* Everything after the 20 character maximum is untouched, no '\0' */
-    const char expected[25] = "01234567890123456789\xa5\xa5\xa5\xa5\xa5";
-    char buf[25];
-
-    vq = get_id_setup(dev, t_alloc);
-    status = get_id_request(dev, vq, buf, 25, 0xa5, t_alloc);
-    g_assert_cmpint(status, ==, 0);
-    g_assert_cmpmem(buf, 25, expected, sizeof(expected));
-
-    qvirtqueue_cleanup(blk_if->vdev->bus, vq, t_alloc);
-}
+static const VirtioBlkGetIdTest get_id_tests[] = {
+    {
+        .name = "get_id/serial_short",
+        .device_opts = "serial=abc",
+        .buf_len = 20,
+        .expected_string = "abc",
+        .expected_zeros = 17,
+    }, {
+        /* Exactly 20 characters: no NUL termination */
+        .name = "get_id/serial_short_20_characters",
+        .device_opts = "serial=01234567890123456789",
+        .buf_len = 25,
+        .expected_string = "01234567890123456789",
+    }, {
+        /* Truncated to 20 characters, no NUL */
+        .name = "get_id/serial_short_trunc",
+        .device_opts = "serial=012345678901234567890123456789",
+        .buf_len = 25,
+        .expected_string = "01234567890123456789",
+    },
+};
 
 static void *virtio_blk_test_setup(GString *cmd_line, void *arg)
 {
@@ -884,6 +890,7 @@ static void register_virtio_blk_test(void)
     QOSGraphTestOptions opts = {
         .before = virtio_blk_test_setup,
     };
+    int i;
 
     qos_add_test("indirect", "virtio-blk", indirect, &opts);
     qos_add_test("config", "virtio-blk", config, &opts);
@@ -897,18 +904,11 @@ static void register_virtio_blk_test(void)
                       test_nonexistent_virtqueue, &opts);
     qos_add_test("hotplug", "virtio-blk-pci", pci_hotplug, &opts);
 
-    /* serial number tests */
-    opts.edge.extra_device_opts = "serial=abc";
-    qos_add_test("get_id/serial_short", "virtio-blk",
-                 get_id_serial_short, &opts);
-
-    opts.edge.extra_device_opts = "serial=01234567890123456789";
-    qos_add_test("get_id/serial_short_20_characters", "virtio-blk",
-                 get_id_serial_short_20_characters, &opts);
-
-    opts.edge.extra_device_opts = "serial=012345678901234567890123456789";
-    qos_add_test("get_id/serial_short_trunc", "virtio-blk",
-                 get_id_serial_short_trunc, &opts);
+    for (i = 0; i < ARRAY_SIZE(get_id_tests); i++) {
+        opts.edge.extra_device_opts = get_id_tests[i].device_opts;
+        opts.arg = (void *)&get_id_tests[i];
+        qos_add_test(get_id_tests[i].name, "virtio-blk", get_id_test, &opts);
+    }
 }
 
 libqos_init(register_virtio_blk_test);
