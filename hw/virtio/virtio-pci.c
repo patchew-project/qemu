@@ -43,6 +43,8 @@
 #include "system/replay.h"
 #include "trace.h"
 
+#define UI64_NULL (~0ULL)
+
 #define VIRTIO_PCI_REGION_SIZE(dev)     VIRTIO_PCI_CONFIG_OFF(msix_present(dev))
 
 #undef VIRTIO_PCI_CONFIG
@@ -2306,6 +2308,12 @@ static void virtio_pci_realize(PCIDevice *pci_dev, Error **errp)
             proxy->last_pcie_cap_offset += PCI_EXT_CAP_ATS_SIZEOF;
         }
 
+        if (proxy->pcie_dev_serial && proxy->pcie_dev_serial != UI64_NULL) {
+            pcie_dev_ser_num_init(pci_dev, proxy->last_pcie_cap_offset,
+                                  proxy->pcie_dev_serial);
+            proxy->last_pcie_cap_offset += PCI_EXT_CAP_DSN_SIZEOF;
+        }
+
         /* Set Function Level Reset capability bit */
         pcie_cap_flr_init(pci_dev);
     } else {
@@ -2415,6 +2423,8 @@ static const Property virtio_pci_properties[] = {
                     VIRTIO_PCI_FLAG_PM_NO_SOFT_RESET_BIT, false),
     DEFINE_PROP_BIT("aer", VirtIOPCIProxy, flags,
                     VIRTIO_PCI_FLAG_AER_BIT, false),
+    DEFINE_PROP_UINT64("pci-express-device-serial-number", VirtIOPCIProxy,
+                       pcie_dev_serial, UI64_NULL),
 };
 
 static void virtio_pci_dc_realize(DeviceState *qdev, Error **errp)
