@@ -42,6 +42,7 @@
 #define VIRTIO_BLK_F_WRITE_ZEROES	14	/* WRITE ZEROES is supported */
 #define VIRTIO_BLK_F_SECURE_ERASE	16 /* Secure Erase is supported */
 #define VIRTIO_BLK_F_ZONED		17	/* Zoned block device */
+#define VIRTIO_BLK_F_EXT_GET_ID	20 /* Long serials, additional IDs */
 
 /* Legacy feature bits */
 #ifndef VIRTIO_BLK_NO_LEGACY
@@ -53,7 +54,10 @@
 #define VIRTIO_BLK_F_WCE VIRTIO_BLK_F_FLUSH
 #endif /* !VIRTIO_BLK_NO_LEGACY */
 
-#define VIRTIO_BLK_ID_BYTES	20	/* ID string length */
+#define VIRTIO_BLK_ID_BYTES	20	/* Legacy ID string length */
+#define VIRTIO_BLK_ID_SERIAL	0
+#define VIRTIO_BLK_ID_DEVICE_ID 1
+#define VIRTIO_BLK_ID_SCSI_NAME 2
 
 struct virtio_blk_config {
 	/* The capacity (in 512-byte sectors). */
@@ -120,7 +124,9 @@ struct virtio_blk_config {
 	 */
 	uint8_t write_zeroes_may_unmap;
 
-	uint8_t unused1[3];
+	uint8_t serial_len;
+	uint8_t device_id_len;
+	uint8_t scsi_name_len;
 
 	/* the next 3 entries are guarded by VIRTIO_BLK_F_SECURE_ERASE */
 	/*
