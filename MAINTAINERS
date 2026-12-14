@@ -4742,6 +4742,12 @@ M: Pierrick Bouvier <pierrick.bouvier@oss.qualcomm.com>
 S: Maintained
 F: docs/
 
+AI agent guidance
+M: Alex Bennée <alex.bennee@linaro.org>
+S: Odd Fixes
+F: .agents/skills/
+F: AGENTS.md
+
 Build System
 ------------
 Meson
