@@ -2261,16 +2261,18 @@ static bool get_phys_addr_lpae(CPUARMState *env, S1Translate *ptw,
         /*
          * Dirty Bit.
          * If HD is enabled, pre-emptively set/clear the appropriate AP/S2AP
-         * bit for writeback. The actual write protection test may still be
-         * overridden by tableattrs, to be merged below.
+         * or PIE Dirty/nDirty bit for writeback. With FEAT_S1PIE / FEAT_S2PIE,
+         * bit 51 is PIIndex[1] rather than DBM, so hardware dirty-bit updates
+         * are gated by HD rather than descriptor bit 51. The actual write
+         * protection test is enforced below before any CAS writeback.
          */
         if (param.hd
-            && extract64(descriptor, 51, 1)  /* DBM */
+            && (param.pie || extract64(descriptor, 51, 1)) /* PIE or DBM */
             && access_type == MMU_DATA_STORE) {
             if (regime_is_stage2(mmu_idx)) {
-                new_descriptor |= 1ull << 7;    /* set S2AP[1] */
+                new_descriptor |= 1ull << 7;    /* set Dirty / S2AP[1] */
             } else {
-                new_descriptor &= ~(1ull << 7); /* clear AP[2] */
+                new_descriptor &= ~(1ull << 7); /* clear nDirty / AP[2] */
             }
         }
     }
@@ -2478,18 +2480,33 @@ static bool get_phys_addr_lpae(CPUARMState *env, S1Translate *ptw,
     }
 
     /* S1PIE and S2PIE both have a bit for software dirty page tracking. */
-    if (access_type == MMU_DATA_STORE && param.pie) {
+    if (param.pie) {
         /*
-         * For S1PIE, bit 7 is nDirty and both HA and HD are checked.
-         * For S2PIE, bit 7 is Dirty and only HD is checked.
+         * For S1PIE, bit 7 is nDirty (0 = dirty, 1 = clean) and both HA and HD
+         * are checked. For S2PIE, bit 7 is Dirty (1 = dirty, 0 = clean) and
+         * only HD is checked.
          */
         bool bit7 = extract64(attrs, 7, 1);
-        if (regime_is_stage2(mmu_idx)
-            ? !bit7 && !param.hd
-            : bit7 && !(param.ha && param.hd)) {
-            fi->type = ARMFault_Permission;
-            fi->dirtybit = true;
-            goto do_fault;
+        bool dirty = regime_is_stage2(mmu_idx) ? bit7 : !bit7;
+        if (!dirty) {
+            if (access_type == MMU_DATA_STORE) {
+                if (regime_is_stage2(mmu_idx)
+                    ? !param.hd
+                    : !(param.ha && param.hd)) {
+                    fi->type = ARMFault_Permission;
+                    fi->dirtybit = true;
+                    goto do_fault;
+                }
+            } else {
+                /*
+                 * Do not cache PAGE_WRITE in the softmmu TLB while the page
+                 * is still clean, so a subsequent store will re-walk the page
+                 * table to either update the dirty bit (HD=1) or raise a
+                 * dirty-bit Permission fault (HD=0).
+                 */
+                result->f.prot &= ~PAGE_WRITE;
+                result->s2prot &= ~PAGE_WRITE;
+            }
         }
     }
 
