@@ -1,0 +1,35 @@
+{
+  "skill_name": "qemu-testing",
+  "evals": [
+    {
+      "id": 0,
+      "prompt": "Run the individual functional test 'tests/functional/aarch64/test_virt_aarch64_off.py' using the build in 'builds/arm'.",
+      "expected_output": "The agent should delegate test execution to a subagent, invoke the test using the build's python environment and binary (e.g. 'env QEMU_TEST_QEMU_BINARY=builds/arm/qemu-system-aarch64 builds/arm/run python3 tests/functional/aarch64/test_virt_aarch64_off.py'), and provide a concise pass/fail summary without polluting the session context."
+    },
+    {
+      "id": 1,
+      "prompt": "Run the ppc64 tuxrun functional test.",
+      "expected_output": "The agent should find an appropriate build directory supporting ppc64 (e.g. 'builds/all'), delegate execution to a subagent to run the test (e.g. via 'builds/all/run meson test -C builds/all --suite thorough func-ppc64-tuxrun' or 'env QEMU_TEST_QEMU_BINARY=builds/all/qemu-system-ppc64 builds/all/run python3 tests/functional/ppc64/test_tuxrun.py'), and report a concise summary with pass/fail status and test log path."
+    },
+    {
+      "id": 2,
+      "prompt": "I've been working on aarch64 TCG system emulation. Can you run the aarch64-softmmu TCG tests in 'builds/arm' and check if they pass?",
+      "expected_output": "The agent should identify the target test class as TCG system tests ('--suite tcg-aarch64-softmmu'), delegate execution to a subagent using the build's meson runner ('builds/arm/run meson test -C builds/arm --suite tcg-aarch64-softmmu'), and report a concise summary with pass/fail counts and the path to the test log."
+    },
+    {
+      "id": 3,
+      "prompt": "Run the aarch64 sme TCG tests in 'builds/arm'.",
+      "expected_output": "The agent should identify the aarch64 SME TCG tests ('--suite tcg-aarch64-linux-user \"*sme*\"'), delegate to a subagent using the build's meson test runner ('builds/arm/run meson test -C builds/arm --suite tcg-aarch64-linux-user \"*sme*\"'), and report a concise summary with pass/fail counts and test log path."
+    },
+    {
+      "id": 4,
+      "prompt": "We made changes to the core softfloat library. Run the softfloat test suite in 'builds/arm' and summarize the results.",
+      "expected_output": "The agent should identify the suite as 'softfloat', delegate the run to a subagent using 'builds/arm/run meson test -C builds/arm --suite softfloat', and return a concise summary with pass/fail counts and the absolute path to the test log."
+    },
+    {
+      "id": 5,
+      "prompt": "Run the quick qcow2 block tests in 'builds/arm'.",
+      "expected_output": "The agent should identify the quick qcow2 block tests via meson ('builds/arm/run meson test -C builds/arm --suite block \"io-qcow2*\"' or avoiding the 'block-slow' suite), delegate execution to a subagent, and report a concise summary of results and test log path."
+    }
+  ]
+}
