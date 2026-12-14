@@ -1,0 +1,25 @@
+{
+  "skill_name": "qemu-code-explorer",
+  "evals": [
+    {
+      "id": 0,
+      "prompt": "How does the macro 'GEN_ATOMIC_HELPER_FN(fetch_smax, ...)' in 'accel/tcg/atomic_template.h' expand when included from 'accel/tcg/cputlb.c'?",
+      "expected_output": "The agent should identify that atomic_template.h is included repeatedly with different macro definitions in cputlb.c, and use 'scripts/expand-macro.py accel/tcg/atomic_template.h --context accel/tcg/cputlb.c --range 218-218' (or analyze macro expansions) to inspect the generated functions (such as cpu_atomic_fetch_smaxb_mmu, cpu_atomic_fetch_smaxw_le_mmu, cpu_atomic_fetch_smaxl_le_mmu, cpu_atomic_fetch_smaxq_le_mmu)."
+    },
+    {
+      "id": 1,
+      "prompt": "I'm seeing a reference to 'qmp_marshal_query_status' in some docs but I can't find it in the source tree. Can you find where it is defined?",
+      "expected_output": "The agent should identify this as QAPI generated code and look in a build directory (e.g., builds/debug/qapi/qapi-commands-run-state.c)."
+    },
+    {
+      "id": 2,
+      "prompt": "Find where the trace point 'trace_virtio_net_post_load_device' is generated and declared in the build tree.",
+      "expected_output": "The agent should search for trace points in the build directory, specifically in generated trace headers/sources (e.g., builds/debug/trace/trace-hw_net.h)."
+    },
+    {
+      "id": 3,
+      "prompt": "Where is the TCG helper 'helper_lookup_tb_ptr' defined in the C source code?",
+      "expected_output": "The agent should recognize the TCG helper macro pattern and search for 'HELPER(lookup_tb_ptr)', finding its definition in accel/tcg/cpu-exec.c."
+    }
+  ]
+}
