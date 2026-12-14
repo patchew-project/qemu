@@ -144,6 +144,72 @@ $QEMU_IMG snapshot -a snap "$TEST_IMG"
 $QEMU_IO -c 'read -q -P 0xaa 0 128k' "$TEST_IMG" | _filter_qemu_io
 _check_test_img
 
+echo
+echo "### Test qemu-img measure for commit differences with 'discard-no-unref' option enabled"
+echo
+
+# The overlay also has an explicit zero cluster ('write -z -u') on top of
+# a data cluster of the base, so that region must not be counted.
+for DISCARD_NO_UNREF in true false; do
+    echo "# Create a base image and fill it with data"
+    TEST_IMG="$TEST_IMG.base" _make_test_img 128M
+
+    $QEMU_IO -c 'write 0 8M' "$TEST_IMG.base" | _filter_qemu_io
+    $QEMU_IO -c 'write 10M 8M' "$TEST_IMG.base" | _filter_qemu_io
+    $QEMU_IO -c 'write 24M 32M' "$TEST_IMG.base" | _filter_qemu_io
+    $QEMU_IO -c 'write 56M 20M' "$TEST_IMG.base" | _filter_qemu_io
+    $QEMU_IO -c "reopen -o discard=unmap,discard-no-unref=$DISCARD_NO_UNREF" \
+        -c 'discard 32M 10M' -c 'write -z -u 8M 2M' "$TEST_IMG.base" | _filter_qemu_io
+
+    echo "# Create a top image and do some writes and discards"
+    TEST_IMG="$TEST_IMG.top" _make_test_img -b "$TEST_IMG.base" -F $IMGFMT 128M
+
+    $QEMU_IO -c "reopen -o discard=unmap,discard-no-unref=$DISCARD_NO_UNREF" -c 'write 16M 8M' \
+        -c 'discard 60M 20M' -c 'write 84M 10M' "$TEST_IMG.top" | _filter_qemu_io
+
+    FILE_JSON="json:{
+        'file': {
+            'driver': 'file',
+            'filename': '$TEST_IMG.top'
+        },
+        'driver': 'qcow2',
+        'discard': 'unmap',
+        'discard-no-unref': '$DISCARD_NO_UNREF',
+        'backing': {
+            'driver': 'qcow2',
+            'discard-no-unref': '$DISCARD_NO_UNREF',
+            'file': {
+                'driver': 'file',
+                'filename': '$TEST_IMG.base'
+            },
+            'backing': null
+        }}"
+    echo "# Measure size with discard-no-unref=$DISCARD_NO_UNREF"
+    measure_out=$($QEMU_IMG measure --output=json --commit-base \
+        "$TEST_IMG.base" "${FILE_JSON}")
+    echo "$measure_out"
+    measure_size=$(sed -n 's/.*"required": \([0-9]*\).*/\1/p' <<< "$measure_out")
+    base_size_before=$(stat -c %s "$TEST_IMG.base")
+
+    echo "# Merging the top image into the base image"
+    $QEMU_IMG commit -t none -f qcow2 "${FILE_JSON}"
+    base_size_after=$(stat -c %s "$TEST_IMG.base")
+    echo "base disk image file size in bytes: $base_size_after"
+
+    # The base file only ever grows, so the commit is guaranteed to fit
+    # if either the measured size or the base size before the commit
+    # covers the final base size.
+    if [ "$measure_size" -lt "$base_size_after" ] && \
+       [ "$base_size_before" -lt "$base_size_after" ]; then
+        echo "ERROR: neither the measured size ($measure_size) nor the" \
+             "base size before the commit ($base_size_before) covers the" \
+             "final base size ($base_size_after)"
+        exit 1
+    fi
+    echo "size check passed: measured $measure_size, base before commit" \
+         "$base_size_before, final base size $base_size_after"
+done
+
 # success, all done
 echo "*** done"
 rm -f $seq.full
