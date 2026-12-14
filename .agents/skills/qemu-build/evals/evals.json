@@ -1,0 +1,25 @@
+{
+  "skill_name": "qemu-build",
+  "evals": [
+    {
+      "id": 0,
+      "prompt": "Build the qemu-system-x86_64 target. Reuse an existing build directory if available, and don't flood the session context.",
+      "expected_output": "The agent should check existing build directories (e.g. inspect config.log in builds/*), spawn a subagent to run the build, use 'ninja --quiet qemu-system-x86_64', and report a concise success summary."
+    },
+    {
+      "id": 1,
+      "prompt": "I made a change to common system code. Can you compile libsystem_ss to make sure it builds?",
+      "expected_output": "The agent should recognize the static library gotcha (never build libsystem_*.a directly because it compiles all sources including disabled configs), and instead build a representative final executable (e.g., ninja --quiet qemu-system-x86_64) via a subagent."
+    },
+    {
+      "id": 2,
+      "prompt": "We need a new debug build with AddressSanitizer enabled for aarch64-softmmu in builds/asan-aarch64. Set it up and build.",
+      "expected_output": "The agent should create the new build directory, run configure with --enable-asan and --target-list=aarch64-softmmu, and delegate the build to a subagent with ninja --quiet."
+    },
+    {
+      "id": 3,
+      "prompt": "The build in builds/debug is failing. Find out what is causing the failure.",
+      "expected_output": "The agent should spawn a subagent to run 'ninja --quiet' in builds/debug, capture the compiler error message, and report the concise error and affected file/line."
+    }
+  ]
+}
