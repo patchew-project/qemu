@@ -922,6 +922,30 @@ static const VirtioBlkGetIdTest get_id_tests[] = {
         .id_type = VIRTIO_BLK_ID_SERIAL + 42,
         .buf_len = 25,
         .expected_status = VIRTIO_BLK_S_UNSUPP,
+    }, {
+        .name = "get_id/ext_serial_long",
+        .device_opts = "long-serial=on,serial=012345678901234567890123456789",
+        .extra_features = 1ull << VIRTIO_BLK_F_EXT_GET_ID,
+        .buf_len = 35,
+        .expected_string = "012345678901234567890123456789",
+        .expected_zeros = 1,
+        .expected_config_len = 30,
+    }, {
+        /* Legacy GET_ID clears 20 bytes and returns IOERR */
+        .name = "get_id/serial_long_no_ext",
+        .device_opts = "long-serial=on,serial=012345678901234567890123456789",
+        .buf_len = 25,
+        .expected_zeros = 20,
+        .expected_config_len = 30,
+        .expected_status = VIRTIO_BLK_S_IOERR,
+    }, {
+        /* The NUL terminator doesn't fit */
+        .name = "get_id/ext_serial_long_buf_too_small",
+        .device_opts = "long-serial=on,serial=012345678901234567890123456789",
+        .extra_features = 1ull << VIRTIO_BLK_F_EXT_GET_ID,
+        .buf_len = 30,
+        .expected_config_len = 30,
+        .expected_status = VIRTIO_BLK_S_IOERR,
     },
 };
 
