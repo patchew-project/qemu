@@ -326,6 +326,14 @@ typedef struct CPUTLBCommon {
     size_t full_flush_count;
     size_t part_flush_count;
     size_t elide_flush_count;
+    /*
+     * Ranges of clean pages written since their TBs were invalidated by
+     * notdirty_write(), which runs before the store.  They are invalidated
+     * again once the store is known to be complete.  Owned by the vCPU.
+     */
+    uint64_t smc_recheck_start[8];
+    uint64_t smc_recheck_last[8];
+    unsigned smc_recheck_count;
 } CPUTLBCommon;
 
 /*

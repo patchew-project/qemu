@@ -787,6 +787,10 @@ static inline bool icount_exit_request(CPUState *cpu)
 static inline bool cpu_handle_interrupt(CPUState *cpu,
                                         TranslationBlock **last_tb)
 {
+#ifndef CONFIG_USER_ONLY
+    tlb_recheck_code_writes(cpu);
+#endif
+
     /*
      * If we have requested custom cflags with CF_NOIRQ we should
      * skip checking here. Any pending interrupts will get picked up
@@ -1056,6 +1060,9 @@ int cpu_exec(CPUState *cpu)
 
     excp = cpu_exec_setjmp(cpu, &sc);
 
+#ifndef CONFIG_USER_ONLY
+    tlb_recheck_code_writes(cpu);
+#endif
     cpu_exec_exit(cpu);
     return excp;
 }

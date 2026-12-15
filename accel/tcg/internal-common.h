@@ -66,6 +66,15 @@ void tlb_init(CPUState *cpu);
  */
 void tlb_destroy(CPUState *cpu);
 
+/**
+ * tlb_recheck_code_writes - invalidate TBs again after code writes
+ * @cpu: CPU whose completed writes to clean pages should be rechecked
+ *
+ * Another vCPU may have retranslated a page between notdirty_write()
+ * and the store that followed it.  Call once those stores are done.
+ */
+void tlb_recheck_code_writes(CPUState *cpu);
+
 bool tcg_exec_realizefn(CPUState *cpu, Error **errp);
 void tcg_exec_unrealizefn(CPUState *cpu);
 

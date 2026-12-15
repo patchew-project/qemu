@@ -1313,6 +1313,73 @@ static bool victim_tlb_hit(CPUState *cpu, size_t mmu_idx, size_t index,
     return false;
 }
 
+static void tlb_recheck_code_write(CPUState *cpu, unsigned i)
+{
+    CPUTLBCommon *c = &cpu->neg.tlb.c;
+
+    tb_invalidate_phys_range_fast(cpu, c->smc_recheck_start[i],
+                                  c->smc_recheck_last[i] -
+                                  c->smc_recheck_start[i] + 1, 0);
+}
+
+void tlb_recheck_code_writes(CPUState *cpu)
+{
+    CPUTLBCommon *c = &cpu->neg.tlb.c;
+    unsigned i;
+
+    for (i = 0; i < c->smc_recheck_count; i++) {
+        tlb_recheck_code_write(cpu, i);
+    }
+    c->smc_recheck_count = 0;
+}
+
+/*
+ * The TBs of a clean page are invalidated before the store that hit it is
+ * performed, and another vCPU may retranslate the old contents in between.
+ * Translation holds the page lock until its TB is linked, so invalidating
+ * once more after the store either removes such a TB or makes the
+ * translator see the new contents.
+ *
+ * Stores reach here from the load/store helpers, the atomic helpers and
+ * from target helpers that probe pages and then write through a host
+ * pointer, so the store is only known to be complete once this vCPU leaves
+ * the current TB.  Queue the range, one entry per page, and make the vCPU
+ * leave its TB chain so that the queue is processed promptly.  A helper
+ * that probes more pages than the queue holds before writing to them is
+ * not expected; should it happen, the oldest entry is rechecked early.
+ */
+static void tlb_queue_code_write_recheck(CPUState *cpu, ram_addr_t ram_addr,
+                                         unsigned size)
+{
+    CPUTLBCommon *c = &cpu->neg.tlb.c;
+    const unsigned capacity = ARRAY_SIZE(c->smc_recheck_start);
+    ram_addr_t last = ram_addr + size - 1;
+    unsigned i;
+
+    for (i = 0; i < c->smc_recheck_count; i++) {
+        if (((c->smc_recheck_start[i] ^ ram_addr) & TARGET_PAGE_MASK) == 0) {
+            c->smc_recheck_start[i] = MIN(c->smc_recheck_start[i], ram_addr);
+            c->smc_recheck_last[i] = MAX(c->smc_recheck_last[i], last);
+            return;
+        }
+    }
+
+    if (c->smc_recheck_count == capacity) {
+        tlb_recheck_code_write(cpu, 0);
+        memmove(&c->smc_recheck_start[0], &c->smc_recheck_start[1],
+                (capacity - 1) * sizeof(c->smc_recheck_start[0]));
+        memmove(&c->smc_recheck_last[0], &c->smc_recheck_last[1],
+                (capacity - 1) * sizeof(c->smc_recheck_last[0]));
+        c->smc_recheck_count--;
+    }
+
+    i = c->smc_recheck_count++;
+    c->smc_recheck_start[i] = ram_addr;
+    c->smc_recheck_last[i] = last;
+
+    qatomic_set(&cpu->neg.icount_decr.u16.high, -1);
+}
+
 static void notdirty_write(CPUState *cpu, vaddr mem_vaddr, unsigned size,
                            CPUTLBEntryFull *full, uintptr_t retaddr)
 {
@@ -1323,6 +1390,7 @@ static void notdirty_write(CPUState *cpu, vaddr mem_vaddr, unsigned size,
     if (!physical_memory_get_dirty_flag(ram_addr, DIRTY_MEMORY_CODE)) {
         tb_invalidate_phys_range_fast(cpu, ram_addr, size, retaddr);
     }
+    tlb_queue_code_write_recheck(cpu, ram_addr, size);
 
     /*
      * Set both VGA and migration bits for simplicity and to remove
