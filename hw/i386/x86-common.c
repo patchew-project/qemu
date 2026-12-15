@@ -489,6 +489,12 @@ void gsi_handler(void *opaque, int n, int level)
         /* fall through */
     case ISA_NUM_IRQS ... IOAPIC_NUM_PINS - 1:
         if (!bypass_ioapic) {
+
+            /* ISA IRQs map to GSI 1-1 except for IRQ0 which maps to GSI 2. */
+            if (n == 0 && !kvm_ioapic_in_kernel()) {
+                n = 2;
+            }
+
             qemu_set_irq(s->ioapic_irq[n], level);
         }
         break;
