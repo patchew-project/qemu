@@ -142,6 +142,21 @@ static void qemu_chr_write_log(Chardev *s, const uint8_t *buf, size_t len)
     }
 }
 
+/*
+ * qemu_chr_write_buffer
+ *
+ * @s: char device
+ * @buf: Buffer to be read
+ * @len: length of @buf
+ * @offset: Offset
+ * @write_all: Retry until the write is complete.
+ *
+ * This function returns a negative number in case
+ * of an error, or the number of bytes written otherwise.
+ *
+ * EAGAIN isn't considered as an error, but as a write
+ * of 0 bytes.
+ */
 static int qemu_chr_write_buffer(Chardev *s,
                                  const uint8_t *buf, int len,
                                  int *offset, bool write_all)
@@ -164,6 +179,9 @@ static int qemu_chr_write_buffer(Chardev *s,
         }
 
         if (res <= 0) {
+            if (errno == EAGAIN) {
+                res = 0;
+            }
             break;
         }
 
