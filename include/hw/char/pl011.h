@@ -55,6 +55,7 @@ struct PL011State {
     bool logged_disabled_uart;
     const unsigned char *id;
     Fifo8 xmit_fifo;
+    bool xmit_pending;
     /*
      * Since some users embed this struct directly, we must
      * ensure that the C struct is at least as big as the Rust one.
