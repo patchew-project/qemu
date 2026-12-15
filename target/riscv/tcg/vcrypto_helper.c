@@ -24,6 +24,7 @@
 #include "cpu.h"
 #include "crypto/aes.h"
 #include "crypto/aes-round.h"
+#include "crypto/clmul.h"
 #include "crypto/sm4.h"
 #include "exec/memop.h"
 #include "exec/helper-proto.h"
@@ -33,6 +34,10 @@
 static uint64_t clmul64(uint64_t y, uint64_t x)
 {
     uint64_t result = 0;
+
+    if (HAVE_CLMUL_ACCEL) {
+        return int128_getlo(clmul_64(y, x));
+    }
     for (int j = 63; j >= 0; j--) {
         if ((y >> j) & 1) {
             result ^= (x << j);
@@ -44,6 +49,10 @@ static uint64_t clmul64(uint64_t y, uint64_t x)
 static uint64_t clmulh64(uint64_t y, uint64_t x)
 {
     uint64_t result = 0;
+
+    if (HAVE_CLMUL_ACCEL) {
+        return int128_gethi(clmul_64(y, x));
+    }
     for (int j = 63; j >= 1; j--) {
         if ((y >> j) & 1) {
             result ^= (x >> (64 - j));
