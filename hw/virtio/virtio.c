@@ -4253,6 +4253,24 @@ static void virtio_memory_listener_commit(MemoryListener *listener)
     }
 }
 
+static void virtio_link_reentrancy_guard_to_transport(DeviceState *dev)
+{
+    /*
+     * Link the reentrancy guard of this virtio device to that
+     * of the transport we're plugged into. The transport lasts
+     * longer than the device, so we link device to transport.
+     */
+    DeviceState *transport = qdev_get_parent_bus(dev)->parent;
+
+    link_reentrancy_guard(&dev->mem_reentrancy_guard,
+                          &transport->mem_reentrancy_guard);
+}
+
+static void virtio_unlink_reentrancy_guard_from_transport(DeviceState *dev)
+{
+    unlink_reentrancy_guard(&dev->mem_reentrancy_guard);
+}
+
 static void virtio_device_realize(DeviceState *dev, Error **errp)
 {
     VirtIODevice *vdev = VIRTIO_DEVICE(dev);
@@ -4285,6 +4303,8 @@ static void virtio_device_realize(DeviceState *dev, Error **errp)
         return;
     }
 
+    virtio_link_reentrancy_guard_to_transport(dev);
+
     vdev->listener.commit = virtio_memory_listener_commit;
     vdev->listener.name = "virtio";
     memory_listener_register(&vdev->listener, vdev->dma_as);
@@ -4301,6 +4321,8 @@ static void virtio_device_unrealize(DeviceState *dev)
     if (vdc->unrealize != NULL) {
         vdc->unrealize(dev);
     }
+
+    virtio_unlink_reentrancy_guard_from_transport(dev);
 
     g_free(vdev->bus_name);
     vdev->bus_name = NULL;
