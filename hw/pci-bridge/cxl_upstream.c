@@ -64,6 +64,9 @@ static void cxl_usp_write_config(PCIDevice *d, uint32_t address,
 {
     CXLUpstreamPort *usp = CXL_USP(d);
 
+    if (pci_bridge_engaged_in_io(d)) {
+        return;
+    }
     pcie_doe_write_config(&usp->doe_cdat, address, val, len);
     pci_bridge_write_config(d, address, val, len);
     pcie_cap_flr_write_config(d, address, val, len);

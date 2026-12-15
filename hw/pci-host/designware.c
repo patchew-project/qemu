@@ -309,6 +309,10 @@ static void designware_pcie_root_config_write(PCIDevice *d, uint32_t address,
     DesignwarePCIEViewport *viewport =
         designware_pcie_root_get_current_viewport(root);
 
+    if (pci_bridge_engaged_in_io(d)) {
+        return;
+    }
+
     switch (address) {
     case DESIGNWARE_PCIE_PORT_LINK_CONTROL:
     case DESIGNWARE_PCIE_LINK_WIDTH_SPEED_CONTROL:

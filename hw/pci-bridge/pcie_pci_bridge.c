@@ -116,6 +116,9 @@ static void pcie_pci_bridge_reset(DeviceState *qdev)
 static void pcie_pci_bridge_write_config(PCIDevice *d,
         uint32_t address, uint32_t val, int len)
 {
+    if (pci_bridge_engaged_in_io(d)) {
+        return;
+    }
     pci_bridge_write_config(d, address, val, len);
     if (msi_present(d)) {
         msi_write_config(d, address, val, len);

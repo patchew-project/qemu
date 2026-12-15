@@ -36,6 +36,15 @@
  * APB: "Advanced PCI Bridge (APB) User's Manual",
  * http://www.sun.com/processors/manuals/805-1251.pdf
  */
+static void simba_bridge_write_config(PCIDevice *d, uint32_t address,
+                                      uint32_t val, int len)
+{
+    if (pci_bridge_engaged_in_io(d)) {
+        return;
+    }
+
+    pci_bridge_write_config(d, address, val, len);
+}
 
 static void simba_pci_bridge_realize(PCIDevice *dev, Error **errp)
 {
@@ -76,7 +85,7 @@ static void simba_pci_bridge_class_init(ObjectClass *klass, const void *data)
     k->vendor_id = PCI_VENDOR_ID_SUN;
     k->device_id = PCI_DEVICE_ID_SUN_SIMBA;
     k->revision = 0x11;
-    k->config_write = pci_bridge_write_config;
+    k->config_write = simba_bridge_write_config;
     set_bit(DEVICE_CATEGORY_BRIDGE, dc->categories);
     device_class_set_legacy_reset(dc, pci_bridge_reset);
     dc->vmsd = &vmstate_pci_device;

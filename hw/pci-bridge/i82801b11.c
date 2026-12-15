@@ -78,6 +78,16 @@ err_bridge:
     pci_bridge_exitfn(d);
 }
 
+static void i82801b11_bridge_write_config(PCIDevice *d, uint32_t address,
+                                          uint32_t val, int len)
+{
+    if (pci_bridge_engaged_in_io(d)) {
+        return;
+    }
+
+    pci_bridge_write_config(d, address, val, len);
+}
+
 static const VMStateDescription i82801b11_bridge_dev_vmstate = {
     .name = "i82801b11_bridge",
     .priority = MIG_PRI_PCI_BUS,
@@ -96,7 +106,7 @@ static void i82801b11_bridge_class_init(ObjectClass *klass, const void *data)
     k->device_id = PCI_DEVICE_ID_INTEL_82801BA_11;
     k->revision = ICH9_D2P_A2_REVISION;
     k->realize = i82801b11_bridge_realize;
-    k->config_write = pci_bridge_write_config;
+    k->config_write = i82801b11_bridge_write_config;
     dc->vmsd = &i82801b11_bridge_dev_vmstate;
     device_class_set_legacy_reset(dc, pci_bridge_reset);
     set_bit(DEVICE_CATEGORY_BRIDGE, dc->categories);
