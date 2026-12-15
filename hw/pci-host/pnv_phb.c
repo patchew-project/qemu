@@ -16,6 +16,7 @@
 #include "hw/pci-host/pnv_phb4.h"
 #include "hw/pci-host/pnv_phb5.h"
 #include "hw/ppc/pnv.h"
+#include "hw/ppc/pnv_chip.h"
 #include "hw/core/qdev-properties.h"
 #include "qom/object.h"
 #include "system/system.h"
@@ -80,12 +81,28 @@ static Object *pnv_phb_user_get_parent(PnvChip *chip, PnvPHB *phb, Error **errp)
  */
 static bool pnv_phb_user_device_init(PnvPHB *phb, Error **errp)
 {
-    PnvMachineState *pnv = PNV_MACHINE(qdev_get_machine());
-    PnvChip *chip = pnv_get_chip(pnv, phb->chip_id);
+    Object *machine = qdev_get_machine();
+    const char *chip_type;
+    PnvChip *chip;
     Object *parent = NULL;
 
+    if (!object_dynamic_cast(machine, TYPE_PNV_MACHINE)) {
+        error_setg(errp, "%s requires a powernv machine", TYPE_PNV_PHB);
+        return false;
+    }
+
+    chip = pnv_get_chip(PNV_MACHINE(machine), phb->chip_id);
     if (!chip) {
         error_setg(errp, "invalid chip id: %d", phb->chip_id);
+        return false;
+    }
+
+    chip_type = phb->version == 3 ? TYPE_PNV8_CHIP :
+                phb->version == 4 ? TYPE_PNV9_CHIP : TYPE_PNV10_CHIP;
+    if (!object_dynamic_cast(OBJECT(chip), chip_type)) {
+        error_setg(errp, "PHB version %u does not match chip %d (%s)",
+                   phb->version, phb->chip_id,
+                   object_get_typename(OBJECT(chip)));
         return false;
     }
 
