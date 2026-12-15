@@ -225,6 +225,11 @@ static inline bool smmu_sec_sid_is_secure(SMMUSecSID sec_sid)
     return sec_sid == SMMU_SEC_SID_S;
 }
 
+static inline bool smmu_attrs_is_secure(MemTxAttrs attrs)
+{
+    return !attrs.unspecified && attrs.secure;
+}
+
 /* Return the stream ID of an SMMU device */
 static inline uint16_t smmu_get_sid(SMMUDevice *sdev)
 {
