@@ -534,6 +534,12 @@ static void designware_pcie_root_realize(PCIDevice *dev, Error **errp)
     pci_config_set_interrupt_pin(dev->config, 1);
     pci_bridge_initfn(dev, TYPE_PCIE_BUS);
 
+    /* Allow 32-bit IO addresses */
+    pci_set_byte(dev->config + PCI_IO_BASE, PCI_IO_RANGE_TYPE_32);
+    pci_set_byte(dev->config + PCI_IO_LIMIT, PCI_IO_RANGE_TYPE_32);
+    pci_set_word(dev->wmask + PCI_IO_BASE_UPPER16, 0xffff);
+    pci_set_word(dev->wmask + PCI_IO_LIMIT_UPPER16, 0xffff);
+
     pcie_port_init_reg(dev);
 
     pcie_cap_init(dev, 0x70, PCI_EXP_TYPE_ROOT_PORT,
@@ -903,7 +909,7 @@ static void designware_pcie_host_realize(DeviceState *dev, Error **errp)
                           "pcie.reg", 4 * 1024);
     sysbus_init_mmio(sbd, &s->mmio);
 
-    memory_region_init(&s->pci.io, OBJECT(s), "pcie-pio", 64 * KiB);
+    memory_region_init(&s->pci.io, OBJECT(s), "pcie-pio", 4 * GiB);
 
     if (s->unrolled_iatu) {
         memory_region_init_io(&s->atu,
