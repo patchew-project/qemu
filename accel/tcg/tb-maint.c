@@ -406,9 +406,26 @@ static void page_unlock(PageDesc *pd)
     page_unlock__debug(pd);
 }
 
+/*
+ * Write-protect a page before translating code from it, rather than only
+ * once the TB is linked: a store that finds the page still writable while
+ * the translator reads it would leave the new TB stale.  With protection
+ * in place first, such a store traps and invalidates the page, which waits
+ * for the page lock held by the translator.
+ */
+static void page_protect_for_translation(PageDesc *pd, tb_page_addr_t paddr)
+{
+    if (!pd->first_tb) {
+        tlb_protect_code(paddr & TARGET_PAGE_MASK);
+    }
+}
+
 void tb_lock_page0(tb_page_addr_t paddr)
 {
-    page_lock(page_find_alloc(paddr >> TARGET_PAGE_BITS, true));
+    PageDesc *pd = page_find_alloc(paddr >> TARGET_PAGE_BITS, true);
+
+    page_lock(pd);
+    page_protect_for_translation(pd, paddr);
 }
 
 void tb_lock_page1(tb_page_addr_t paddr0, tb_page_addr_t paddr1)
@@ -426,11 +443,13 @@ void tb_lock_page1(tb_page_addr_t paddr0, tb_page_addr_t paddr1)
     if (pindex0 < pindex1) {
         /* Correct locking order, we may block. */
         page_lock(pd1);
+        page_protect_for_translation(pd1, paddr1);
         return;
     }
 
     /* Incorrect locking order, we cannot block lest we deadlock. */
     if (!page_trylock(pd1)) {
+        page_protect_for_translation(pd1, paddr1);
         return;
     }
 
@@ -442,6 +461,8 @@ void tb_lock_page1(tb_page_addr_t paddr0, tb_page_addr_t paddr1)
     page_unlock(pd0);
     page_lock(pd1);
     page_lock(pd0);
+    page_protect_for_translation(pd1, paddr1);
+    page_protect_for_translation(pd0, paddr0);
     siglongjmp(tcg_ctx->jmp_trans, -3);
 }
 
