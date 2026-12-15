@@ -49,6 +49,8 @@ typedef enum SMMUSecSID {
 } SMMUSecSID;
 
 MemTxAttrs smmu_get_txattrs(SMMUSecSID sec_sid);
+int smmu_attrs_to_index(IOMMUMemoryRegion *iommu, MemTxAttrs attrs);
+int smmu_num_indexes(IOMMUMemoryRegion *iommu);
 
 /*
  * Page table walk error types
