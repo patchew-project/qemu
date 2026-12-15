@@ -283,7 +283,7 @@ static void imx_phy_write(IMXFECState *s, int reg, uint32_t val)
 static void imx_fec_read_bd(IMXFECBufDesc *bd, dma_addr_t addr)
 {
     dma_memory_read(&address_space_memory, addr, bd, sizeof(*bd),
-                    MEMTXATTRS_UNSPECIFIED);
+                    MEMTXATTRS_RAM_ONLY);
 
     trace_imx_fec_read_bd(addr, bd->flags, bd->length, bd->data);
 }
@@ -291,13 +291,13 @@ static void imx_fec_read_bd(IMXFECBufDesc *bd, dma_addr_t addr)
 static void imx_fec_write_bd(IMXFECBufDesc *bd, dma_addr_t addr)
 {
     dma_memory_write(&address_space_memory, addr, bd, sizeof(*bd),
-                     MEMTXATTRS_UNSPECIFIED);
+                     MEMTXATTRS_RAM_ONLY);
 }
 
 static void imx_enet_read_bd(IMXENETBufDesc *bd, dma_addr_t addr)
 {
     dma_memory_read(&address_space_memory, addr, bd, sizeof(*bd),
-                    MEMTXATTRS_UNSPECIFIED);
+                    MEMTXATTRS_RAM_ONLY);
 
     trace_imx_enet_read_bd(addr, bd->flags, bd->length, bd->data,
                    bd->option, bd->status);
@@ -306,7 +306,7 @@ static void imx_enet_read_bd(IMXENETBufDesc *bd, dma_addr_t addr)
 static void imx_enet_write_bd(IMXENETBufDesc *bd, dma_addr_t addr)
 {
     dma_memory_write(&address_space_memory, addr, bd, sizeof(*bd),
-                     MEMTXATTRS_UNSPECIFIED);
+                     MEMTXATTRS_RAM_ONLY);
 }
 
 static void imx_eth_update(IMXFECState *s)
@@ -374,7 +374,7 @@ static void imx_fec_do_tx(IMXFECState *s)
             s->regs[ENET_EIR] |= ENET_INT_BABT;
         }
         dma_memory_read(&address_space_memory, bd.data, ptr, len,
-                        MEMTXATTRS_UNSPECIFIED);
+                        MEMTXATTRS_RAM_ONLY);
         ptr += len;
         frame_size += len;
         if (bd.flags & ENET_BD_L) {
@@ -456,7 +456,7 @@ static void imx_enet_do_tx(IMXFECState *s, uint32_t index)
             s->regs[ENET_EIR] |= ENET_INT_BABT;
         }
         dma_memory_read(&address_space_memory, bd.data, ptr, len,
-                        MEMTXATTRS_UNSPECIFIED);
+                        MEMTXATTRS_RAM_ONLY);
         ptr += len;
         frame_size += len;
         if (bd.flags & ENET_BD_L) {
@@ -1003,11 +1003,11 @@ static ssize_t imx_fec_receive(NetClientState *nc, const uint8_t *buf,
         }
         buf_addr = bd.data;
         dma_memory_write(&address_space_memory, buf_addr, buf, buf_len,
-                         MEMTXATTRS_UNSPECIFIED);
+                         MEMTXATTRS_RAM_ONLY);
         buf += buf_len;
         if (size < 4) {
             dma_memory_write(&address_space_memory, buf_addr + buf_len,
-                             crc_ptr, 4 - size, MEMTXATTRS_UNSPECIFIED);
+                             crc_ptr, 4 - size, MEMTXATTRS_RAM_ONLY);
             crc_ptr += 4 - size;
         }
         bd.flags &= ~ENET_BD_E;
@@ -1111,7 +1111,7 @@ static ssize_t imx_enet_receive(NetClientState *nc, const uint8_t *buf,
             const uint8_t zeros[2] = { 0 };
 
             dma_memory_write(&address_space_memory, buf_addr, zeros,
-                             sizeof(zeros), MEMTXATTRS_UNSPECIFIED);
+                             sizeof(zeros), MEMTXATTRS_RAM_ONLY);
 
             buf_addr += sizeof(zeros);
             buf_len  -= sizeof(zeros);
@@ -1121,11 +1121,11 @@ static ssize_t imx_enet_receive(NetClientState *nc, const uint8_t *buf,
         }
 
         dma_memory_write(&address_space_memory, buf_addr, buf, buf_len,
-                         MEMTXATTRS_UNSPECIFIED);
+                         MEMTXATTRS_RAM_ONLY);
         buf += buf_len;
         if (size < 4) {
             dma_memory_write(&address_space_memory, buf_addr + buf_len,
-                             crc_ptr, 4 - size, MEMTXATTRS_UNSPECIFIED);
+                             crc_ptr, 4 - size, MEMTXATTRS_RAM_ONLY);
             crc_ptr += 4 - size;
         }
         bd.flags &= ~ENET_BD_E;
