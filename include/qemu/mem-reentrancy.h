@@ -108,4 +108,16 @@ static inline void restore_reentrancy_guard(MemReentrancyGuard *g, bool prev)
     g->internal_engaged_in_io = prev;
 }
 
+/**
+ * check_reentrancy_guard: Check current state of guard
+ * @g: guard
+ *
+ * Return the current state of the guard.
+ */
+static inline bool check_reentrancy_guard(MemReentrancyGuard *g)
+{
+    g = resolve_reentrancy_guard(g);
+    return g->internal_engaged_in_io;
+}
+
 #endif

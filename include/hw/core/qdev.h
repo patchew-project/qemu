@@ -870,6 +870,18 @@ int qdev_walk_children(DeviceState *dev,
                        void *opaque);
 
 /**
+ * qbus_engaged_in_io - return true if anything on this bus is doing IO
+ * @bus: bus to check
+ *
+ * Returns true if any device downstream of this bus has its
+ * MemReentrancyGuard engaged, meaning that it is currently inside
+ * e.g. one of its MMIO read or write functions. This can be used by
+ * bus controllers to forbid access to control registers that might
+ * re-enter that device unexpectedly (e.g. via reset or hot-unplug).
+ */
+bool qbus_engaged_in_io(BusState *bus);
+
+/**
  * device_cold_reset() - perform a recursive cold reset on a device
  * @dev: device to reset.
  *

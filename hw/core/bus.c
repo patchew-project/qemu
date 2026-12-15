@@ -70,6 +70,21 @@ int qbus_walk_children(BusState *bus,
     return 0;
 }
 
+static int qbus_engaged_in_io_devfn(DeviceState *dev, void *opaque)
+{
+    /*
+     * If a guard is engaged, return a -ve value to terminate the
+     * walk and report this to qbus_engaged_in_io(). Otherwise keep going.
+     */
+    return check_reentrancy_guard(&dev->mem_reentrancy_guard) ? -1 : 0;
+}
+
+bool qbus_engaged_in_io(BusState *bus)
+{
+    return qbus_walk_children(bus, qbus_engaged_in_io_devfn,
+                              NULL, NULL, NULL, NULL) != 0;
+}
+
 void bus_cold_reset(BusState *bus)
 {
     resettable_reset(OBJECT(bus), RESET_TYPE_COLD);
