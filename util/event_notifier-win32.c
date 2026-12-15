@@ -27,6 +27,11 @@ void event_notifier_cleanup(EventNotifier *e)
     e->event = NULL;
 }
 
+bool event_notifier_initialized(const EventNotifier *e)
+{
+    return e->event != NULL;
+}
+
 HANDLE event_notifier_get_handle(EventNotifier *e)
 {
     return e->event;
