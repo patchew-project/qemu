@@ -3,6 +3,7 @@
 #include "qapi/error.h"
 #include "qemu/module.h"
 #include "hw/core/loader.h"
+#include "hw/core/qdev.h"
 #include "hw/core/qdev-properties.h"
 #include "hw/display/ramfb.h"
 #include "ui/console.h"
@@ -13,7 +14,8 @@ DECLARE_INSTANCE_CHECKER(RAMFBStandaloneState, RAMFB,
                          TYPE_RAMFB_DEVICE)
 
 struct RAMFBStandaloneState {
-    SysBusDevice parent_obj;
+    DeviceState parent_obj;
+
     QemuConsole *con;
     RAMFBState *state;
     bool migrate;
@@ -78,11 +80,12 @@ static void ramfb_class_initfn(ObjectClass *klass, const void *data)
     dc->realize = ramfb_realizefn;
     dc->desc = "ram framebuffer standalone device";
     device_class_set_props(dc, ramfb_properties);
+    dc->hotpluggable = false;
 }
 
 static const TypeInfo ramfb_info = {
     .name          = TYPE_RAMFB_DEVICE,
-    .parent        = TYPE_DYNAMIC_SYS_BUS_DEVICE,
+    .parent        = TYPE_DEVICE,
     .instance_size = sizeof(RAMFBStandaloneState),
     .class_init    = ramfb_class_initfn,
     .secure        = true,
