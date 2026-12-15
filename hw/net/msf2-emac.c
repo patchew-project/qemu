@@ -111,7 +111,7 @@ static void emac_update_irq(MSF2EmacState *s)
 
 static void emac_load_desc(MSF2EmacState *s, EmacDesc *d, hwaddr desc)
 {
-    address_space_read(&s->dma_as, desc, MEMTXATTRS_UNSPECIFIED, d, sizeof *d);
+    address_space_read(&s->dma_as, desc, MEMTXATTRS_RAM_ONLY, d, sizeof *d);
     /* Convert from LE into host endianness. */
     d->pktaddr = le32_to_cpu(d->pktaddr);
     d->pktsize = le32_to_cpu(d->pktsize);
@@ -129,7 +129,7 @@ static void emac_store_desc(MSF2EmacState *s, const EmacDesc *d, hwaddr desc)
     outd.pktsize = cpu_to_le32(d->pktsize);
     outd.next = cpu_to_le32(d->next);
 
-    address_space_write(&s->dma_as, desc, MEMTXATTRS_UNSPECIFIED, &outd, sizeof outd);
+    address_space_write(&s->dma_as, desc, MEMTXATTRS_RAM_ONLY, &outd, sizeof outd);
 }
 
 static void msf2_dma_tx(MSF2EmacState *s)
@@ -152,7 +152,7 @@ static void msf2_dma_tx(MSF2EmacState *s)
             break;
         }
         size = d.pktsize & PKT_SIZE;
-        address_space_read(&s->dma_as, d.pktaddr, MEMTXATTRS_UNSPECIFIED,
+        address_space_read(&s->dma_as, d.pktaddr, MEMTXATTRS_RAM_ONLY,
                            buf, size);
         /*
          * This is very basic way to send packets. Ideally there should be
@@ -475,7 +475,7 @@ static ssize_t emac_rx(NetClientState *nc, const uint8_t *buf, size_t size)
     emac_load_desc(s, &d, s->rx_desc);
 
     if (d.pktsize & EMPTY_MASK) {
-        address_space_write(&s->dma_as, d.pktaddr, MEMTXATTRS_UNSPECIFIED,
+        address_space_write(&s->dma_as, d.pktaddr, MEMTXATTRS_RAM_ONLY,
                             buf, size & PKT_SIZE);
         d.pktsize = size & PKT_SIZE;
         emac_store_desc(s, &d, s->rx_desc);
