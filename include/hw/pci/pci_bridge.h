@@ -148,6 +148,26 @@ void pci_bridge_dev_unplug_cb(const HotplugHandler *hotplug_dev, DeviceState *de
 void pci_bridge_dev_unplug_request_cb(const HotplugHandler *hotplug_dev,
                                       DeviceState *dev, Error **errp);
 
+/**
+ * pci_bridge_engaged_in_io - check if any device under this bridge is doing IO
+ * @d: the PCI bridge to check
+ *
+ * Returns true if any device downstream of this bus has its
+ * MemReentrancyGuard engaged, meaning that it is currently inside
+ * e.g. one of its MMIO read or write functions. If true, this will be
+ * logged via warn_report_once().
+ *
+ * This should be used before calling functions like pci_bridge_write_config()
+ * or pcie_cap_slot_write_config(). If it returns true then the guest is
+ * trying to get some device on this bridge to do DMA to its own control
+ * registers. That is not possible on real PCI hardware, but it can happen on
+ * QEMU due to deficiencies in how we model the PCI address space. We mustn't
+ * allow the device to be re-entered via e.g. its reset method or hot-unplugged
+ * while it is in the middle of DMA, so the caller of this function should
+ * abandon processing the write attempt.
+ */
+bool pci_bridge_engaged_in_io(PCIDevice *d);
+
 /*
  * before qdev initialization(qdev_init()), this function sets bus_name and
  * map_irq callback which are necessary for pci_bridge_initfn() to

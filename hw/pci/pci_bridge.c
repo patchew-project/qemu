@@ -35,6 +35,7 @@
 #include "hw/pci/pci_bus.h"
 #include "qemu/module.h"
 #include "qemu/range.h"
+#include "qemu/error-report.h"
 #include "qapi/error.h"
 #include "hw/acpi/acpi_aml_interface.h"
 #include "hw/acpi/pci.h"
@@ -246,6 +247,21 @@ void pci_bridge_update_mappings(PCIBridge *br)
     pci_bridge_region_cleanup(br, w);
     pci_bridge_region_init(br);
     memory_region_transaction_commit();
+}
+
+bool pci_bridge_engaged_in_io(PCIDevice *d)
+{
+    PCIBridge *s = PCI_BRIDGE(d);
+    g_autofree char *name = NULL;
+
+    if (!qbus_engaged_in_io(BUS(pci_bridge_get_sec_bus(s)))) {
+        return false;
+    }
+
+    name = qdev_get_human_name(DEVICE(d));
+    warn_report_once("Blocked reentrant IO to PCI bridge %s control registers",
+                     name);
+    return true;
 }
 
 /* default write_config function for PCI-to-PCI bridge */
