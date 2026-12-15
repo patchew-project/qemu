@@ -60,7 +60,7 @@ static void smmuv3_trigger_irq(SMMUv3State *s, SMMUIrq irq,
 
     switch (irq) {
     case SMMU_IRQ_EVTQ:
-        pulse = smmuv3_eventq_irq_enabled(s);
+        pulse = smmuv3_eventq_irq_enabled(s, sec_sid);
         break;
     case SMMU_IRQ_PRIQ:
         qemu_log_mask(LOG_UNIMP, "PRI not yet supported\n");
@@ -80,7 +80,7 @@ static void smmuv3_trigger_irq(SMMUv3State *s, SMMUIrq irq,
         bank->gerror ^= new_gerrors;
         trace_smmuv3_write_gerror(new_gerrors, bank->gerror);
 
-        pulse = smmuv3_gerror_irq_enabled(s);
+        pulse = smmuv3_gerror_irq_enabled(s, sec_sid);
         break;
     }
     }
@@ -156,7 +156,7 @@ static MemTxResult smmuv3_write_eventq(SMMUv3State *s, Evt *evt)
     SMMUQueue *q = &bank->eventq;
     MemTxResult r;
 
-    if (!smmuv3_eventq_enabled(s)) {
+    if (!smmuv3_eventq_enabled(s, sec_sid)) {
         return MEMTX_ERROR;
     }
 
@@ -191,8 +191,9 @@ void smmuv3_propagate_event(SMMUv3State *s, Evt *evt)
 void smmuv3_record_event(SMMUv3State *s, SMMUEventInfo *info)
 {
     Evt evt = {};
+    SMMUSecSID sec_sid = SMMU_SEC_SID_NS;
 
-    if (!smmuv3_eventq_enabled(s)) {
+    if (!smmuv3_eventq_enabled(s, sec_sid)) {
         return;
     }
 
@@ -1126,7 +1127,7 @@ static IOMMUTLBEntry smmuv3_translate(IOMMUMemoryRegion *mr, hwaddr addr,
 
     qemu_mutex_lock(&s->mutex);
 
-    if (!smmu_enabled(s)) {
+    if (!smmu_enabled(s, sec_sid)) {
         if (FIELD_EX32(bank->gbpa, GBPA, ABORT)) {
             status = SMMU_TRANS_ABORT;
         } else {
@@ -1356,7 +1357,7 @@ static int smmuv3_cmdq_consume(SMMUv3State *s, Error **errp)
     SMMUQueue *q = &bank->cmdq;
     SMMUCommandType type = 0;
 
-    if (!smmuv3_cmdq_enabled(s)) {
+    if (!smmuv3_cmdq_enabled(s, sec_sid)) {
         return 0;
     }
     /*
@@ -1577,7 +1578,7 @@ static int smmuv3_cmdq_consume(SMMUv3State *s, Error **errp)
                 break;
             }
 
-            if (!smmu_enabled(s)) {
+            if (!smmu_enabled(s, sec_sid)) {
                 break;
             }
 
@@ -1626,7 +1627,7 @@ static int smmuv3_cmdq_consume(SMMUv3State *s, Error **errp)
 
     if (cmd_error) {
         trace_smmuv3_cmdq_consume_error(smmu_cmd_string(type), cmd_error);
-        smmu_write_cmdq_err(s, cmd_error);
+        smmu_write_cmdq_err(s, cmd_error, sec_sid);
         smmuv3_trigger_irq(s, SMMU_IRQ_GERROR, R_GERROR_CMDQ_ERR_MASK);
     }
 
@@ -1646,7 +1647,7 @@ static MemTxResult smmu_writell(SMMUv3State *s, hwaddr offset,
     case A_GERROR_IRQ_CFG0:
         return MEMTX_OK;
     case A_STRTAB_BASE:
-        if (smmu_enabled(s)) {
+        if (smmu_enabled(s, reg_sec_sid)) {
             qemu_log_mask(LOG_GUEST_ERROR,
                           "STRTAB_BASE write ignored: register is RO\n");
             return MEMTX_OK;
@@ -1656,7 +1657,7 @@ static MemTxResult smmu_writell(SMMUv3State *s, hwaddr offset,
         bank->strtab_base = data & SMMU_STRTAB_BASE_RESERVED;
         return MEMTX_OK;
     case A_CMDQ_BASE:
-        if (smmuv3_cmdq_enabled(s)) {
+        if (smmuv3_cmdq_enabled(s, reg_sec_sid)) {
             qemu_log_mask(LOG_GUEST_ERROR,
                           "CMDQ_BASE write ignored: register is RO\n");
             return MEMTX_OK;
@@ -1669,7 +1670,7 @@ static MemTxResult smmu_writell(SMMUv3State *s, hwaddr offset,
         }
         return MEMTX_OK;
     case A_EVENTQ_BASE:
-        if (smmuv3_eventq_enabled(s)) {
+        if (smmuv3_eventq_enabled(s, reg_sec_sid)) {
             qemu_log_mask(LOG_GUEST_ERROR,
                           "EVENTQ_BASE write ignored: register is RO\n");
             return MEMTX_OK;
@@ -1715,7 +1716,7 @@ static MemTxResult smmu_writel(SMMUv3State *s, hwaddr offset,
         bank->cr[1] = data;
         break;
     case A_CR2:
-        if (!smmu_enabled(s)) {
+        if (!smmu_enabled(s, reg_sec_sid)) {
             /* SMMUEN is acknowledged synchronously in this model. */
             bank->cr[2] = data;
         }
@@ -1748,7 +1749,7 @@ static MemTxResult smmu_writel(SMMUv3State *s, hwaddr offset,
         }
         break;
     case A_STRTAB_BASE: /* 64b */
-        if (smmu_enabled(s)) {
+        if (smmu_enabled(s, reg_sec_sid)) {
             qemu_log_mask(LOG_GUEST_ERROR,
                           "STRTAB_BASE write ignored: register is RO\n");
             return MEMTX_OK;
@@ -1758,7 +1759,7 @@ static MemTxResult smmu_writel(SMMUv3State *s, hwaddr offset,
         bank->strtab_base = deposit64(bank->strtab_base, 0, 32, data);
         break;
     case A_STRTAB_BASE + 4:
-        if (smmu_enabled(s)) {
+        if (smmu_enabled(s, reg_sec_sid)) {
             qemu_log_mask(LOG_GUEST_ERROR,
                           "STRTAB_BASE + 4 write ignored: register is RO\n");
             return MEMTX_OK;
@@ -1768,7 +1769,7 @@ static MemTxResult smmu_writel(SMMUv3State *s, hwaddr offset,
         bank->strtab_base = deposit64(bank->strtab_base, 32, 32, data);
         break;
     case A_STRTAB_BASE_CFG:
-        if (smmu_enabled(s)) {
+        if (smmu_enabled(s, reg_sec_sid)) {
             qemu_log_mask(LOG_GUEST_ERROR,
                           "STRTAB_BASE_CFG write ignored: register is RO\n");
             return MEMTX_OK;
@@ -1789,7 +1790,7 @@ static MemTxResult smmu_writel(SMMUv3State *s, hwaddr offset,
         }
         break;
     case A_CMDQ_BASE: /* 64b */
-        if (smmuv3_cmdq_enabled(s)) {
+        if (smmuv3_cmdq_enabled(s, reg_sec_sid)) {
             qemu_log_mask(LOG_GUEST_ERROR,
                           "CMDQ_BASE write ignored: register is RO\n");
             return MEMTX_OK;
@@ -1803,7 +1804,7 @@ static MemTxResult smmu_writel(SMMUv3State *s, hwaddr offset,
         }
         break;
     case A_CMDQ_BASE + 4:
-        if (smmuv3_cmdq_enabled(s)) {
+        if (smmuv3_cmdq_enabled(s, reg_sec_sid)) {
             qemu_log_mask(LOG_GUEST_ERROR,
                           "CMDQ_BASE + 4 write ignored: register is RO\n");
             return MEMTX_OK;
@@ -1817,7 +1818,7 @@ static MemTxResult smmu_writel(SMMUv3State *s, hwaddr offset,
         smmuv3_cmdq_consume(s, &local_err);
         break;
     case A_CMDQ_CONS:
-        if (smmuv3_cmdq_enabled(s)) {
+        if (smmuv3_cmdq_enabled(s, reg_sec_sid)) {
             qemu_log_mask(LOG_GUEST_ERROR,
                           "CMDQ_CONS write ignored: register is RO\n");
             return MEMTX_OK;
@@ -1826,7 +1827,7 @@ static MemTxResult smmu_writel(SMMUv3State *s, hwaddr offset,
         bank->cmdq.cons = data;
         break;
     case A_EVENTQ_BASE: /* 64b */
-        if (smmuv3_eventq_enabled(s)) {
+        if (smmuv3_eventq_enabled(s, reg_sec_sid)) {
             qemu_log_mask(LOG_GUEST_ERROR,
                           "EVENTQ_BASE write ignored: register is RO\n");
             return MEMTX_OK;
@@ -1840,7 +1841,7 @@ static MemTxResult smmu_writel(SMMUv3State *s, hwaddr offset,
         }
         break;
     case A_EVENTQ_BASE + 4:
-        if (smmuv3_eventq_enabled(s)) {
+        if (smmuv3_eventq_enabled(s, reg_sec_sid)) {
             qemu_log_mask(LOG_GUEST_ERROR,
                           "EVENTQ_BASE + 4 write ignored: register is RO\n");
             return MEMTX_OK;
@@ -1850,7 +1851,7 @@ static MemTxResult smmu_writel(SMMUv3State *s, hwaddr offset,
         bank->eventq.base = deposit64(bank->eventq.base, 32, 32, data);
         break;
     case A_EVENTQ_PROD:
-        if (smmuv3_eventq_enabled(s)) {
+        if (smmuv3_eventq_enabled(s, reg_sec_sid)) {
             qemu_log_mask(LOG_GUEST_ERROR,
                           "EVENTQ_PROD write ignored: register is RO\n");
             return MEMTX_OK;
