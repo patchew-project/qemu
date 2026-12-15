@@ -63,6 +63,10 @@
 #define DESIGNWARE_PCIE_ATU_DEVFN(x)               (((x) >> 16) & 0xff)
 #define DESIGNWARE_PCIE_ATU_UPPER_TARGET           0x91C
 
+#define DESIGNWARE_PCIE_UNROLLED_ATU_BITS   8
+#define DESIGNWARE_PCIE_UNROLLED_ATU_SIZE   \
+        BIT(DESIGNWARE_PCIE_UNROLLED_ATU_BITS)
+
 static void designware_pcie_root_bus_class_init(ObjectClass *klass,
                                                 const void *data)
 {
@@ -235,7 +239,7 @@ designware_pcie_root_config_read(PCIDevice *d, uint32_t address, int len)
         break;
 
     case DESIGNWARE_PCIE_ATU_VIEWPORT:
-        val = root->atu_viewport;
+        val = host->unrolled_iatu ? 0xffffffff : root->atu_viewport;
         break;
 
     case DESIGNWARE_PCIE_ATU_LOWER_BASE:
@@ -246,7 +250,15 @@ designware_pcie_root_config_read(PCIDevice *d, uint32_t address, int len)
     case DESIGNWARE_PCIE_ATU_UPPER_LIMIT:
     case DESIGNWARE_PCIE_ATU_CR1:
     case DESIGNWARE_PCIE_ATU_CR2:
-        val = designware_pcie_atu_read_helper(viewport, address);
+        if (host->unrolled_iatu) {
+            qemu_log_mask(LOG_GUEST_ERROR,
+                          "%s Reading from legacy iATU registers when unrolled "
+                          "iATU is enabled\n",
+                          __func__);
+            val = 0;
+        } else {
+            val = designware_pcie_atu_read_helper(viewport, address);
+        }
         break;
 
     default:
@@ -453,9 +465,16 @@ static void designware_pcie_root_config_write(PCIDevice *d, uint32_t address,
         break;
 
     case DESIGNWARE_PCIE_ATU_VIEWPORT:
-        val &= DESIGNWARE_PCIE_ATU_REGION_INBOUND |
-                (DESIGNWARE_PCIE_NUM_VIEWPORTS - 1);
-        root->atu_viewport = val;
+        if (host->unrolled_iatu) {
+            qemu_log_mask(LOG_GUEST_ERROR,
+                        "%s Writing to atu viewport register when unrolled "
+                        "iATU is enabled\n",
+                        __func__);
+        } else {
+          val &= DESIGNWARE_PCIE_ATU_REGION_INBOUND |
+                 (DESIGNWARE_PCIE_NUM_VIEWPORTS - 1);
+          root->atu_viewport = val;
+        }
         break;
 
     case DESIGNWARE_PCIE_ATU_LOWER_BASE:
@@ -466,7 +485,14 @@ static void designware_pcie_root_config_write(PCIDevice *d, uint32_t address,
     case DESIGNWARE_PCIE_ATU_UPPER_LIMIT:
     case DESIGNWARE_PCIE_ATU_CR1:
     case DESIGNWARE_PCIE_ATU_CR2:
-        designware_pcie_atu_write_helper(root, viewport, address, val);
+        if (host->unrolled_iatu) {
+            qemu_log_mask(LOG_GUEST_ERROR,
+                        "%s Writing to legacy iATU registers when unrolled "
+                        "iATU is enabled\n",
+                        __func__);
+        } else {
+            designware_pcie_atu_write_helper(root, viewport, address, val);
+        }
         break;
 
     default:
@@ -757,6 +783,59 @@ static void designware_pcie_host_mmio_write(void *opaque, hwaddr addr,
                                         val, size);
 }
 
+static uint64_t designware_pcie_host_atu_read(void *opaque, hwaddr addr,
+                                               unsigned int size)
+{
+    PCIHostState *pci = PCI_HOST_BRIDGE(opaque);
+    PCIDevice *device = pci_find_device(pci->bus, 0, 0);
+    DesignwarePCIERoot *root = DESIGNWARE_PCIE_ROOT(device);
+    DesignwarePCIEViewport *viewport;
+
+    const unsigned int dir = (addr & DESIGNWARE_PCIE_UNROLLED_ATU_SIZE)
+                                 ? DESIGNWARE_PCIE_VIEWPORT_INBOUND
+                                 : DESIGNWARE_PCIE_VIEWPORT_OUTBOUND;
+    const unsigned int idx = addr >> (DESIGNWARE_PCIE_UNROLLED_ATU_BITS + 1);
+    const unsigned int offset = addr & (DESIGNWARE_PCIE_UNROLLED_ATU_SIZE - 1);
+
+    if (idx >= DESIGNWARE_PCIE_NUM_VIEWPORTS) {
+        qemu_log_mask(LOG_UNIMP,
+                      "%s viewport %u not implemented\n", __func__, idx);
+        return 0;
+    }
+
+    viewport = &root->viewports[dir][idx];
+
+    return designware_pcie_atu_read_helper(viewport,
+                                           offset + DESIGNWARE_PCIE_ATU_CR1);
+}
+
+static void designware_pcie_host_atu_write(void *opaque, hwaddr addr,
+                                            uint64_t val, unsigned int size)
+{
+    PCIHostState *pci = PCI_HOST_BRIDGE(opaque);
+    PCIDevice *device = pci_find_device(pci->bus, 0, 0);
+    DesignwarePCIERoot *root = DESIGNWARE_PCIE_ROOT(device);
+    DesignwarePCIEViewport *viewport;
+
+    const unsigned int dir = (addr & DESIGNWARE_PCIE_UNROLLED_ATU_SIZE)
+                                 ? DESIGNWARE_PCIE_VIEWPORT_INBOUND
+                                 : DESIGNWARE_PCIE_VIEWPORT_OUTBOUND;
+    const unsigned int idx = addr >> (DESIGNWARE_PCIE_UNROLLED_ATU_BITS + 1);
+    const unsigned int offset = addr & (DESIGNWARE_PCIE_UNROLLED_ATU_SIZE - 1);
+
+    if (idx >= DESIGNWARE_PCIE_NUM_VIEWPORTS) {
+        qemu_log_mask(LOG_UNIMP,
+                      "%s viewport %u not implemented\n", __func__, idx);
+        return;
+    }
+
+    viewport = &root->viewports[dir][idx];
+
+    return designware_pcie_atu_write_helper(root, viewport,
+                                            offset + DESIGNWARE_PCIE_ATU_CR1,
+                                            val);
+}
+
 static const MemoryRegionOps designware_pci_mmio_ops = {
     .read       = designware_pcie_host_mmio_read,
     .write      = designware_pcie_host_mmio_write,
@@ -768,6 +847,17 @@ static const MemoryRegionOps designware_pci_mmio_ops = {
          * device but in practice there is no reason for a guest to access
          * this device unaligned.
          */
+        .min_access_size = 4,
+        .max_access_size = 4,
+        .unaligned = false,
+    },
+};
+
+static const MemoryRegionOps designware_pci_atu_ops = {
+    .read       = designware_pcie_host_atu_read,
+    .write      = designware_pcie_host_atu_write,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+    .impl = {
         .min_access_size = 4,
         .max_access_size = 4,
         .unaligned = false,
@@ -813,6 +903,17 @@ static void designware_pcie_host_realize(DeviceState *dev, Error **errp)
     sysbus_init_mmio(sbd, &s->mmio);
 
     memory_region_init(&s->pci.io, OBJECT(s), "pcie-pio", 64 * KiB);
+
+    if (s->unrolled_iatu) {
+        memory_region_init_io(&s->atu,
+                              OBJECT(s),
+                              &designware_pci_atu_ops,
+                              s,
+                              "pcie.atu",
+                              0x200 * (DESIGNWARE_PCIE_NUM_VIEWPORTS + 1));
+        sysbus_init_mmio(sbd, &s->atu);
+    }
+
     memory_region_init(&s->pci.memory, OBJECT(s),
                        "pcie-bus-memory",
                        UINT64_MAX);
@@ -872,6 +973,7 @@ static const Property designware_pcie_host_properties[] = {
     DEFINE_PROP_UINT32("version", DesignwarePCIEHost, version, 0),
     DEFINE_PROP_UINT8("atu-addr-bits", DesignwarePCIEHost, atu_addr_bits, 32),
     DEFINE_PROP_UINT32("domain", DesignwarePCIEHost, domain, 0),
+    DEFINE_PROP_BOOL("unrolled-iatu", DesignwarePCIEHost, unrolled_iatu, false),
 };
 
 static void designware_pcie_host_class_init(ObjectClass *klass,

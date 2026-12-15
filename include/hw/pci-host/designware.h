@@ -99,6 +99,7 @@ struct DesignwarePCIEHost {
     } pci;
 
     MemoryRegion mmio;
+    MemoryRegion atu;
 
     uint32_t version; /* Designware PCIe IP version number */
 
@@ -107,6 +108,8 @@ struct DesignwarePCIEHost {
 
     uint32_t domain; /* PCI domain, for unique bus paths across instances */
     char bus_path[16]; /* root-bus path "%04x:00" derived from domain */
+
+    bool unrolled_iatu;
 };
 
 #endif /* DESIGNWARE_H */
