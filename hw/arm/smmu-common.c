@@ -303,44 +303,57 @@ static gboolean smmu_hash_remove_by_vmid_ipa(gpointer key, gpointer value,
            ((entry->iova & ~info->mask) == info->iova);
 }
 
+typedef struct SMMUConfigInvRangeInfo {
+    SMMUSIDRange sid_range;
+    SMMUSecSID sec_sid;
+} SMMUConfigInvRangeInfo;
+
 static gboolean
 smmu_hash_remove_by_sid_range(gpointer key, gpointer value, gpointer user_data)
 {
-    SMMUConfigKey *config_key = (SMMUConfigKey *)key;
-    SMMUDevice *sdev = config_key->sdev;
-    uint32_t sid = smmu_get_sid(sdev);
-    SMMUSIDRange *sid_range = (SMMUSIDRange *)user_data;
+    SMMUConfigKey *config_key = key;
+    SMMUConfigInvRangeInfo *info = user_data;
+    uint32_t sid = smmu_get_sid(config_key->sdev);
 
-    if (sid < sid_range->start || sid > sid_range->end) {
+    if (config_key->sec_sid != info->sec_sid ||
+        sid < info->sid_range.start || sid > info->sid_range.end) {
         return false;
     }
-    trace_smmu_config_cache_inv(sid);
+    trace_smmu_config_cache_inv(config_key->sec_sid, sid);
     return true;
 }
 
-void smmu_configs_inv_sid_range(SMMUState *s, SMMUSIDRange sid_range)
+void smmu_configs_inv_sid_range(SMMUState *s, SMMUSIDRange sid_range,
+                                SMMUSecSID sec_sid)
 {
+    SMMUConfigInvRangeInfo info = {
+        .sid_range = sid_range,
+        .sec_sid = sec_sid,
+    };
+
     trace_smmu_configs_inv_sid_range(sid_range.start, sid_range.end);
     g_hash_table_foreach_remove(s->configs, smmu_hash_remove_by_sid_range,
-                                &sid_range);
+                                &info);
 }
 
 static gboolean smmu_hash_remove_by_sdev(gpointer key, gpointer value,
                                          gpointer user_data)
 {
-    SMMUConfigKey *config_key = (SMMUConfigKey *)key;
-    SMMUDevice *target = (SMMUDevice *)user_data;
+    SMMUConfigKey *config_key = key;
 
-    if (config_key->sdev != target) {
+    if (!smmu_config_key_equal(config_key, user_data)) {
         return false;
     }
-    trace_smmu_config_cache_inv(smmu_get_sid(target));
+    trace_smmu_config_cache_inv(config_key->sec_sid,
+                                smmu_get_sid(config_key->sdev));
     return true;
 }
 
-void smmu_configs_inv_sdev(SMMUState *s, SMMUDevice *sdev)
+void smmu_configs_inv_sdev(SMMUState *s, SMMUDevice *sdev, SMMUSecSID sec_sid)
 {
-    g_hash_table_foreach_remove(s->configs, smmu_hash_remove_by_sdev, sdev);
+    SMMUConfigKey key = smmu_get_config_key(sdev, sec_sid);
+
+    g_hash_table_foreach_remove(s->configs, smmu_hash_remove_by_sdev, &key);
 }
 
 void smmu_iotlb_inv_iova(SMMUState *s, int asid, int vmid, dma_addr_t iova,
