@@ -1434,6 +1434,32 @@ static inline bool smmu_hw_secure_implemented(SMMUv3State *s)
     return FIELD_EX32(s->bank[SMMU_SEC_SID_S].idr[1], S_IDR1, SECURE_IMPL);
 }
 
+static bool smmuv3_validate_sec_sid(SMMUState *bs, SMMUSecSID sec_sid,
+                                    int bus_num, int devfn, Error **errp)
+{
+    SMMUv3State *s = ARM_SMMUV3(bs);
+
+    if (!smmu_sec_sid_is_secure(sec_sid)) {
+        return true;
+    }
+
+    if (s->accel) {
+        error_setg(errp, "PCI device %02x:%02x.%x: sec-sid=secure "
+                   "is not supported with SMMUv3 acceleration",
+                   bus_num, PCI_SLOT(devfn), PCI_FUNC(devfn));
+        return false;
+    }
+
+    if (!smmu_hw_secure_implemented(s)) {
+        error_setg(errp, "PCI device %02x:%02x.%x: sec-sid=secure "
+                   "requires S_IDR1.SECURE_IMPL=1",
+                   bus_num, PCI_SLOT(devfn), PCI_FUNC(devfn));
+        return false;
+    }
+
+    return true;
+}
+
 static int smmuv3_cmdq_consume(SMMUv3State *s, Error **errp, SMMUSecSID sec_sid)
 {
     SMMUState *bs = ARM_SMMU(s);
@@ -2392,6 +2418,8 @@ static void smmu_realize(DeviceState *d, Error **errp)
         }
     }
 
+    /* PCI may check existing devices against S_IDR1 during attachment. */
+    smmuv3_init_id_regs(s);
     c->parent_realize(d, &local_err);
     if (local_err) {
         error_propagate(errp, local_err);
@@ -2408,7 +2436,6 @@ static void smmu_realize(DeviceState *d, Error **errp)
     sysbus_init_mmio(dev, &sys->iomem);
 
     smmu_init_irq(s, dev);
-    smmuv3_init_id_regs(s);
 }
 
 static const VMStateDescription vmstate_smmuv3_queue = {
@@ -2522,6 +2549,7 @@ static void smmuv3_class_init(ObjectClass *klass, const void *data)
     DeviceClass *dc = DEVICE_CLASS(klass);
     ResettableClass *rc = RESETTABLE_CLASS(klass);
     SMMUv3Class *c = ARM_SMMUV3_CLASS(klass);
+    SMMUBaseClass *sbc = ARM_SMMU_CLASS(klass);
 
     dc->vmsd = &vmstate_smmuv3;
     resettable_class_set_parent_phases(rc, NULL, NULL, smmu_reset_exit,
@@ -2531,6 +2559,7 @@ static void smmuv3_class_init(ObjectClass *klass, const void *data)
     device_class_set_props(dc, smmuv3_properties);
     dc->hotpluggable = false;
     dc->user_creatable = true;
+    sbc->validate_sec_sid = smmuv3_validate_sec_sid;
 
     object_class_property_set_description(klass, "accel",
         "Enable SMMUv3 accelerator support. Allows host SMMUv3 to be "

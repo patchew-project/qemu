@@ -21,6 +21,7 @@
 #include "exec/target_page.h"
 #include "hw/core/cpu.h"
 #include "hw/pci/pci_bridge.h"
+#include "hw/pci/pci_device.h"
 #include "hw/core/qdev-properties.h"
 #include "qapi/error.h"
 #include "qemu/jhash.h"
@@ -1031,14 +1032,41 @@ SMMUPciBus *smmu_find_smmu_pcibus(SMMUState *s, uint8_t bus_num)
     return NULL;
 }
 
+static SMMUSecSID smmu_parse_pci_sec_sid(PCIDevice *pdev)
+{
+    if (!pdev || !pdev->sec_sid ||
+        !strcmp(pdev->sec_sid, "non-secure")) {
+        return SMMU_SEC_SID_NS;
+    }
+
+    assert(!strcmp(pdev->sec_sid, "secure"));
+    return SMMU_SEC_SID_S;
+}
+
+bool smmu_supports_address_space(PCIBus *bus, void *opaque, int devfn,
+                                Error **errp)
+{
+    SMMUState *s = opaque;
+    SMMUBaseClass *sbc = ARM_SMMU_GET_CLASS(s);
+    int bus_num = pci_bus_num(bus);
+    PCIDevice *pdev = pci_find_device(bus, bus_num, devfn);
+    SMMUSecSID sec_sid = smmu_parse_pci_sec_sid(pdev);
+
+    return !sbc->validate_sec_sid ||
+           sbc->validate_sec_sid(s, sec_sid, bus_num, devfn, errp);
+}
+
 void smmu_init_sdev(SMMUState *s, SMMUDevice *sdev, PCIBus *bus, int devfn)
 {
     static unsigned int index;
     g_autofree char *name = g_strdup_printf("%s-%d-%d", s->mrtypename, devfn,
                                             index++);
+    PCIDevice *pdev = pci_find_device(bus, pci_bus_num(bus), devfn);
+
     sdev->smmu = s;
     sdev->bus = bus;
     sdev->devfn = devfn;
+    sdev->sec_sid = smmu_parse_pci_sec_sid(pdev);
 
     memory_region_init_iommu(&sdev->iommu, sizeof(sdev->iommu),
                              s->mrtypename, OBJECT(s), name, UINT64_MAX);
@@ -1064,18 +1092,23 @@ static AddressSpace *smmu_find_add_as(PCIBus *bus, void *opaque, int devfn)
 {
     SMMUState *s = opaque;
     SMMUPciBus *sbus = smmu_get_sbus(s, bus);
-    SMMUDevice *sdev;
+    SMMUDevice *sdev = sbus->pbdev[devfn];
 
-    sdev = sbus->pbdev[devfn];
     if (!sdev) {
         sdev = sbus->pbdev[devfn] = g_new0(SMMUDevice, 1);
         smmu_init_sdev(s, sdev, bus, devfn);
+    } else {
+        /* A replacement device at the same BDF may have a new SEC_SID. */
+        PCIDevice *pdev = pci_find_device(bus, pci_bus_num(bus), devfn);
+
+        sdev->sec_sid = smmu_parse_pci_sec_sid(pdev);
     }
 
     return &sdev->as;
 }
 
 static const PCIIOMMUOps smmu_ops = {
+    .supports_address_space = smmu_supports_address_space,
     .get_address_space = smmu_find_add_as,
 };
 
@@ -1171,7 +1204,7 @@ static void smmu_base_realize(DeviceState *dev, Error **errp)
                 return;
             }
         } else {
-            pci_setup_iommu(pci_bus, s->iommu_ops, s);
+            pci_setup_iommu_checked(pci_bus, s->iommu_ops, s, errp);
         }
         return;
     }
