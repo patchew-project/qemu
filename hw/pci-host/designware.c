@@ -275,7 +275,10 @@ static void designware_pcie_update_viewport(DesignwarePCIERoot *root,
 {
     const uint64_t target = viewport->target;
     const uint64_t base   = viewport->base;
-    const uint64_t size   = (uint64_t)viewport->limit - base + 1;
+    const uint64_t limit_upper = base & ~MAKE_64BIT_MASK(0, 32);
+    const uint64_t limit_lower = viewport->limit;
+    const uint64_t limit  = limit_upper | limit_lower;
+    const uint64_t size   = limit - base + 1;
     const bool enabled    = viewport->cr[1] & DESIGNWARE_PCIE_ATU_ENABLE;
 
     MemoryRegion *current, *other;
