@@ -668,20 +668,19 @@ static void char_hub_test(void)
         g_assert_cmpint(ret, ==, 0);
 
         /*
-         * Write to frontend, chr_be, until EAGAIN. Make sure length is
+         * Write to frontend, chr_be, until ret == 0. Make sure length is
          * power of two to fit nicely the whole pipe buffer.
          */
         len = 0;
         while ((ret = qemu_chr_fe_write(&chr_fe, (void *)"thisisit", 8))
-               != -1) {
+               > 0) {
             len += ret;
         }
-        g_assert_cmpint(errno, ==, EAGAIN);
+        g_assert_cmpint(ret, ==, 0);
 
-        /* Further all writes should cause EAGAIN */
+        /* Further all writes should cause 0 */
         ret = qemu_chr_fe_write(&chr_fe, (void *)"b", 1);
-        g_assert_cmpint(ret, ==, -1);
-        g_assert_cmpint(errno, ==, EAGAIN);
+        g_assert_cmpint(ret, ==, 0);
 
         /*
          * Add watch. Non 0 indicates we have a blocked chardev, which
