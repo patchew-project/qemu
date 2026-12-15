@@ -489,19 +489,6 @@ static void designware_pcie_root_realize(PCIDevice *dev, Error **errp)
         g_free(name);
     }
 
-    /*
-     * If no inbound iATU windows are configured, HW defaults to
-     * letting inbound TLPs to pass in. We emulate that by explicitly
-     * configuring first inbound window to cover all of target's
-     * address space.
-     *
-     * NOTE: This will not work correctly for the case when first
-     * configured inbound window is window 0
-     */
-    viewport = &root->viewports[DESIGNWARE_PCIE_VIEWPORT_INBOUND][0];
-    viewport->cr[1] = DESIGNWARE_PCIE_ATU_ENABLE;
-    designware_pcie_update_viewport(root, viewport);
-
     memory_region_init_io(&root->msi.iomem, OBJECT(root),
                           &designware_pci_host_msi_ops,
                           root, "pcie-msi", 0x4);
@@ -709,6 +696,19 @@ static void designware_pcie_host_realize(DeviceState *dev, Error **errp)
                        UINT64_MAX);
     memory_region_add_subregion(&s->pci.address_space_root,
                                 0x0, &s->pci.memory);
+    /*
+     * HW defaults to letting inbound accesses to system memory
+     * work by default, even when no inbound windows are configured.
+     * Setup a passthrough to system address space at a priority
+     * of -10 so that DMA/MSI accesses work.
+     */
+    memory_region_init_alias(&s->pci.address_space_root_default, OBJECT(s),
+                             "pcie-bus-inbound-default", get_system_memory(),
+                             0x0, UINT64_MAX);
+    memory_region_add_subregion_overlap(&s->pci.address_space_root, 0x0,
+                                        &s->pci.address_space_root_default,
+                                        -10);
+
     address_space_init(&s->pci.address_space,
                        &s->pci.address_space_root,
                        "pcie-bus-address-space");

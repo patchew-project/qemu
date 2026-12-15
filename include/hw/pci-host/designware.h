@@ -91,6 +91,7 @@ struct DesignwarePCIEHost {
 
         MemoryRegion memory;
         MemoryRegion io;
+        MemoryRegion address_space_root_default;
 
         qemu_irq     irqs[4];
         qemu_irq     msi;
