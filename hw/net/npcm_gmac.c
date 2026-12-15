@@ -210,7 +210,7 @@ static void gmac_update_irq(NPCMGMACState *gmac)
 static int gmac_read_rx_desc(dma_addr_t addr, struct NPCMGMACRxDesc *desc)
 {
     if (dma_memory_read(&address_space_memory, addr, desc,
-                        sizeof(*desc), MEMTXATTRS_UNSPECIFIED)) {
+                        sizeof(*desc), MEMTXATTRS_RAM_ONLY)) {
         qemu_log_mask(LOG_GUEST_ERROR, "%s: Failed to read descriptor @ 0x%"
                       HWADDR_PRIx "\n", __func__, addr);
         return -1;
@@ -230,7 +230,7 @@ static int gmac_write_rx_desc(dma_addr_t addr, struct NPCMGMACRxDesc *desc)
     le_desc.rdes2 = cpu_to_le32(desc->rdes2);
     le_desc.rdes3 = cpu_to_le32(desc->rdes3);
     if (dma_memory_write(&address_space_memory, addr, &le_desc,
-                        sizeof(le_desc), MEMTXATTRS_UNSPECIFIED)) {
+                        sizeof(le_desc), MEMTXATTRS_RAM_ONLY)) {
         qemu_log_mask(LOG_GUEST_ERROR, "%s: Failed to write descriptor @ 0x%"
                       HWADDR_PRIx "\n", __func__, addr);
         return -1;
@@ -241,7 +241,7 @@ static int gmac_write_rx_desc(dma_addr_t addr, struct NPCMGMACRxDesc *desc)
 static int gmac_read_tx_desc(dma_addr_t addr, struct NPCMGMACTxDesc *desc)
 {
     if (dma_memory_read(&address_space_memory, addr, desc,
-                        sizeof(*desc), MEMTXATTRS_UNSPECIFIED)) {
+                        sizeof(*desc), MEMTXATTRS_RAM_ONLY)) {
         qemu_log_mask(LOG_GUEST_ERROR, "%s: Failed to read descriptor @ 0x%"
                       HWADDR_PRIx "\n", __func__, addr);
         return -1;
@@ -261,7 +261,7 @@ static int gmac_write_tx_desc(dma_addr_t addr, struct NPCMGMACTxDesc *desc)
     le_desc.tdes2 = cpu_to_le32(desc->tdes2);
     le_desc.tdes3 = cpu_to_le32(desc->tdes3);
     if (dma_memory_write(&address_space_memory, addr, &le_desc,
-                        sizeof(le_desc), MEMTXATTRS_UNSPECIFIED)) {
+                        sizeof(le_desc), MEMTXATTRS_RAM_ONLY)) {
         qemu_log_mask(LOG_GUEST_ERROR, "%s: Failed to write descriptor @ 0x%"
                       HWADDR_PRIx "\n", __func__, addr);
         return -1;
@@ -291,7 +291,7 @@ static int gmac_rx_transfer_frame_to_buffer(uint32_t rx_buf_len,
 
     /* write frame part to memory */
     if (dma_memory_write(&address_space_memory, (uint64_t) rx_buf_addr,
-                         *frame_ptr, to_transfer, MEMTXATTRS_UNSPECIFIED)) {
+                         *frame_ptr, to_transfer, MEMTXATTRS_RAM_ONLY)) {
         return -1;
     }
 
@@ -575,7 +575,7 @@ static void gmac_try_send_next_packet(NPCMGMACState *gmac)
         /* step 5 */
         if (dma_memory_read(&address_space_memory, tx_buf_addr,
                             tx_send_buffer + prev_buf_size,
-                            tx_buf_len, MEMTXATTRS_UNSPECIFIED)) {
+                            tx_buf_len, MEMTXATTRS_RAM_ONLY)) {
             qemu_log_mask(LOG_GUEST_ERROR, "%s: Failed to read packet @ 0x%x\n",
                         __func__, tx_buf_addr);
             return;
@@ -595,7 +595,7 @@ static void gmac_try_send_next_packet(NPCMGMACState *gmac)
 
             if (dma_memory_read(&address_space_memory, tx_buf_addr,
                                 tx_send_buffer + prev_buf_size,
-                                tx_buf_len, MEMTXATTRS_UNSPECIFIED)) {
+                                tx_buf_len, MEMTXATTRS_RAM_ONLY)) {
                 qemu_log_mask(LOG_GUEST_ERROR,
                               "%s: Failed to read packet @ 0x%x\n",
                               __func__, tx_buf_addr);
