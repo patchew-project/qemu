@@ -147,6 +147,8 @@ struct VirtIOPCIProxy {
     VirtIOIRQFD *vector_irqfd;
     int nvqs_with_notifiers;
     VirtioBusState bus;
+
+    uint64_t pcie_dev_serial;
 };
 
 static inline bool virtio_pci_modern(VirtIOPCIProxy *proxy)
