@@ -191,7 +191,7 @@ static uint32_t dp8393x_wt(dp8393xState *s)
 
 static uint16_t dp8393x_get(dp8393xState *s, hwaddr addr, int offset)
 {
-    const MemTxAttrs attrs = MEMTXATTRS_UNSPECIFIED;
+    const MemTxAttrs attrs = MEMTXATTRS_RAM_ONLY;
     uint16_t val;
 
     if (s->regs[SONIC_DCR] & SONIC_DCR_DW) {
@@ -216,7 +216,7 @@ static uint16_t dp8393x_get(dp8393xState *s, hwaddr addr, int offset)
 static void dp8393x_put(dp8393xState *s,
                         hwaddr addr, int offset, uint16_t val)
 {
-    const MemTxAttrs attrs = MEMTXATTRS_UNSPECIFIED;
+    const MemTxAttrs attrs = MEMTXATTRS_RAM_ONLY;
 
     if (s->regs[SONIC_DCR] & SONIC_DCR_DW) {
         addr += offset << 2;
@@ -422,7 +422,7 @@ static void dp8393x_do_transmit_packets(dp8393xState *s)
             if (tx_len + len > sizeof(s->tx_buffer)) {
                 len = sizeof(s->tx_buffer) - tx_len;
             }
-            address_space_read(&s->as, dp8393x_tsa(s), MEMTXATTRS_UNSPECIFIED,
+            address_space_read(&s->as, dp8393x_tsa(s), MEMTXATTRS_RAM_ONLY,
                                &s->tx_buffer[tx_len], len);
             tx_len += len;
 
@@ -784,19 +784,19 @@ static ssize_t dp8393x_receive(NetClientState *nc, const uint8_t * buf,
     /* Put packet into RBA */
     trace_dp8393x_receive_packet(dp8393x_crba(s));
     address = dp8393x_crba(s);
-    address_space_write(&s->as, address, MEMTXATTRS_UNSPECIFIED,
+    address_space_write(&s->as, address, MEMTXATTRS_RAM_ONLY,
                         buf, pkt_size);
     address += pkt_size;
 
     /* Put frame checksum into RBA */
-    address_space_write(&s->as, address, MEMTXATTRS_UNSPECIFIED,
+    address_space_write(&s->as, address, MEMTXATTRS_RAM_ONLY,
                         &checksum, sizeof(checksum));
     address += sizeof(checksum);
 
     /* Pad short packets to keep pointers aligned */
     if (rx_len < padded_len) {
         size = padded_len - rx_len;
-        address_space_write(&s->as, address, MEMTXATTRS_UNSPECIFIED,
+        address_space_write(&s->as, address, MEMTXATTRS_RAM_ONLY,
                             "\xFF\xFF\xFF", size);
         address += size;
     }
