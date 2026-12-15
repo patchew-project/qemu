@@ -42,6 +42,7 @@
 #define DESIGNWARE_PCIE_MSI_INTR0_ENABLE           0x828
 #define DESIGNWARE_PCIE_MSI_INTR0_MASK             0x82C
 #define DESIGNWARE_PCIE_MSI_INTR0_STATUS           0x830
+#define DESIGNWARE_PCIE_VERSION_NUMBER             0x8F8
 #define DESIGNWARE_PCIE_ATU_VIEWPORT               0x900
 #define DESIGNWARE_PCIE_ATU_REGION_INBOUND         BIT(31)
 #define DESIGNWARE_PCIE_ATU_CR1                    0x904
@@ -145,6 +146,7 @@ designware_pcie_root_config_read(PCIDevice *d, uint32_t address, int len)
     DesignwarePCIERoot *root = DESIGNWARE_PCIE_ROOT(d);
     DesignwarePCIEViewport *viewport =
         designware_pcie_root_get_current_viewport(root);
+    DesignwarePCIEHost *host = designware_pcie_root_to_host(root);
 
     uint32_t val;
 
@@ -183,6 +185,10 @@ designware_pcie_root_config_read(PCIDevice *d, uint32_t address, int len)
 
     case DESIGNWARE_PCIE_MSI_INTR0_STATUS:
         val = root->msi.intr[0].status;
+        break;
+
+    case DESIGNWARE_PCIE_VERSION_NUMBER:
+        val = host->version;
         break;
 
     case DESIGNWARE_PCIE_PHY_DEBUG_R1:
@@ -791,6 +797,10 @@ static const VMStateDescription vmstate_designware_pcie_host = {
     }
 };
 
+static const Property designware_pcie_host_properties[] = {
+    DEFINE_PROP_UINT32("version", DesignwarePCIEHost, version, 0),
+};
+
 static void designware_pcie_host_class_init(ObjectClass *klass,
                                             const void *data)
 {
@@ -801,6 +811,7 @@ static void designware_pcie_host_class_init(ObjectClass *klass,
     dc->realize = designware_pcie_host_realize;
     dc->fw_name = "pci";
     dc->vmsd = &vmstate_designware_pcie_host;
+    device_class_set_props(dc, designware_pcie_host_properties);
 }
 
 static void designware_pcie_host_init(Object *obj)

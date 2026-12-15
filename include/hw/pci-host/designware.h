@@ -99,6 +99,8 @@ struct DesignwarePCIEHost {
     } pci;
 
     MemoryRegion mmio;
+
+    uint32_t version; /* Designware PCIe IP version number */
 };
 
 #endif /* DESIGNWARE_H */
