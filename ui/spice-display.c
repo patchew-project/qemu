@@ -194,8 +194,10 @@ static void qemu_spice_create_one_update(SimpleSpiceDisplay *ssd,
 static void qemu_spice_create_update(SimpleSpiceDisplay *ssd)
 {
     static const int blksize = 32;
+    static const int max_gap = 16;
     int blocks = DIV_ROUND_UP(surface_width(ssd->ds), blksize);
     g_autofree int *dirty_top = NULL;
+    g_autofree int *dirty_end = g_new(int, blocks);
     int y, yoff1, yoff2, x, xoff, blk, bw;
     int bpp = surface_bytes_per_pixel(ssd->ds);
     uint8_t *guest, *mirror;
@@ -221,10 +223,10 @@ static void qemu_spice_create_update(SimpleSpiceDisplay *ssd)
             if (memcmp(guest + yoff1 + xoff,
                        mirror + yoff2 + xoff,
                        bw * bpp) == 0) {
-                if (dirty_top[blk] != -1) {
+                if (dirty_top[blk] != -1 && y - dirty_end[blk] >= max_gap) {
                     QXLRect update = {
                         .top    = dirty_top[blk],
-                        .bottom = y,
+                        .bottom = dirty_end[blk],
                         .left   = x,
                         .right  = x + bw,
                     };
@@ -235,6 +237,7 @@ static void qemu_spice_create_update(SimpleSpiceDisplay *ssd)
                 if (dirty_top[blk] == -1) {
                     dirty_top[blk] = y;
                 }
+                dirty_end[blk] = y + 1;
             }
         }
     }
@@ -245,7 +248,7 @@ static void qemu_spice_create_update(SimpleSpiceDisplay *ssd)
         if (dirty_top[blk] != -1) {
             QXLRect update = {
                 .top    = dirty_top[blk],
-                .bottom = ssd->dirty.bottom,
+                .bottom = dirty_end[blk],
                 .left   = x,
                 .right  = x + bw,
             };
