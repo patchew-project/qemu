@@ -136,7 +136,8 @@ typedef struct {
      * @ctx: the AioContext
      *
      * Prepare for the glib event loop to wait for events instead of the usual
-     * ->wait() call. See glib's GSourceFuncs->prepare().
+     * ->wait() call. Also called after aio_poll() if GLib has prepared its
+     * pollfds but not yet checked them. See glib's GSourceFuncs->prepare().
      */
     void (*gsource_prepare)(AioContext *ctx);
 

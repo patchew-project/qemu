@@ -755,6 +755,15 @@ bool aio_poll(AioContext *ctx, bool blocking)
 
     progress |= timerlistgroup_run_timers(&ctx->tlg);
 
+    /*
+     * GLib may already be waiting on the ring fd while a vCPU runs aio_poll()
+     * under the BQL. Now that the handlers have consumed their events, submit
+     * any pending one-shot poll rearms.
+     */
+    if (qatomic_read(&ctx->notify_me) & 1) {
+        ctx->fdmon_ops->gsource_prepare(ctx);
+    }
+
     return progress;
 }
 
