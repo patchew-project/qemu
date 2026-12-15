@@ -334,6 +334,8 @@ void pci_bridge_reset(DeviceState *qdev)
                                  PCI_PREF_RANGE_MASK & 0xffff);
     pci_set_long(conf + PCI_PREF_BASE_UPPER32, 0);
     pci_set_long(conf + PCI_PREF_LIMIT_UPPER32, 0);
+    pci_set_word(conf + PCI_IO_BASE_UPPER16, 0);
+    pci_set_word(conf + PCI_IO_LIMIT_UPPER16, 0);
 
     pci_set_word(conf + PCI_BRIDGE_CONTROL, 0);
 }
