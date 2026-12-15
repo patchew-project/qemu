@@ -947,10 +947,12 @@ static void designware_pcie_host_realize(DeviceState *dev, Error **errp)
                                         &s->pci.address_space_root_default,
                                         -10);
 
-    address_space_init(&s->pci.address_space,
-                       &s->pci.address_space_root,
-                       "pcie-bus-address-space");
-    pci_setup_iommu(pci->bus, &designware_iommu_ops, s);
+    if (!s->behind_iommu) {
+        address_space_init(&s->pci.address_space,
+                           &s->pci.address_space_root,
+                           "pcie-bus-address-space");
+        pci_setup_iommu(pci->bus, &designware_iommu_ops, s);
+    }
 
     qdev_realize(DEVICE(&s->root), BUS(pci->bus), &error_fatal);
 }
@@ -974,6 +976,8 @@ static const Property designware_pcie_host_properties[] = {
     DEFINE_PROP_UINT8("atu-addr-bits", DesignwarePCIEHost, atu_addr_bits, 32),
     DEFINE_PROP_UINT32("domain", DesignwarePCIEHost, domain, 0),
     DEFINE_PROP_BOOL("unrolled-iatu", DesignwarePCIEHost, unrolled_iatu, false),
+    DEFINE_PROP_BOOL("behind-iommu", DesignwarePCIEHost,
+                     behind_iommu, false),
 };
 
 static void designware_pcie_host_class_init(ObjectClass *klass,

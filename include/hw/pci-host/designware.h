@@ -110,6 +110,8 @@ struct DesignwarePCIEHost {
     char bus_path[16]; /* root-bus path "%04x:00" derived from domain */
 
     bool unrolled_iatu;
+
+    bool behind_iommu;
 };
 
 #endif /* DESIGNWARE_H */
