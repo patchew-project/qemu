@@ -534,7 +534,8 @@ static MemTxResult access_with_adjusted_size(hwaddr addr,
     unsigned access_size;
     unsigned i;
     MemTxResult r = MEMTX_OK;
-    bool reentrancy_guard_applied = false;
+    MemReentrancyGuard *mem_guard = NULL;
+    bool last_engaged_in_io = false;
 
     if (!access_size_min) {
         access_size_min = 1;
@@ -546,14 +547,15 @@ static MemTxResult access_with_adjusted_size(hwaddr addr,
     /* Do not allow more than one simultaneous access to a device's IO Regions */
     if (mr->dev && !mr->disable_reentrancy_guard &&
         !mr->ram_device && !mr->ram && !mr->rom_device && !mr->readonly) {
-        if (mr->dev->mem_reentrancy_guard.engaged_in_io) {
+        mem_guard = &mr->dev->mem_reentrancy_guard;
+        last_engaged_in_io = engage_reentrancy_guard(mem_guard);
+        if (last_engaged_in_io) {
             warn_report_once("Blocked re-entrant IO on MemoryRegion: "
                              "%s at addr: 0x%" HWADDR_PRIX,
                              memory_region_name(mr), addr);
+            restore_reentrancy_guard(mem_guard, last_engaged_in_io);
             return MEMTX_ACCESS_ERROR;
         }
-        mr->dev->mem_reentrancy_guard.engaged_in_io = true;
-        reentrancy_guard_applied = true;
     }
 
     /* FIXME: support unaligned access? */
@@ -570,8 +572,8 @@ static MemTxResult access_with_adjusted_size(hwaddr addr,
                         access_mask, attrs);
         }
     }
-    if (mr->dev && reentrancy_guard_applied) {
-        mr->dev->mem_reentrancy_guard.engaged_in_io = false;
+    if (mem_guard) {
+        restore_reentrancy_guard(mem_guard, last_engaged_in_io);
     }
     return r;
 }
