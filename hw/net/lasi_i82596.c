@@ -57,7 +57,7 @@ static void lasi_82596_mem_write(void *opaque, hwaddr addr,
          * Needed for the PDC_LAN_STATION_ID_READ PDC call.
          */
         address_space_write(&address_space_memory, val,
-                            MEMTXATTRS_UNSPECIFIED, d->state.conf.macaddr.a,
+                            MEMTXATTRS_RAM_ONLY, d->state.conf.macaddr.a,
                             ETH_ALEN);
         break;
     }
