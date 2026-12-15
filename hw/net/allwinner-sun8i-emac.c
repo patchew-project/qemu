@@ -352,7 +352,7 @@ static void allwinner_sun8i_emac_get_desc(AwSun8iEmacState *s,
 {
     uint32_t desc_words[4];
     dma_memory_read(&s->dma_as, phys_addr, &desc_words, sizeof(desc_words),
-                    MEMTXATTRS_UNSPECIFIED);
+                    MEMTXATTRS_RAM_ONLY);
     desc->status = le32_to_cpu(desc_words[0]);
     desc->status2 = le32_to_cpu(desc_words[1]);
     desc->addr = le32_to_cpu(desc_words[2]);
@@ -414,7 +414,7 @@ static void allwinner_sun8i_emac_flush_desc(AwSun8iEmacState *s,
     desc_words[2] = cpu_to_le32(desc->addr);
     desc_words[3] = cpu_to_le32(desc->next);
     dma_memory_write(&s->dma_as, phys_addr, &desc_words, sizeof(desc_words),
-                     MEMTXATTRS_UNSPECIFIED);
+                     MEMTXATTRS_RAM_ONLY);
 }
 
 static bool allwinner_sun8i_emac_can_receive(NetClientState *nc)
@@ -473,7 +473,7 @@ static ssize_t allwinner_sun8i_emac_receive(NetClientState *nc,
         }
 
         dma_memory_write(&s->dma_as, desc.addr, buf, desc_bytes,
-                         MEMTXATTRS_UNSPECIFIED);
+                         MEMTXATTRS_RAM_ONLY);
         allwinner_sun8i_emac_flush_desc(s, &desc, s->rx_desc_curr);
         trace_allwinner_sun8i_emac_receive(s->rx_desc_curr, desc.addr,
                                            desc_bytes);
@@ -526,7 +526,7 @@ static void allwinner_sun8i_emac_transmit(AwSun8iEmacState *s)
             break;
         }
         dma_memory_read(&s->dma_as, desc.addr, packet_buf + packet_bytes,
-                        bytes, MEMTXATTRS_UNSPECIFIED);
+                        bytes, MEMTXATTRS_RAM_ONLY);
         packet_bytes += bytes;
         desc.status &= ~DESC_STATUS_CTL;
         allwinner_sun8i_emac_flush_desc(s, &desc, s->tx_desc_curr);
