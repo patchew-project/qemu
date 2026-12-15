@@ -878,6 +878,20 @@ int pci_iommu_unregister_iotlb_notifier(PCIDevice *dev, uint32_t pasid,
 void pci_setup_iommu(PCIBus *bus, const PCIIOMMUOps *ops, void *opaque);
 
 /**
+ * pci_setup_iommu_checked: Attach an IOMMU and check existing devices
+ *
+ * @bus: the #PCIBus being updated
+ * @ops: the #PCIIOMMUOps
+ * @opaque: passed to callbacks of the @ops structure
+ * @errp: error handle
+ *
+ * Return true on success. On failure, restore the previous routing,
+ * set @errp and return false.
+ */
+bool pci_setup_iommu_checked(PCIBus *bus, const PCIIOMMUOps *ops,
+                             void *opaque, Error **errp);
+
+/**
  * pci_setup_iommu_per_bus: Initialize specific IOMMU handlers for a PCIBus
  *
  * Similar to pci_setup_iommu but enforces that the iommu only protects

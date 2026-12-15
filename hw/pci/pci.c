@@ -151,14 +151,19 @@ static void pci_set_master(PCIDevice *d, bool enable)
     d->is_master = enable; /* cache the status */
 }
 
-static bool
-pci_device_supports_iommu_address_space(PCIDevice *dev, Error **errp)
+static bool pci_device_supports_iommu_address_space(PCIDevice *dev,
+                                                    PCIBus *target,
+                                                    Error **errp)
 {
     PCIBus *bus;
     PCIBus *iommu_bus;
     int devfn;
 
     pci_device_get_iommu_bus_devfn(dev, &iommu_bus, &bus, &devfn);
+    /* During attachment, check only devices routed to the new IOMMU. */
+    if (target && iommu_bus != target) {
+        return true;
+    }
     if (iommu_bus && iommu_bus->iommu_ops->supports_address_space) {
         return iommu_bus->iommu_ops->supports_address_space(bus,
                                 iommu_bus->iommu_opaque, devfn, errp);
@@ -1487,7 +1492,7 @@ static PCIDevice *do_pci_register_device(PCIDevice *pci_dev,
     pci_dev->config_write = config_write;
     bus->devices[devfn] = pci_dev;
     pci_dev->version_id = 2; /* Current pci device vmstate version */
-    if (!pci_device_supports_iommu_address_space(pci_dev, errp)) {
+    if (!pci_device_supports_iommu_address_space(pci_dev, NULL, errp)) {
         do_pci_unregister_device(pci_dev);
         bus->devices[devfn] = NULL;
         return NULL;
@@ -3349,6 +3354,42 @@ void pci_setup_iommu(PCIBus *bus, const PCIIOMMUOps *ops, void *opaque)
     bus->iommu_opaque = opaque;
 }
 
+static bool pci_check_iommu_devices(PCIBus *bus, PCIBus *target, Error **errp)
+{
+    PCIBus *child;
+
+    for (int i = 0; i < ARRAY_SIZE(bus->devices); i++) {
+        PCIDevice *dev = bus->devices[i];
+
+        if (dev &&
+            !pci_device_supports_iommu_address_space(dev, target, errp)) {
+            return false;
+        }
+    }
+    QLIST_FOREACH(child, &bus->child, sibling) {
+        if (!pci_check_iommu_devices(child, target, errp)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool pci_setup_iommu_checked(PCIBus *bus, const PCIIOMMUOps *ops,
+                             void *opaque, Error **errp)
+{
+    const PCIIOMMUOps *old_ops = bus->iommu_ops;
+    void *old_opaque = bus->iommu_opaque;
+
+    pci_setup_iommu(bus, ops, opaque);
+    if (ops->supports_address_space &&
+        !pci_check_iommu_devices(bus, bus, errp)) {
+        bus->iommu_ops = old_ops;
+        bus->iommu_opaque = old_opaque;
+        return false;
+    }
+    return true;
+}
+
 /*
  * Similar to pci_setup_iommu(), but sets iommu_per_bus to true,
  * indicating that the IOMMU is specific to this bus. This is used by
@@ -3367,8 +3408,11 @@ bool pci_setup_iommu_per_bus(PCIBus *bus, const PCIIOMMUOps *ops,
         error_setg(errp, "An iommu is already attached to this bus");
         return false;
     }
-    pci_setup_iommu(bus, ops, opaque);
     bus->iommu_per_bus = true;
+    if (!pci_setup_iommu_checked(bus, ops, opaque, errp)) {
+        bus->iommu_per_bus = false;
+        return false;
+    }
     return true;
 }
 
