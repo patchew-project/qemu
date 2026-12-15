@@ -769,8 +769,7 @@ static void icv_activate_irq(GICv3CPUState *cs, int idx, int grp)
      * by moving it from Pending to Active state, and update the
      * Active Priority Registers.
      */
-    uint32_t mask = icv_gprio_mask(cs, grp);
-    int prio = ich_lr_prio(cs->ich_lr_el2[idx]) & mask;
+    int prio = ich_lr_prio(cs->ich_lr_el2[idx]);
     bool nmi = cs->ich_lr_el2[idx] & ICH_LR_EL2_NMI;
     int aprbit = prio >> (8 - cs->vprebits);
     int regno = aprbit / 32;
@@ -788,8 +787,7 @@ static void icv_activate_irq(GICv3CPUState *cs, int idx, int grp)
 
 static void icv_activate_vlpi(GICv3CPUState *cs)
 {
-    uint32_t mask = icv_gprio_mask(cs, cs->hppvlpi.grp);
-    int prio = cs->hppvlpi.prio & mask;
+    int prio = cs->hppvlpi.prio;
     int aprbit = prio >> (8 - cs->vprebits);
     int regno = aprbit / 32;
     int regbit = aprbit % 32;
@@ -1161,8 +1159,7 @@ static void icc_activate_irq(GICv3CPUState *cs, int irq)
     /* Move the interrupt from the Pending state to Active, and update
      * the Active Priority Registers
      */
-    uint32_t mask = icc_gprio_mask(cs, cs->hppi.grp);
-    int prio = cs->hppi.prio & mask;
+    int prio = cs->hppi.prio;
     int aprbit = prio >> (8 - cs->prebits);
     int regno = aprbit / 32;
     int regbit = aprbit % 32;
@@ -1626,7 +1623,7 @@ static void icv_eoir_write(CPUARMState *env, const ARMCPRegInfo *ri,
     } else {
         uint64_t lr = cs->ich_lr_el2[idx];
         int thisgrp = (lr & ICH_LR_EL2_GROUP) ? GICV3_G1NS : GICV3_G0;
-        int lr_gprio = ich_lr_prio(lr) & icv_gprio_mask(cs, grp);
+        int lr_gprio = ich_lr_prio(lr) & (~0U << (icv_min_vbpr(cs) + 1));
         bool thisnmi = lr & ICH_LR_EL2_NMI;
 
         if (thisgrp == grp && (lr_gprio == dropprio || (thisnmi & nmi))) {
