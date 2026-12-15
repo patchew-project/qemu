@@ -241,6 +241,30 @@ static gboolean check_access(uefi_vars_state *uv, uefi_variable *var)
     return true;
 }
 
+static efi_status check_attributes(uefi_vars_state *uv, uefi_variable *old_var,
+                                   uint32_t new_attributes)
+{
+    new_attributes &= ~EFI_VARIABLE_APPEND_WRITE;
+
+    if (new_attributes & EFI_VARIABLE_AUTHENTICATED_WRITE_ACCESS) {
+        /* not implemented (deprecated in uefi spec) */
+        warn_report("%s: AUTHENTICATED_WRITE_ACCESS", __func__);
+        return EFI_UNSUPPORTED;
+    }
+
+    if (new_attributes & ~EFI_VARIABLE_ATTRIBUTE_SUPPORTED) {
+        return EFI_UNSUPPORTED;
+    }
+
+    if (old_var) {
+        if (old_var->attributes != new_attributes) {
+            return EFI_INVALID_PARAMETER;
+        }
+    }
+
+    return EFI_SUCCESS;
+}
+
 static efi_status check_update(uefi_vars_state *uv, uefi_variable *old_var,
                                uefi_variable *new_var)
 {
@@ -253,17 +277,8 @@ static efi_status check_update(uefi_vars_state *uv, uefi_variable *old_var,
     }
 
     if (new_var) {
-        if (new_var->attributes & ~EFI_VARIABLE_ATTRIBUTE_SUPPORTED) {
-            return EFI_UNSUPPORTED;
-        }
         if (!check_access(uv, new_var)) {
             return EFI_ACCESS_DENIED;
-        }
-    }
-
-    if (old_var && new_var) {
-        if (old_var->attributes != new_var->attributes) {
-            return EFI_INVALID_PARAMETER;
         }
     }
 
@@ -526,16 +541,15 @@ static size_t uefi_vars_mm_set_variable(uefi_vars_state *uv, mm_header *mhdr,
     uefi_trace_variable(__func__, va->guid, name, va->name_size);
 
     old_var = uefi_vars_find_variable(uv, va->guid, name, va->name_size);
+    status = check_attributes(uv, old_var, va->attributes);
+    if (status != EFI_SUCCESS) {
+        return uefi_vars_mm_error(mhdr, mvar, status);
+    }
+
     if (va->data_size) {
         new_var = add_variable(uv, va->guid, name, va->name_size,
                                va->attributes);
-        if (va->attributes & EFI_VARIABLE_AUTHENTICATED_WRITE_ACCESS) {
-            /* not implemented (deprecated in uefi spec) */
-            warn_report("%s: AUTHENTICATED_WRITE_ACCESS", __func__);
-            mvar->status = EFI_UNSUPPORTED;
-            goto rollback;
-        } else if (va->attributes &
-                   EFI_VARIABLE_TIME_BASED_AUTHENTICATED_WRITE_ACCESS) {
+        if (va->attributes & EFI_VARIABLE_TIME_BASED_AUTHENTICATED_WRITE_ACCESS) {
             status = uefi_vars_check_auth_2(uv, new_var, va, data);
             if (status != EFI_SUCCESS) {
                 mvar->status = status;
