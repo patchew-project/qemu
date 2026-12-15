@@ -852,12 +852,12 @@ static ssize_t qemu_deliver_packet_iov(NetClientState *sender,
                                        int iovcnt,
                                        void *opaque)
 {
-    MemReentrancyGuard *owned_reentrancy_guard;
+    MemReentrancyGuard *owned_reentrancy_guard = NULL;
     NetClientState *nc = opaque;
     int ret;
     struct virtio_net_hdr_v1_hash vnet_hdr = { };
     g_autofree struct iovec *iov_copy = NULL;
-
+    bool last_engaged_in_io;
 
     if (nc->link_down) {
         return iov_size(iov, iovcnt);
@@ -867,12 +867,9 @@ static ssize_t qemu_deliver_packet_iov(NetClientState *sender,
         return 0;
     }
 
-    if (nc->info->type != NET_CLIENT_DRIVER_NIC ||
-        qemu_get_nic(nc)->reentrancy_guard->engaged_in_io) {
-        owned_reentrancy_guard = NULL;
-    } else {
+    if (nc->info->type == NET_CLIENT_DRIVER_NIC) {
         owned_reentrancy_guard = qemu_get_nic(nc)->reentrancy_guard;
-        owned_reentrancy_guard->engaged_in_io = true;
+        last_engaged_in_io = engage_reentrancy_guard(owned_reentrancy_guard);
     }
 
     if ((flags & QEMU_NET_PACKET_FLAG_RAW) && nc->vnet_hdr_len) {
@@ -891,7 +888,7 @@ static ssize_t qemu_deliver_packet_iov(NetClientState *sender,
     }
 
     if (owned_reentrancy_guard) {
-        owned_reentrancy_guard->engaged_in_io = false;
+        restore_reentrancy_guard(owned_reentrancy_guard, last_engaged_in_io);
     }
 
     if (ret == 0) {
