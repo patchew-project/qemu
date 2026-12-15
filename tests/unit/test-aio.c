@@ -445,6 +445,50 @@ static void test_source_flush(void)
     g_assert(!g_main_context_iteration(NULL, false));
 }
 
+/* Ensure glib sees the 2nd event after aio_poll() consumes the 1st. */
+static void test_source_rearm(void)
+{
+    GMainContext *mc = g_main_context_default();
+    EventNotifierTestData data = { .active = 2 };
+    g_autofree GPollFD *fds = NULL;
+    int priority, timeout, nfds;
+
+    g_assert_cmpint(event_notifier_init(&data.e, false), ==, 0);
+    set_event_notifier(ctx, &data.e, event_ready_cb);
+    while (g_main_context_iteration(mc, false)) {
+    }
+
+    g_assert(g_main_context_acquire(mc));
+    g_assert(!g_main_context_prepare(mc, &priority));
+    nfds = g_main_context_query(mc, priority, &timeout, NULL, 0);
+    fds = g_new(GPollFD, nfds);
+    g_assert_cmpint(g_main_context_query(mc, priority, &timeout, fds, nfds),
+                    ==, nfds);
+
+    /*
+     * A vCPU can take the BQL and run aio_poll() after GLib has prepared
+     * its pollfds. Consume the first event through that path.
+     */
+    g_assert_cmpint(event_notifier_set(&data.e), ==, 0);
+    while (data.n == 0) {
+        aio_poll(ctx, true);
+    }
+
+    /* Only the second write should wake the already prepared poll set. */
+    g_assert_cmpint(g_poll(fds, nfds, 0), ==, 0);
+    g_assert_cmpint(event_notifier_set(&data.e), ==, 0);
+    g_assert_cmpint(g_poll(fds, nfds, 100), >, 0);
+    g_assert(g_main_context_check(mc, priority, fds, nfds));
+    g_main_context_dispatch(mc);
+    g_assert_cmpint(data.n, ==, 2);
+    g_main_context_release(mc);
+
+    set_event_notifier(ctx, &data.e, NULL);
+    while (g_main_context_iteration(mc, false)) {
+    }
+    event_notifier_cleanup(&data.e);
+}
+
 static void test_source_bh_schedule(void)
 {
     BHTestData data = { .n = 0 };
@@ -865,6 +909,7 @@ int main(int argc, char **argv)
     g_test_add_func("/aio-gsource/bh/callback-delete/many", test_source_bh_delete_from_cb_many);
     g_test_add_func("/aio-gsource/bh/flush",                test_source_bh_flush);
     g_test_add_func("/aio-gsource/event/add-remove",        test_source_set_event_notifier);
+    g_test_add_func("/aio-gsource/event/poll-rearm",        test_source_rearm);
     g_test_add_func("/aio-gsource/event/wait",              test_source_wait_event_notifier);
     g_test_add_func("/aio-gsource/event/wait/no-flush-cb",  test_source_wait_event_notifier_noflush);
     g_test_add_func("/aio-gsource/event/flush",             test_source_flush_event_notifier);
