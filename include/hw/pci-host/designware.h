@@ -112,6 +112,12 @@ struct DesignwarePCIEHost {
     bool unrolled_iatu;
 
     bool behind_iommu;
+
+    /*
+     * Root MemoryRegion of the CPU, used when CPU's
+     * view of the memory is different from get_system_memory()
+     */
+    MemoryRegion *cpu_mem;
 };
 
 #endif /* DESIGNWARE_H */

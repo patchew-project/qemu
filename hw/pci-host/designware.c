@@ -513,7 +513,8 @@ static void designware_pcie_root_realize(PCIDevice *dev, Error **errp)
 {
     DesignwarePCIERoot *root = DESIGNWARE_PCIE_ROOT(dev);
     DesignwarePCIEHost *host = designware_pcie_root_to_host(root);
-    MemoryRegion *host_mem = get_system_memory();
+    MemoryRegion *host_mem =
+        host->cpu_mem ? host->cpu_mem : get_system_memory();
     MemoryRegion *address_space = &host->pci.memory;
     PCIBridge *br = PCI_BRIDGE(dev);
     DesignwarePCIEViewport *viewport;
@@ -941,8 +942,9 @@ static void designware_pcie_host_realize(DeviceState *dev, Error **errp)
      * of -10 so that DMA/MSI accesses work.
      */
     memory_region_init_alias(&s->pci.address_space_root_default, OBJECT(s),
-                             "pcie-bus-inbound-default", get_system_memory(),
-                             0x0, UINT64_MAX);
+                             "pcie-bus-inbound-default",
+                             s->cpu_mem ? s->cpu_mem : get_system_memory(), 0x0,
+                             UINT64_MAX);
     memory_region_add_subregion_overlap(&s->pci.address_space_root, 0x0,
                                         &s->pci.address_space_root_default,
                                         -10);
@@ -978,6 +980,8 @@ static const Property designware_pcie_host_properties[] = {
     DEFINE_PROP_BOOL("unrolled-iatu", DesignwarePCIEHost, unrolled_iatu, false),
     DEFINE_PROP_BOOL("behind-iommu", DesignwarePCIEHost,
                      behind_iommu, false),
+    DEFINE_PROP_LINK("cpu-memory", DesignwarePCIEHost, cpu_mem,
+                     TYPE_MEMORY_REGION, MemoryRegion *),
 };
 
 static void designware_pcie_host_class_init(ObjectClass *klass,
