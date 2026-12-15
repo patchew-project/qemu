@@ -504,7 +504,7 @@ static uint64_t bcm2838_genet_tx(BCM2838GenetState *s, unsigned int ring_index,
         }
 
         if (address_space_read(&s->dma_as, data_addr,
-                               MEMTXATTRS_UNSPECIFIED,
+                               MEMTXATTRS_RAM_ONLY,
                                s->tx_packet + packet_off,
                                buflength) != MEMTX_OK) {
             qemu_log_mask(LOG_GUEST_ERROR,
@@ -954,7 +954,7 @@ static ssize_t bcm2838_genet_rdma(BCM2838GenetState *s, uint32_t ring_idx,
                  desc->length_status);
 
         mem_tx_result = address_space_write(&s->dma_as, dma_buf_addr,
-                                            MEMTXATTRS_UNSPECIFIED,
+                                            MEMTXATTRS_RAM_ONLY,
                                             dma_buf, buf_size);
         if (mem_tx_result != MEMTX_OK) {
             desc->length_status = FIELD_DP32(desc->length_status,
