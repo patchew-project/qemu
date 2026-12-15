@@ -92,6 +92,20 @@ AddressSpace *smmu_get_address_space(SMMUState *s, SMMUSecSID sec_sid)
     g_assert_not_reached();
 }
 
+/*
+ * The index describes the incoming transaction, independently of the
+ * device's SEC_SID. Use the SMMUSecSID encoding, not ARMSecuritySpace.
+ */
+int smmu_attrs_to_index(IOMMUMemoryRegion *iommu, MemTxAttrs attrs)
+{
+    return smmu_attrs_is_secure(attrs) ? SMMU_SEC_SID_S : SMMU_SEC_SID_NS;
+}
+
+int smmu_num_indexes(IOMMUMemoryRegion *iommu)
+{
+    return SMMU_SEC_SID_NUM;
+}
+
 /* IOTLB Management */
 
 static guint smmu_iotlb_key_hash(gconstpointer v)
