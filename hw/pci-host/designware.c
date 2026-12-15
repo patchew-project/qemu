@@ -456,7 +456,7 @@ static void designware_pcie_root_realize(PCIDevice *dev, Error **errp)
     const uint64_t dummy_size = 4;
     size_t i;
 
-    br->bus_name  = "dw-pcie";
+    br->bus_name = g_strdup_printf("dw-pcie.%u", host->domain);
 
     pci_set_word(dev->config + PCI_COMMAND,
                  PCI_COMMAND_MEMORY | PCI_COMMAND_MASTER);
@@ -596,7 +596,9 @@ static void designware_pcie_set_irq(void *opaque, int irq_num, int level)
 static const char *
 designware_pcie_host_root_bus_path(PCIHostState *host_bridge, PCIBus *rootbus)
 {
-    return "0000:00";
+    DesignwarePCIEHost *host = DESIGNWARE_PCIE_HOST(host_bridge);
+
+    return host->bus_path;
 }
 
 static const VMStateDescription vmstate_designware_pcie_msi_bank = {
@@ -753,6 +755,8 @@ static void designware_pcie_host_realize(DeviceState *dev, Error **errp)
         return;
     }
 
+    snprintf(s->bus_path, sizeof(s->bus_path), "%04x:00", s->domain);
+
     for (i = 0; i < ARRAY_SIZE(s->pci.irqs); i++) {
         sysbus_init_irq(sbd, &s->pci.irqs[i]);
     }
@@ -824,6 +828,7 @@ static const VMStateDescription vmstate_designware_pcie_host = {
 static const Property designware_pcie_host_properties[] = {
     DEFINE_PROP_UINT32("version", DesignwarePCIEHost, version, 0),
     DEFINE_PROP_UINT8("atu-addr-bits", DesignwarePCIEHost, atu_addr_bits, 32),
+    DEFINE_PROP_UINT32("domain", DesignwarePCIEHost, domain, 0),
 };
 
 static void designware_pcie_host_class_init(ObjectClass *klass,

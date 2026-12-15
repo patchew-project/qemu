@@ -104,6 +104,9 @@ struct DesignwarePCIEHost {
 
     /* log2(CX_ATU_MAX_REGION_SIZE) as configured in the IP */
     uint8_t atu_addr_bits;
+
+    uint32_t domain; /* PCI domain, for unique bus paths across instances */
+    char bus_path[16]; /* root-bus path "%04x:00" derived from domain */
 };
 
 #endif /* DESIGNWARE_H */
