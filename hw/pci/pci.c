@@ -107,6 +107,13 @@ static const Property pci_props[] = {
     DEFINE_PROP_STRING("sriov-pf", PCIDevice, sriov_pf),
     DEFINE_PROP_BIT("x-pcie-ext-tag", PCIDevice, cap_present,
                     QEMU_PCIE_EXT_TAG_BITNR, true),
+
+    /*
+     * System-defined, statically configured SEC_SID for this PCI device, used
+     * by Arm SMMU. Only support "non-secure" and "secure" security states.
+     */
+    DEFINE_PROP_STRING("sec-sid", PCIDevice, sec_sid),
+
     { .name = "busnr", .info = &prop_pci_busnr },
 };
 
@@ -2286,6 +2293,13 @@ static void pci_qdev_realize(DeviceState *qdev, Error **errp)
     Error *local_err = NULL;
     bool is_default_rom;
     uint16_t class_id;
+
+    if (pci_dev->sec_sid && strcmp(pci_dev->sec_sid, "non-secure") &&
+        strcmp(pci_dev->sec_sid, "secure")) {
+        error_setg(errp, "Invalid sec-sid value '%s'; "
+                   "expected 'non-secure' or 'secure'", pci_dev->sec_sid);
+        return;
+    }
 
     /*
      * capped by systemd (see: udev-builtin-net_id.c)
