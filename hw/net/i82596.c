@@ -488,7 +488,7 @@ static void i82596_tx_tfd_read(I82596State *s, hwaddr addr,
     desc->tbd_addr = get_addr(s, addr + 8);
     desc->tcb_count = get_uint16(addr + 12);
     address_space_read(&address_space_memory, addr + 14,
-                      MEMTXATTRS_UNSPECIFIED, desc->dest_addr, 6);
+                      MEMTXATTRS_RAM_ONLY, desc->dest_addr, 6);
     desc->length_field = get_uint16(addr + 20);
 }
 
@@ -501,7 +501,7 @@ static void i82596_tx_tfd_write(I82596State *s, hwaddr addr,
     set_addr(s, addr + 8, desc->tbd_addr);
     set_uint16(addr + 12, desc->tcb_count);
     address_space_write(&address_space_memory, addr + 14,
-                       MEMTXATTRS_UNSPECIFIED, desc->dest_addr, 6);
+                       MEMTXATTRS_RAM_ONLY, desc->dest_addr, 6);
     set_uint16(addr + 20, desc->length_field);
 }
 
@@ -524,9 +524,9 @@ static void i82596_rx_rfd_read(I82596State *s, hwaddr addr,
     desc->size = get_uint16(addr + 0xE);
 
     address_space_read(&address_space_memory, addr + 0x10,
-                      MEMTXATTRS_UNSPECIFIED, desc->dest_addr, 6);
+                      MEMTXATTRS_RAM_ONLY, desc->dest_addr, 6);
     address_space_read(&address_space_memory, addr + 0x16,
-                      MEMTXATTRS_UNSPECIFIED, desc->src_addr, 6);
+                      MEMTXATTRS_RAM_ONLY, desc->src_addr, 6);
     desc->length_field = get_uint16(addr + 28);
 }
 
@@ -544,9 +544,9 @@ static void i82596_rx_desc_write(I82596State *s, hwaddr addr,
         set_uint16(addr + 0xE, desc->size);
 
         address_space_write(&address_space_memory, addr + 0x10,
-                          MEMTXATTRS_UNSPECIFIED, desc->dest_addr, 6);
+                          MEMTXATTRS_RAM_ONLY, desc->dest_addr, 6);
         address_space_write(&address_space_memory, addr + 0x16,
-                          MEMTXATTRS_UNSPECIFIED, desc->src_addr, 6);
+                          MEMTXATTRS_RAM_ONLY, desc->src_addr, 6);
         set_uint16(addr + 0x1C, desc->length_field);
     }
 }
@@ -585,7 +585,7 @@ static int i82596_tx_copy_buffers(I82596State *s, hwaddr tfd_addr,
             return -1;
         }
         address_space_read(&address_space_memory, tfd_addr + 16,
-                          MEMTXATTRS_UNSPECIFIED, s->tx_buffer, frame_len);
+                          MEMTXATTRS_RAM_ONLY, s->tx_buffer, frame_len);
         total_len = frame_len;
 
     } else {
@@ -596,7 +596,7 @@ static int i82596_tx_copy_buffers(I82596State *s, hwaddr tfd_addr,
         }
         if (tcb_len) {
             address_space_read(&address_space_memory, tfd_addr + 16,
-                              MEMTXATTRS_UNSPECIFIED, s->tx_buffer, tcb_len);
+                              MEMTXATTRS_RAM_ONLY, s->tx_buffer, tcb_len);
             total_len = tcb_len;
         }
 
@@ -619,7 +619,7 @@ static int i82596_tx_copy_buffers(I82596State *s, hwaddr tfd_addr,
 
             if (buf_size > 0 && buf_addr != 0 && buf_addr != I596_NULL) {
                 address_space_read(&address_space_memory, buf_addr,
-                                  MEMTXATTRS_UNSPECIFIED,
+                                  MEMTXATTRS_RAM_ONLY,
                                   s->tx_buffer + total_len, buf_size);
                 total_len += buf_size;
             }
@@ -1060,7 +1060,7 @@ static size_t i82596_rx_copy_to_rfd(I82596State *s, hwaddr rfd_addr,
 
     if (to_copy > 0) {
         address_space_write(&address_space_memory, rfd_addr + data_offset,
-                           MEMTXATTRS_UNSPECIFIED, buf, to_copy);
+                           MEMTXATTRS_RAM_ONLY, buf, to_copy);
     }
     return to_copy;
 }
@@ -1101,7 +1101,7 @@ static size_t i82596_rx_copy_to_rbds(I82596State *s, hwaddr rbd_addr,
         size_t to_copy = MIN(remaining, buf_size);
         if (to_copy > 0) {
             address_space_write(&address_space_memory, buf_addr,
-                               MEMTXATTRS_UNSPECIFIED,
+                               MEMTXATTRS_RAM_ONLY,
                                buf + bytes_copied, to_copy);
             bytes_copied += to_copy;
         }
@@ -1230,7 +1230,7 @@ static ssize_t i82596_receive_packet(I82596State *s, const uint8_t *buf,
                 rfd_frame_size = MIN(remaining_to_copy, rfd_size);
                 address_space_write(&address_space_memory,
                                     rfd_addr + data_offset,
-                                    MEMTXATTRS_UNSPECIFIED,
+                                    MEMTXATTRS_RAM_ONLY,
                                     packet_data + bytes_copied,
                                     rfd_frame_size);
                 bytes_copied += rfd_frame_size;
@@ -1302,7 +1302,7 @@ rx_complete:
         if (simplified_mode) {
             address_space_write(&address_space_memory,
                                 rfd_addr + 0x1E + bytes_copied,
-                                MEMTXATTRS_UNSPECIFIED, crc_data, crc_len);
+                                MEMTXATTRS_RAM_ONLY, crc_data, crc_len);
         }
     }
 
@@ -1422,7 +1422,7 @@ static void set_individual_address(I82596State *s, uint32_t addr)
     nc = qemu_get_queue(s->nic);
     m = s->conf.macaddr.a;
     address_space_read(&address_space_memory, addr + 8,
-                       MEMTXATTRS_UNSPECIFIED, m, ETH_ALEN);
+                       MEMTXATTRS_RAM_ONLY, m, ETH_ALEN);
     qemu_format_nic_info_str(nc, m);
     trace_i82596_new_mac(nc->info_str);
 }
@@ -1440,7 +1440,7 @@ static void set_multicast_list(I82596State *s, uint32_t addr)
     for (i = 0; i < mc_count; i++) {
         uint8_t multicast_addr[ETH_ALEN];
         address_space_read(&address_space_memory, addr + i * ETH_ALEN,
-                           MEMTXATTRS_UNSPECIFIED, multicast_addr, ETH_ALEN);
+                           MEMTXATTRS_RAM_ONLY, multicast_addr, ETH_ALEN);
         unsigned mcast_idx = (net_crc32(multicast_addr, ETH_ALEN) &
                               BITS(7, 2)) >> 2;
         assert(mcast_idx < 8 * sizeof(s->mult));
@@ -1669,7 +1669,7 @@ static void i82596_port_dump(I82596State *s, uint32_t dump_addr)
     i82596_init_dump_area(s, dump_buffer);
 
     address_space_write(&address_space_memory, dump_addr,
-                      MEMTXATTRS_UNSPECIFIED, dump_buffer, sizeof(dump_buffer));
+                      MEMTXATTRS_RAM_ONLY, dump_buffer, sizeof(dump_buffer));
 
     set_uint32(dump_addr, 0xFFFF0000);
     s->scb_status |= SCB_STATUS_CX;
@@ -1687,7 +1687,7 @@ static void i82596_command_dump(I82596State *s, uint32_t cmd_addr)
 
     i82596_init_dump_area(s, dump_buffer);
     address_space_write(&address_space_memory, dump_addr,
-                      MEMTXATTRS_UNSPECIFIED, dump_buffer, sizeof(dump_buffer));
+                      MEMTXATTRS_RAM_ONLY, dump_buffer, sizeof(dump_buffer));
     status = STAT_C | STAT_OK;
     set_uint16(cmd_addr, status);
     if (cmd & CMD_INTR) {
@@ -1711,7 +1711,7 @@ static void i82596_configure(I82596State *s, uint32_t addr)
     s->config[7]  &= 0xf7; /* clear zero bit */
 
     address_space_read(&address_space_memory, addr + 8,
-                       MEMTXATTRS_UNSPECIFIED, s->config, byte_cnt);
+                       MEMTXATTRS_RAM_ONLY, s->config, byte_cnt);
 
     if (byte_cnt > 12) {
         s->config[12] &= 0x40;
