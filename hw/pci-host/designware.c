@@ -51,12 +51,14 @@
 #define DESIGNWARE_PCIE_ATU_TYPE_CFG0              0x4
 #define DESIGNWARE_PCIE_ATU_TYPE_CFG1              0x5
 #define DESIGNWARE_PCIE_ATU_TYPE_MASK              0x1f
+#define DESIGNWARE_PCIE_ATU_INCREASE_REGION_SIZE   BIT(13)
 #define DESIGNWARE_PCIE_ATU_CR2                    0x908
 #define DESIGNWARE_PCIE_ATU_ENABLE                 BIT(31)
 #define DESIGNWARE_PCIE_ATU_LOWER_BASE             0x90C
 #define DESIGNWARE_PCIE_ATU_UPPER_BASE             0x910
 #define DESIGNWARE_PCIE_ATU_LIMIT                  0x914
 #define DESIGNWARE_PCIE_ATU_LOWER_TARGET           0x918
+#define DESIGNWARE_PCIE_ATU_UPPER_LIMIT            0x924
 #define DESIGNWARE_PCIE_ATU_BUS(x)                 (((x) >> 24) & 0xff)
 #define DESIGNWARE_PCIE_ATU_DEVFN(x)               (((x) >> 16) & 0xff)
 #define DESIGNWARE_PCIE_ATU_UPPER_TARGET           0x91C
@@ -213,7 +215,10 @@ designware_pcie_root_config_read(PCIDevice *d, uint32_t address, int len)
         break;
 
     case DESIGNWARE_PCIE_ATU_LIMIT:
-        val = viewport->limit;
+    case DESIGNWARE_PCIE_ATU_UPPER_LIMIT:
+        val = extract64(viewport->limit,
+                        address == DESIGNWARE_PCIE_ATU_LIMIT ? 0 : 32,
+                        32);
         break;
 
     case DESIGNWARE_PCIE_ATU_CR1:
@@ -283,15 +288,22 @@ static const MemoryRegionOps designware_pci_host_conf_ops = {
 static void designware_pcie_update_viewport(DesignwarePCIERoot *root,
                                             DesignwarePCIEViewport *viewport)
 {
+    DesignwarePCIEHost *host = designware_pcie_root_to_host(root);
     const uint64_t target = viewport->target;
     const uint64_t base   = viewport->base;
-    const uint64_t limit_upper = base & ~MAKE_64BIT_MASK(0, 32);
-    const uint64_t limit_lower = viewport->limit;
-    const uint64_t limit  = limit_upper | limit_lower;
-    const uint64_t size   = limit - base + 1;
-    const bool enabled    = viewport->cr[1] & DESIGNWARE_PCIE_ATU_ENABLE;
-
+    const bool enabled = viewport->cr[1] & DESIGNWARE_PCIE_ATU_ENABLE;
+    uint64_t limit_lower, limit_upper, limit, size;
     MemoryRegion *current, *other[2];
+
+    if (viewport->cr[0] & DESIGNWARE_PCIE_ATU_INCREASE_REGION_SIZE) {
+        limit_upper = base & ~MAKE_64BIT_MASK(0, host->atu_addr_bits);
+        limit_lower = viewport->limit;
+    } else {
+        limit_upper = base & ~MAKE_64BIT_MASK(0, 32);
+        limit_lower = viewport->limit & MAKE_64BIT_MASK(0, 32);
+    }
+    limit  = limit_upper | limit_lower;
+    size   = limit - base + 1;
 
     switch (viewport->cr[0] & DESIGNWARE_PCIE_ATU_TYPE_MASK) {
     case DESIGNWARE_PCIE_ATU_TYPE_IO:
@@ -396,7 +408,14 @@ static void designware_pcie_root_config_write(PCIDevice *d, uint32_t address,
         break;
 
     case DESIGNWARE_PCIE_ATU_LIMIT:
-        viewport->limit = val;
+        viewport->limit = deposit64(viewport->limit, 0, 32, val);
+        break;
+
+    case DESIGNWARE_PCIE_ATU_UPPER_LIMIT:
+        /* Hardware automatically zeros bits > (atu_addr_bits - 32) */
+        val &= host->atu_addr_bits > 32 ?
+               MAKE_64BIT_MASK(0, host->atu_addr_bits - 32) : 0;
+        viewport->limit = deposit64(viewport->limit, 32, 32, val);
         break;
 
     case DESIGNWARE_PCIE_ATU_CR1:
@@ -610,12 +629,12 @@ static const VMStateDescription vmstate_designware_pcie_msi = {
 
 static const VMStateDescription vmstate_designware_pcie_viewport = {
     .name = "designware-pcie-viewport",
-    .version_id = 1,
-    .minimum_version_id = 1,
+    .version_id = 2,
+    .minimum_version_id = 2,
     .fields = (const VMStateField[]) {
         VMSTATE_UINT64(base, DesignwarePCIEViewport),
         VMSTATE_UINT64(target, DesignwarePCIEViewport),
-        VMSTATE_UINT32(limit, DesignwarePCIEViewport),
+        VMSTATE_UINT64(limit, DesignwarePCIEViewport),
         VMSTATE_UINT32_ARRAY(cr, DesignwarePCIEViewport, 2),
         VMSTATE_END_OF_LIST()
     }
@@ -729,6 +748,11 @@ static void designware_pcie_host_realize(DeviceState *dev, Error **errp)
     SysBusDevice *sbd = SYS_BUS_DEVICE(dev);
     size_t i;
 
+    if (s->atu_addr_bits < 32 || s->atu_addr_bits > 63) {
+        error_setg(errp, "atu-addr-bits must be between 32 and 63");
+        return;
+    }
+
     for (i = 0; i < ARRAY_SIZE(s->pci.irqs); i++) {
         sysbus_init_irq(sbd, &s->pci.irqs[i]);
     }
@@ -799,6 +823,7 @@ static const VMStateDescription vmstate_designware_pcie_host = {
 
 static const Property designware_pcie_host_properties[] = {
     DEFINE_PROP_UINT32("version", DesignwarePCIEHost, version, 0),
+    DEFINE_PROP_UINT8("atu-addr-bits", DesignwarePCIEHost, atu_addr_bits, 32),
 };
 
 static void designware_pcie_host_class_init(ObjectClass *klass,

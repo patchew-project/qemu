@@ -47,7 +47,7 @@ typedef struct DesignwarePCIEViewport {
 
     uint64_t base;
     uint64_t target;
-    uint32_t limit;
+    uint64_t limit;
     uint32_t cr[2];
 
     bool inbound;
@@ -101,6 +101,9 @@ struct DesignwarePCIEHost {
     MemoryRegion mmio;
 
     uint32_t version; /* Designware PCIe IP version number */
+
+    /* log2(CX_ATU_MAX_REGION_SIZE) as configured in the IP */
+    uint8_t atu_addr_bits;
 };
 
 #endif /* DESIGNWARE_H */
