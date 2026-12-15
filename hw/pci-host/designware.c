@@ -143,6 +143,43 @@ designware_pcie_root_get_current_viewport(DesignwarePCIERoot *root)
 }
 
 static uint32_t
+designware_pcie_atu_read_helper(DesignwarePCIEViewport *viewport,
+                                                hwaddr address)
+{
+    uint32_t val = 0;
+
+    switch (address) {
+    case DESIGNWARE_PCIE_ATU_LOWER_BASE:
+    case DESIGNWARE_PCIE_ATU_UPPER_BASE:
+        val = extract64(viewport->base,
+                        address == DESIGNWARE_PCIE_ATU_LOWER_BASE ? 0 : 32, 32);
+        break;
+
+    case DESIGNWARE_PCIE_ATU_LOWER_TARGET:
+    case DESIGNWARE_PCIE_ATU_UPPER_TARGET:
+        val = extract64(viewport->target,
+                        address == DESIGNWARE_PCIE_ATU_LOWER_TARGET ? 0 : 32,
+                        32);
+        break;
+
+    case DESIGNWARE_PCIE_ATU_LIMIT:
+    case DESIGNWARE_PCIE_ATU_UPPER_LIMIT:
+        val = extract64(viewport->limit,
+                        address == DESIGNWARE_PCIE_ATU_LIMIT ? 0 : 32,
+                        32);
+        break;
+
+    case DESIGNWARE_PCIE_ATU_CR1:
+    case DESIGNWARE_PCIE_ATU_CR2:
+        val = viewport->cr[(address - DESIGNWARE_PCIE_ATU_CR1) /
+                           sizeof(uint32_t)];
+        break;
+    }
+
+    return val;
+}
+
+static uint32_t
 designware_pcie_root_config_read(PCIDevice *d, uint32_t address, int len)
 {
     DesignwarePCIERoot *root = DESIGNWARE_PCIE_ROOT(d);
@@ -203,28 +240,13 @@ designware_pcie_root_config_read(PCIDevice *d, uint32_t address, int len)
 
     case DESIGNWARE_PCIE_ATU_LOWER_BASE:
     case DESIGNWARE_PCIE_ATU_UPPER_BASE:
-        val = extract64(viewport->base,
-                        address == DESIGNWARE_PCIE_ATU_LOWER_BASE ? 0 : 32, 32);
-        break;
-
     case DESIGNWARE_PCIE_ATU_LOWER_TARGET:
     case DESIGNWARE_PCIE_ATU_UPPER_TARGET:
-        val = extract64(viewport->target,
-                        address == DESIGNWARE_PCIE_ATU_LOWER_TARGET ? 0 : 32,
-                        32);
-        break;
-
     case DESIGNWARE_PCIE_ATU_LIMIT:
     case DESIGNWARE_PCIE_ATU_UPPER_LIMIT:
-        val = extract64(viewport->limit,
-                        address == DESIGNWARE_PCIE_ATU_LIMIT ? 0 : 32,
-                        32);
-        break;
-
     case DESIGNWARE_PCIE_ATU_CR1:
     case DESIGNWARE_PCIE_ATU_CR2:
-        val = viewport->cr[(address - DESIGNWARE_PCIE_ATU_CR1) /
-                           sizeof(uint32_t)];
+        val = designware_pcie_atu_read_helper(viewport, address);
         break;
 
     default:
@@ -348,6 +370,49 @@ static void designware_pcie_update_viewport(DesignwarePCIERoot *root,
     memory_region_set_enabled(current, enabled);
 }
 
+static void designware_pcie_atu_write_helper(DesignwarePCIERoot *root,
+                                             DesignwarePCIEViewport *viewport,
+                                             hwaddr address, uint64_t val)
+{
+    DesignwarePCIEHost *host = designware_pcie_root_to_host(root);
+
+    switch (address) {
+    case DESIGNWARE_PCIE_ATU_LOWER_BASE:
+    case DESIGNWARE_PCIE_ATU_UPPER_BASE:
+        viewport->base = deposit64(viewport->base,
+                                   address == DESIGNWARE_PCIE_ATU_LOWER_BASE
+                                   ? 0 : 32, 32, val);
+    break;
+
+    case DESIGNWARE_PCIE_ATU_LOWER_TARGET:
+    case DESIGNWARE_PCIE_ATU_UPPER_TARGET:
+        viewport->target = deposit64(viewport->target,
+                                     address == DESIGNWARE_PCIE_ATU_LOWER_TARGET
+                                     ? 0 : 32, 32, val);
+    break;
+
+    case DESIGNWARE_PCIE_ATU_LIMIT:
+        viewport->limit = deposit64(viewport->limit, 0, 32, val);
+    break;
+
+    case DESIGNWARE_PCIE_ATU_UPPER_LIMIT:
+        /* Hardware automatically zeros bits > (atu_addr_bits - 32) */
+        val &= host->atu_addr_bits > 32 ?
+               MAKE_64BIT_MASK(0, host->atu_addr_bits - 32) : 0;
+        viewport->limit = deposit64(viewport->limit, 32, 32, val);
+        break;
+    case DESIGNWARE_PCIE_ATU_CR1:
+        viewport->cr[0] = val;
+        break;
+    case DESIGNWARE_PCIE_ATU_CR2:
+        viewport->cr[1] = val;
+        designware_pcie_update_viewport(root, viewport);
+        break;
+    }
+
+    return;
+}
+
 static void designware_pcie_root_config_write(PCIDevice *d, uint32_t address,
                                               uint32_t val, int len)
 {
@@ -395,35 +460,13 @@ static void designware_pcie_root_config_write(PCIDevice *d, uint32_t address,
 
     case DESIGNWARE_PCIE_ATU_LOWER_BASE:
     case DESIGNWARE_PCIE_ATU_UPPER_BASE:
-        viewport->base = deposit64(viewport->base,
-                                   address == DESIGNWARE_PCIE_ATU_LOWER_BASE
-                                   ? 0 : 32, 32, val);
-        break;
-
     case DESIGNWARE_PCIE_ATU_LOWER_TARGET:
     case DESIGNWARE_PCIE_ATU_UPPER_TARGET:
-        viewport->target = deposit64(viewport->target,
-                                     address == DESIGNWARE_PCIE_ATU_LOWER_TARGET
-                                     ? 0 : 32, 32, val);
-        break;
-
     case DESIGNWARE_PCIE_ATU_LIMIT:
-        viewport->limit = deposit64(viewport->limit, 0, 32, val);
-        break;
-
     case DESIGNWARE_PCIE_ATU_UPPER_LIMIT:
-        /* Hardware automatically zeros bits > (atu_addr_bits - 32) */
-        val &= host->atu_addr_bits > 32 ?
-               MAKE_64BIT_MASK(0, host->atu_addr_bits - 32) : 0;
-        viewport->limit = deposit64(viewport->limit, 32, 32, val);
-        break;
-
     case DESIGNWARE_PCIE_ATU_CR1:
-        viewport->cr[0] = val;
-        break;
     case DESIGNWARE_PCIE_ATU_CR2:
-        viewport->cr[1] = val;
-        designware_pcie_update_viewport(root, viewport);
+        designware_pcie_atu_write_helper(root, viewport, address, val);
         break;
 
     default:
