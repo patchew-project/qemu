@@ -169,6 +169,8 @@ typedef struct MAX31785State {
 static uint8_t max31785_read_byte(PMBusDevice *pmdev)
 {
     MAX31785State *s = MAX31785(pmdev);
+    uint8_t page = pmdev->page < MAX31785_TOTAL_NUM_PAGES ? pmdev->page : 0;
+
     switch (pmdev->code) {
 
     case PMBUS_FAN_CONFIG_1_2:
@@ -220,7 +222,7 @@ static uint8_t max31785_read_byte(PMBusDevice *pmdev)
         break;
 
     case MAX31785_MFR_MODE:
-        pmbus_send16(pmdev, s->mfr_mode[pmdev->page]);
+        pmbus_send16(pmdev, s->mfr_mode[page]);
         break;
 
     case MAX31785_MFR_VOUT_PEAK:
@@ -245,11 +247,11 @@ static uint8_t max31785_read_byte(PMBusDevice *pmdev)
         break;
 
     case MAX31785_MFR_FAULT_RESPONSE:
-        pmbus_send8(pmdev, s->fault_response[pmdev->page]);
+        pmbus_send8(pmdev, s->fault_response[page]);
         break;
 
     case MAX31785_MFR_TIME_COUNT: /* R/W 32 */
-        pmbus_send32(pmdev, s->time_count[pmdev->page]);
+        pmbus_send32(pmdev, s->time_count[page]);
         break;
 
     case MAX31785_MFR_TEMP_SENSOR_CONFIG: /* R/W 16 */
