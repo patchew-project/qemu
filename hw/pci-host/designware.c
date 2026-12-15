@@ -45,6 +45,9 @@
 #define DESIGNWARE_PCIE_ATU_REGION_INBOUND         BIT(31)
 #define DESIGNWARE_PCIE_ATU_CR1                    0x904
 #define DESIGNWARE_PCIE_ATU_TYPE_MEM               0x0
+#define DESIGNWARE_PCIE_ATU_TYPE_IO                0x2
+#define DESIGNWARE_PCIE_ATU_TYPE_CFG0              0x4
+#define DESIGNWARE_PCIE_ATU_TYPE_CFG1              0x5
 #define DESIGNWARE_PCIE_ATU_TYPE_MASK              0x1f
 #define DESIGNWARE_PCIE_ATU_CR2                    0x908
 #define DESIGNWARE_PCIE_ATU_ENABLE                 BIT(31)
@@ -281,24 +284,44 @@ static void designware_pcie_update_viewport(DesignwarePCIERoot *root,
     const uint64_t size   = limit - base + 1;
     const bool enabled    = viewport->cr[1] & DESIGNWARE_PCIE_ATU_ENABLE;
 
-    MemoryRegion *current, *other;
+    MemoryRegion *current, *other[2];
 
-    if ((viewport->cr[0] & DESIGNWARE_PCIE_ATU_TYPE_MASK) ==
-        DESIGNWARE_PCIE_ATU_TYPE_MEM) {
-        current = &viewport->mem;
-        other   = &viewport->cfg;
+    switch (viewport->cr[0] & DESIGNWARE_PCIE_ATU_TYPE_MASK) {
+    case DESIGNWARE_PCIE_ATU_TYPE_IO:
+        if (viewport->inbound) {
+            return;
+        }
+        current  = &viewport->io;
+        other[0] = &viewport->mem;
+        other[1] = &viewport->cfg;
         memory_region_set_alias_offset(current, target);
-    } else {
-        current = &viewport->cfg;
-        other   = &viewport->mem;
+        break;
+    case DESIGNWARE_PCIE_ATU_TYPE_MEM:
+        current  = &viewport->mem;
+        other[0] = &viewport->cfg;
+        other[1] = &viewport->io;
+        memory_region_set_alias_offset(current, target);
+        break;
+    case DESIGNWARE_PCIE_ATU_TYPE_CFG0:
+    case DESIGNWARE_PCIE_ATU_TYPE_CFG1:
+        if (viewport->inbound) {
+            return;
+        }
+        current  = &viewport->cfg;
+        other[0] = &viewport->mem;
+        other[1] = &viewport->io;
+        break;
+    default:
+        return;
     }
 
     /*
-     * An outbound viewport can be reconfigure from being MEM to CFG,
-     * to account for that we disable the "other" memory region that
-     * becomes unused due to that fact.
+     * An outbound viewport can be reconfigured between the MEM, IO and
+     * CFG types, to account for that we disable the memory regions
+     * that become unused due to that fact.
      */
-    memory_region_set_enabled(other, false);
+    memory_region_set_enabled(other[0], false);
+    memory_region_set_enabled(other[1], false);
     if (enabled) {
         memory_region_set_size(current, size);
         memory_region_set_address(current, base);
@@ -470,6 +493,18 @@ static void designware_pcie_root_realize(PCIDevice *dev, Error **errp)
         mem  = &viewport->mem;
         name = designware_pcie_viewport_name(direction, i, "MEM");
         memory_region_init_alias(mem, OBJECT(root), name, destination,
+                                 dummy_offset, dummy_size);
+        memory_region_add_subregion(source, dummy_offset, mem);
+        memory_region_set_enabled(mem, false);
+        g_free(name);
+
+        /*
+         * Configure MemoryRegion implementing CPU -> PCI I/O space
+         * access
+         */
+        mem  = &viewport->io;
+        name = designware_pcie_viewport_name(direction, i, "IO");
+        memory_region_init_alias(mem, OBJECT(root), name, &host->pci.io,
                                  dummy_offset, dummy_size);
         memory_region_add_subregion(source, dummy_offset, mem);
         memory_region_set_enabled(mem, false);

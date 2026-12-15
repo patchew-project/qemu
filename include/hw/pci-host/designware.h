@@ -43,6 +43,7 @@ typedef struct DesignwarePCIEViewport {
 
     MemoryRegion cfg;
     MemoryRegion mem;
+    MemoryRegion io;
 
     uint64_t base;
     uint64_t target;
