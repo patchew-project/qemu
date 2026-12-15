@@ -865,7 +865,7 @@ static void sdhci_do_adma(SDHCIState *s)
 {
     unsigned int begin, length;
     const uint16_t block_size = s->blksize & BLOCK_SIZE_MASK;
-    const MemTxAttrs attrs = { .memory = true };
+    const MemTxAttrs attrs = MEMTXATTRS_RAM_ONLY;
     ADMADescr dscr = {};
     MemTxResult res = MEMTX_ERROR;
     int i;

@@ -522,17 +522,15 @@ struct RTL8139State {
 static MemTxResult rtl8139_dma_write(PCIDevice *dev, dma_addr_t addr,
                                      const void *buf, dma_addr_t len)
 {
-    const MemTxAttrs attrs = { .memory = true };
     return pci_dma_rw(dev, addr, (void *)buf, len,
-                      DMA_DIRECTION_FROM_DEVICE, attrs);
+                      DMA_DIRECTION_FROM_DEVICE, MEMTXATTRS_RAM_ONLY);
 }
 
 static inline MemTxResult rtl8139_dma_read(PCIDevice *dev, dma_addr_t addr,
                                            void *buf, dma_addr_t len)
 {
-    const MemTxAttrs attrs = { .memory = true };
     return pci_dma_rw(dev, addr, buf, len,
-                      DMA_DIRECTION_TO_DEVICE, attrs);
+                      DMA_DIRECTION_TO_DEVICE, MEMTXATTRS_RAM_ONLY);
 }
 
 /* Writes tally counters to memory via DMA */

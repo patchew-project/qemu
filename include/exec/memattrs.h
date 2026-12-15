@@ -72,6 +72,12 @@ typedef struct MemTxAttrs {
 
 QEMU_BUILD_BUG_ON(sizeof(MemTxAttrs) > 8);
 
+/*
+ * Most devices should be fine with accessing plain memory - and
+ * prohibiting IO memory can help to avoid that bad things can happen!
+ */
+#define MEMTXATTRS_RAM_ONLY ((MemTxAttrs) { .memory = true })
+
 /* Bus masters which don't specify any attributes will get this,
  * which has all attribute bits clear except the topmost one
  * (so that we can distinguish "all attributes deliberately clear"
