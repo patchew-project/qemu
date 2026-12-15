@@ -398,18 +398,16 @@ static void timer_run_callback(QEMUTimerCB *cb, void *opaque,
     bool last_engaged_in_io = false;
 
     if (reentrancy_guard) {
-        last_engaged_in_io = reentrancy_guard->engaged_in_io;
+        last_engaged_in_io = engage_reentrancy_guard(reentrancy_guard);
         if (last_engaged_in_io) {
             trace_reentrant_timer(cb, opaque);
         }
-
-        reentrancy_guard->engaged_in_io = true;
     }
 
     cb(opaque);
 
     if (reentrancy_guard) {
-        reentrancy_guard->engaged_in_io = last_engaged_in_io;
+        restore_reentrancy_guard(reentrancy_guard, last_engaged_in_io);
     }
 }
 

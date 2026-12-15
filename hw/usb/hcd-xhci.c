@@ -3259,15 +3259,12 @@ static const MemoryRegionOps xhci_doorbell_ops = {
 
 static bool xhci_engage_reentrancy_guard(XHCIState *xhci)
 {
-    bool prev_engaged = xhci->parent.mem_reentrancy_guard.engaged_in_io;
-
-    xhci->parent.mem_reentrancy_guard.engaged_in_io = true;
-    return prev_engaged;
+    return engage_reentrancy_guard(&xhci->parent.mem_reentrancy_guard);
 }
 
 static void xhci_restore_reentrancy_guard(XHCIState *xhci, bool engaged)
 {
-    xhci->parent.mem_reentrancy_guard.engaged_in_io = engaged;
+    restore_reentrancy_guard(&xhci->parent.mem_reentrancy_guard, engaged);
 }
 
 static void xhci_attach(USBPort *usbport)

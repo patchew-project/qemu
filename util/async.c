@@ -163,17 +163,16 @@ void aio_bh_call(QEMUBH *bh)
     /* Make a copy of the guard-pointer as cb may free the bh */
     MemReentrancyGuard *reentrancy_guard = bh->reentrancy_guard;
     if (reentrancy_guard) {
-        last_engaged_in_io = reentrancy_guard->engaged_in_io;
-        if (reentrancy_guard->engaged_in_io) {
+        last_engaged_in_io = engage_reentrancy_guard(reentrancy_guard);
+        if (last_engaged_in_io) {
             trace_reentrant_aio(bh->ctx, bh->name);
         }
-        reentrancy_guard->engaged_in_io = true;
     }
 
     bh->cb(bh->opaque);
 
     if (reentrancy_guard) {
-        reentrancy_guard->engaged_in_io = last_engaged_in_io;
+        restore_reentrancy_guard(reentrancy_guard, last_engaged_in_io);
     }
 }
 
