@@ -468,7 +468,7 @@ static void do_phy_ctl(FTGMAC100State *s)
 static int ftgmac100_read_bd(FTGMAC100Desc *bd, dma_addr_t addr)
 {
     if (dma_memory_read(&address_space_memory, addr,
-                        bd, sizeof(*bd), MEMTXATTRS_UNSPECIFIED)) {
+                        bd, sizeof(*bd), MEMTXATTRS_RAM_ONLY)) {
         qemu_log_mask(LOG_GUEST_ERROR, "%s: failed to read descriptor @ 0x%"
                       HWADDR_PRIx "\n", __func__, addr);
         return -1;
@@ -489,7 +489,7 @@ static int ftgmac100_write_bd(FTGMAC100Desc *bd, dma_addr_t addr)
     lebd.des2 = cpu_to_le32(bd->des2);
     lebd.des3 = cpu_to_le32(bd->des3);
     if (dma_memory_write(&address_space_memory, addr,
-                         &lebd, sizeof(lebd), MEMTXATTRS_UNSPECIFIED)) {
+                         &lebd, sizeof(lebd), MEMTXATTRS_RAM_ONLY)) {
         qemu_log_mask(LOG_GUEST_ERROR, "%s: failed to write descriptor @ 0x%"
                       HWADDR_PRIx "\n", __func__, addr);
         return -1;
@@ -579,7 +579,7 @@ static void ftgmac100_do_tx(FTGMAC100State *s, uint64_t tx_ring,
                                  FTGMAC100_TXDES2_TXBUF_BADR_HI(bd.des2));
         }
         if (dma_memory_read(&address_space_memory, buf_addr,
-                            ptr, len, MEMTXATTRS_UNSPECIFIED)) {
+                            ptr, len, MEMTXATTRS_RAM_ONLY)) {
             qemu_log_mask(LOG_GUEST_ERROR, "%s: failed to read packet @ 0x%x\n",
                           __func__, bd.des3);
             s->isr |= FTGMAC100_INT_AHB_ERR;
@@ -1110,23 +1110,23 @@ static ssize_t ftgmac100_receive(NetClientState *nc, const uint8_t *buf,
 
             if (s->maccr & FTGMAC100_MACCR_RM_VLAN) {
                 dma_memory_write(&address_space_memory, buf_addr, buf, 12,
-                                 MEMTXATTRS_UNSPECIFIED);
+                                 MEMTXATTRS_RAM_ONLY);
                 dma_memory_write(&address_space_memory, buf_addr + 12,
                                  buf + 16, buf_len - 16,
-                                 MEMTXATTRS_UNSPECIFIED);
+                                 MEMTXATTRS_RAM_ONLY);
             } else {
                 dma_memory_write(&address_space_memory, buf_addr, buf,
-                                 buf_len, MEMTXATTRS_UNSPECIFIED);
+                                 buf_len, MEMTXATTRS_RAM_ONLY);
             }
         } else {
             bd.des1 = 0;
             dma_memory_write(&address_space_memory, buf_addr, buf, buf_len,
-                             MEMTXATTRS_UNSPECIFIED);
+                             MEMTXATTRS_RAM_ONLY);
         }
         buf += buf_len;
         if (size < 4) {
             dma_memory_write(&address_space_memory, buf_addr + buf_len,
-                             crc_ptr, 4 - size, MEMTXATTRS_UNSPECIFIED);
+                             crc_ptr, 4 - size, MEMTXATTRS_RAM_ONLY);
             crc_ptr += 4 - size;
         }
 
