@@ -10,7 +10,7 @@
             "format": "raw"
         },
         "nvram-template": {
-            "filename": "@DATADIR@/edk2-i386-vars.fd",
+            "filename": "@DATADIR@/edk2-x86_64-vars.fd",
             "format": "raw"
         }
     },
