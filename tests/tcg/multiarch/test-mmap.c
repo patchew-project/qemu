@@ -458,6 +458,20 @@ void check_invalid_mmaps(void)
     fail_unless(addr == MAP_FAILED);
     fail_unless(errno == EFAULT);
 
+    /* A new size which is, or rounds up to, zero is invalid. */
+    addr = mmap(NULL, pagesize, PROT_READ, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+    fail_unless(addr != MAP_FAILED);
+    errno = 0;
+    fail_unless(mremap(addr, pagesize, 0, MREMAP_MAYMOVE) == MAP_FAILED);
+    fail_unless(errno == EINVAL);
+    errno = 0;
+    fail_unless(mremap(addr, 0, 0, MREMAP_MAYMOVE) == MAP_FAILED);
+    fail_unless(errno == EINVAL);
+    errno = 0;
+    fail_unless(mremap(addr, pagesize, SIZE_MAX, MREMAP_MAYMOVE) == MAP_FAILED);
+    fail_unless(errno == EINVAL);
+    munmap(addr, pagesize);
+
     fprintf(stdout, " passed\n");
 }
 
