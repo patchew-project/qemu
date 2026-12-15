@@ -120,6 +120,15 @@ static int xhci_pci_vmstate_post_load(void *opaque, int version_id)
    return 0;
 }
 
+static void usb_xhci_pci_link_guards(XHCIPciState *s)
+{
+    DeviceState *outer = DEVICE(s);
+    DeviceState *inner = DEVICE(&s->xhci);
+
+    link_reentrancy_guard(&inner->mem_reentrancy_guard,
+                          &outer->mem_reentrancy_guard);
+}
+
 static void usb_xhci_pci_realize(struct PCIDevice *dev, Error **errp)
 {
     int ret;
@@ -186,6 +195,8 @@ static void usb_xhci_pci_realize(struct PCIDevice *dev, Error **errp)
         }
     }
     s->xhci.as = pci_get_address_space(dev);
+
+    usb_xhci_pci_link_guards(s);
 }
 
 static void usb_xhci_pci_exit(PCIDevice *dev)

@@ -33,6 +33,15 @@ void xhci_sysbus_reset(DeviceState *dev)
     device_cold_reset(DEVICE(&s->xhci));
 }
 
+static void xhci_sysbus_link_guards(XHCISysbusState *s)
+{
+    DeviceState *outer = DEVICE(s);
+    DeviceState *inner = DEVICE(&s->xhci);
+
+    link_reentrancy_guard(&inner->mem_reentrancy_guard,
+                          &outer->mem_reentrancy_guard);
+}
+
 static void xhci_sysbus_realize(DeviceState *dev, Error **errp)
 {
     XHCISysbusState *s = XHCI_SYSBUS(dev);
@@ -52,6 +61,8 @@ static void xhci_sysbus_realize(DeviceState *dev, Error **errp)
     }
 
     sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->xhci.mem);
+
+    xhci_sysbus_link_guards(s);
 }
 
 static void xhci_sysbus_instance_init(Object *obj)
