@@ -297,6 +297,7 @@ void smmuv3_record_event(SMMUv3State *s, SMMUEventInfo *info)
 static void smmuv3_init_id_regs(SMMUv3State *s)
 {
     SMMUv3RegBank *bank = smmuv3_bank(s, SMMU_SEC_SID_NS);
+    SMMUv3RegBank *sbank = smmuv3_bank(s, SMMU_SEC_SID_S);
 
     /* Based on sys property, the stages supported in smmu will be advertised.*/
     if (s->stage && !strcmp("2", s->stage)) {
@@ -343,7 +344,15 @@ static void smmuv3_init_id_regs(SMMUv3State *s)
     bank->idr[5] = FIELD_DP32(bank->idr[5], IDR5, GRAN4K, 1);
     bank->idr[5] = FIELD_DP32(bank->idr[5], IDR5, GRAN16K, 1);
     bank->idr[5] = FIELD_DP32(bank->idr[5], IDR5, GRAN64K, 1);
+
     s->aidr = 0x1;
+
+    /* Initialize Secure bank */
+    /* No stall */
+    sbank->idr[0] = FIELD_DP32(sbank->idr[0], S_IDR0, STALL_MODEL, 1);
+
+    sbank->idr[1] = FIELD_DP32(sbank->idr[1], S_IDR1, S_SIDSIZE,
+                               SMMU_IDR1_SIDSIZE);
     smmuv3_accel_idr_override(s);
 }
 
@@ -353,10 +362,8 @@ bool smmuv3_ats_enabled(SMMUv3State *s)
     return FIELD_EX32(bank->idr[0], IDR0, ATS);
 }
 
-static void smmuv3_reset(SMMUv3State *s)
+static void smmuv3_init_bank(SMMUv3RegBank *bank)
 {
-    SMMUv3RegBank *bank = smmuv3_bank(s, SMMU_SEC_SID_NS);
-
     bank->cmdq.base = deposit64(bank->cmdq.base, 0, 5, SMMU_CMDQS);
     bank->cmdq.prod = 0;
     bank->cmdq.cons = 0;
@@ -374,6 +381,12 @@ static void smmuv3_reset(SMMUv3State *s)
     bank->gerror = 0;
     bank->gerrorn = 0;
     bank->gbpa = SMMU_GBPA_RESET_VAL;
+}
+
+static void smmuv3_reset(SMMUv3State *s)
+{
+    smmuv3_init_bank(smmuv3_bank(s, SMMU_SEC_SID_NS));
+    smmuv3_init_bank(smmuv3_bank(s, SMMU_SEC_SID_S));
 
     s->statusr = 0;
 }
