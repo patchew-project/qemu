@@ -84,6 +84,11 @@ static inline bool get_tininess_before_rounding(const float_status *status)
     return status->tininess == float_tininess_before_rounding;
 }
 
+static inline bool get_tininess_after_formatting(const float_status *status)
+{
+    return status->tininess == float_tininess_after_formatting;
+}
+
 static inline bool get_ftz_before_rounding(const float_status *status)
 {
     return status->ftz_before_rounding;
