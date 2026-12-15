@@ -97,6 +97,7 @@ amdvi_pages_inval(uint16_t domid) "AMD-Vi pages for domain 0x%"PRIx16 " invalida
 amdvi_all_inval(void) "Invalidation of all AMD-Vi cache requested "
 amdvi_ppr_exec(void) "Execution of PPR queue requested "
 amdvi_devtab_inval(uint8_t bus, uint8_t slot, uint8_t func) "device table entry for devid: %02x:%02x.%x invalidated"
+amdvi_devtab_inval_dte(uint8_t bus, uint8_t slot, uint8_t func, bool v, bool tv, uint16_t domid, uint8_t mode, uint64_t root) "devid: %02x:%02x.%x V %d TV %d domid 0x%"PRIx16" mode %u root 0x%"PRIx64
 amdvi_completion_wait(uint64_t addr, uint64_t data) "completion wait requested with store address 0x%"PRIx64" and store data 0x%"PRIx64
 amdvi_control_status(uint64_t val) "MMIO_STATUS state 0x%"PRIx64
 amdvi_iotlb_reset(void) "IOTLB exceed size limit - reset "

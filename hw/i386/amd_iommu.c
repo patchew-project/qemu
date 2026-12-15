@@ -1311,6 +1311,27 @@ static void amdvi_inval_devtab_entry(AMDVIState *s, uint64_t *cmd)
     if (s->dma_remap) {
         amdvi_update_addr_translation_mode(s, devid);
     }
+
+    if (trace_event_get_state_backends(TRACE_AMDVI_DEVTAB_INVAL_DTE)) {
+        uint64_t dte[AMDVI_DEVTAB_ENTRY_SIZE / sizeof(uint64_t)];
+        uint32_t offset = devid * AMDVI_DEVTAB_ENTRY_SIZE;
+        uint64_t dte0, dte1;
+
+        if (dma_memory_read(&address_space_memory, s->devtab + offset, dte,
+                            sizeof(dte), MEMTXATTRS_UNSPECIFIED)) {
+            trace_amdvi_dte_get_fail(s->devtab, offset);
+            return;
+        }
+        dte0 = le64_to_cpu(dte[0]);
+        dte1 = le64_to_cpu(dte[1]);
+        trace_amdvi_devtab_inval_dte(PCI_BUS_NUM(devid), PCI_SLOT(devid),
+                                     PCI_FUNC(devid),
+                                     dte0 & AMDVI_DEV_VALID,
+                                     dte0 & AMDVI_DEV_TRANSLATION_VALID,
+                                     dte1 & AMDVI_DEV_DOMID_ID_MASK,
+                                     get_pte_translation_mode(dte0),
+                                     dte0 & AMDVI_DEV_PT_ROOT_MASK);
+    }
 }
 
 static void amdvi_complete_ppr(AMDVIState *s, uint64_t *cmd)
