@@ -746,9 +746,9 @@ void pcie_cap_slot_init(PCIDevice *dev, PCIESlot *s)
     pci_word_test_and_set_mask(dev->w1cmask + pos + PCI_EXP_SLTSTA,
                                PCI_EXP_HP_EV_SUPPORTED);
 
-    /* Avoid migration abortion when this device hot-removed by guest */
+    /* Presence and interlock status can change at runtime. */
     pci_word_test_and_clear_mask(dev->cmask + pos + PCI_EXP_SLTSTA,
-                                 PCI_EXP_SLTSTA_PDS);
+                                 PCI_EXP_SLTSTA_PDS | PCI_EXP_SLTSTA_EIS);
 
     dev->exp.hpev_notified = false;
 
