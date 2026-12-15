@@ -999,7 +999,7 @@ void tlb_set_page_full(CPUState *cpu, int mmu_idx,
     hwaddr iotlb, xlat, sz, paddr_page;
     vaddr addr_page;
     int asidx, wp_flags, prot;
-    bool is_ram, is_romd;
+    bool is_ram, is_romd, may_be_clean = false;
 
     assert_cpu_is_self_or_stopped(cpu);
 
@@ -1046,8 +1046,8 @@ void tlb_set_page_full(CPUState *cpu, int mmu_idx,
         if (prot & PAGE_WRITE) {
             if (section->readonly) {
                 write_flags |= TLB_DISCARD_WRITE;
-            } else if (physical_memory_is_clean(iotlb)) {
-                write_flags |= TLB_NOTDIRTY;
+            } else {
+                may_be_clean = true;
             }
         }
     } else {
@@ -1078,6 +1078,15 @@ void tlb_set_page_full(CPUState *cpu, int mmu_idx,
      * is unlikely to be contended.
      */
     qemu_spin_lock(&tlb->c.lock);
+
+    /*
+     * tlb_protect_code() clears the dirty flag before it takes our lock to
+     * flag existing entries, so test it under the lock: either we see the
+     * page clean, or the entry is in place by the time it is flagged.
+     */
+    if (may_be_clean && physical_memory_is_clean(iotlb)) {
+        write_flags |= TLB_NOTDIRTY;
+    }
 
     /* Note that the tlb is no longer clean.  */
     tlb->c.dirty |= 1 << mmu_idx;
