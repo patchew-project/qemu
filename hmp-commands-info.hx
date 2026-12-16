@@ -112,7 +112,7 @@ ERST
         .params     = "[apic-id]",
         .help       = "show local apic state (apic-id: local apic to read, default is which of current CPU)",
         .cmd        = hmp_info_local_apic,
-        .arch_bitmask = QEMU_ARCH_I386,
+        .arch_bitmask = QEMU_ARCH(I386) | QEMU_ARCH(X86_64),
     },
 
 SRST
@@ -192,8 +192,8 @@ ERST
         .params     = "",
         .help       = "show virtual to physical memory mappings",
         .cmd        = hmp_info_tlb,
-        .arch_bitmask = QEMU_ARCH_I386 | QEMU_ARCH_SH4 | QEMU_ARCH_SPARC \
-                        | QEMU_ARCH_PPC | QEMU_ARCH_XTENSA | QEMU_ARCH_M68K,
+        .arch_bitmask = QEMU_ARCH(I386) | QEMU_ARCH(X86_64) | QEMU_ARCH(SH4) | QEMU_ARCH(SH4EB) | QEMU_ARCH(SPARC) | QEMU_ARCH(SPARC64) \
+                        | QEMU_ARCH(PPC) | QEMU_ARCH(PPC64) | QEMU_ARCH(XTENSA) | QEMU_ARCH(XTENSAEB) | QEMU_ARCH(M68K),
     },
 
 SRST
@@ -207,7 +207,7 @@ ERST
         .params     = "",
         .help       = "show the active virtual memory mappings",
         .cmd        = hmp_info_mem,
-        .arch_bitmask = QEMU_ARCH_I386 | QEMU_ARCH_RISCV,
+        .arch_bitmask = QEMU_ARCH(I386) | QEMU_ARCH(X86_64) | QEMU_ARCH(RISCV32) | QEMU_ARCH(RISCV64),
     },
 
 SRST
@@ -712,7 +712,7 @@ ERST
         .params     = "address",
         .help       = "Display the value of a storage key",
         .cmd        = hmp_info_skeys,
-        .arch_bitmask = QEMU_ARCH_S390X,
+        .arch_bitmask = QEMU_ARCH(S390X),
     },
 
 SRST
@@ -726,7 +726,7 @@ ERST
         .params     = "address [count]",
         .help       = "Display the values of the CMMA storage attributes for a range of pages",
         .cmd        = hmp_info_cmma,
-        .arch_bitmask = QEMU_ARCH_S390X,
+        .arch_bitmask = QEMU_ARCH(S390X),
     },
 
 SRST
@@ -809,7 +809,7 @@ ERST
         .params     = "",
         .help       = "show SEV information",
         .cmd        = hmp_info_sev,
-        .arch_bitmask = QEMU_ARCH_I386,
+        .arch_bitmask = QEMU_ARCH(I386) | QEMU_ARCH(X86_64),
     },
 
 SRST
@@ -862,7 +862,7 @@ ERST
         .params     = "",
         .help       = "show intel SGX information",
         .cmd        = hmp_info_sgx,
-        .arch_bitmask = QEMU_ARCH_I386,
+        .arch_bitmask = QEMU_ARCH(I386) | QEMU_ARCH(X86_64),
     },
 
 SRST

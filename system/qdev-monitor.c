@@ -58,20 +58,21 @@ typedef struct QDevAlias
 } QDevAlias;
 
 /* default virtio transport per architecture */
-#define QEMU_ARCH_VIRTIO_PCI (QEMU_ARCH_ALPHA | \
-                              QEMU_ARCH_ARM | \
-                              QEMU_ARCH_HPPA | \
-                              QEMU_ARCH_I386 | \
-                              QEMU_ARCH_LOONGARCH | \
-                              QEMU_ARCH_MIPS | \
-                              QEMU_ARCH_OR1K | \
-                              QEMU_ARCH_PPC | \
-                              QEMU_ARCH_RISCV | \
-                              QEMU_ARCH_SH4 | \
-                              QEMU_ARCH_SPARC | \
-                              QEMU_ARCH_XTENSA)
-#define QEMU_ARCH_VIRTIO_CCW (QEMU_ARCH_S390X)
-#define QEMU_ARCH_VIRTIO_MMIO (QEMU_ARCH_M68K | QEMU_ARCH_HEXAGON)
+#define QEMU_ARCH_VIRTIO_PCI (QEMU_ARCH(ALPHA) | \
+                              QEMU_ARCH(ARM) | QEMU_ARCH(AARCH64) | \
+                              QEMU_ARCH(HPPA) | \
+                              QEMU_ARCH(I386) | QEMU_ARCH(X86_64) | \
+                              QEMU_ARCH(LOONGARCH64) | \
+                              QEMU_ARCH(MIPS) | QEMU_ARCH(MIPSEL) | \
+                              QEMU_ARCH(MIPS64) | QEMU_ARCH(MIPS64EL) | \
+                              QEMU_ARCH(OR1K) | \
+                              QEMU_ARCH(PPC) | QEMU_ARCH(PPC64) | \
+                              QEMU_ARCH(RISCV32) | QEMU_ARCH(RISCV64) | \
+                              QEMU_ARCH(SH4) | QEMU_ARCH(SH4EB) | \
+                              QEMU_ARCH(SPARC) | QEMU_ARCH(SPARC64) | \
+                              QEMU_ARCH(XTENSA) | QEMU_ARCH(XTENSAEB))
+#define QEMU_ARCH_VIRTIO_CCW (QEMU_ARCH(S390X))
+#define QEMU_ARCH_VIRTIO_MMIO (QEMU_ARCH(M68K) | QEMU_ARCH(HEXAGON))
 
 /* Please keep this table sorted by typename. */
 static const QDevAlias qdev_alias_table[] = {

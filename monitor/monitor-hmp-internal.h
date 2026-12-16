@@ -65,7 +65,7 @@ typedef struct HMPCommand {
     /* Keep non-pointer data at the end to minimize holes. */
 
     /**
-     * @arch_bitmask: bitmask of QEMU_ARCH_* constants
+     * @arch_bitmask: bitmask of QEMU_ARCH(...) values
      *     Allow to restrict the command for a particular set of
      *     target architectures.
      */

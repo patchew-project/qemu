@@ -2616,7 +2616,7 @@ ERST
 
 DEF("g", HAS_ARG, QEMU_OPTION_g ,
     "-g WxH[xDEPTH]  Set the initial graphical resolution and depth\n",
-    QEMU_ARCH_PPC | QEMU_ARCH_SPARC | QEMU_ARCH_M68K)
+    QEMU_ARCH(PPC) | QEMU_ARCH(PPC64) | QEMU_ARCH(SPARC) | QEMU_ARCH(SPARC64) | QEMU_ARCH(M68K))
 SRST
 ``-g`` *width*\ ``x``\ *height*\ ``[x``\ *depth*\ ``]``
     Set the initial graphical resolution and depth (PPC, SPARC only).
@@ -2812,13 +2812,13 @@ SRST
         control requests.
 ERST
 
-ARCHHEADING(, QEMU_ARCH_I386)
+ARCHHEADING(, QEMU_ARCH(I386) | QEMU_ARCH(X86_64))
 
-ARCHHEADING(i386 target only:, QEMU_ARCH_I386)
+ARCHHEADING(i386 target only:, QEMU_ARCH(I386) | QEMU_ARCH(X86_64))
 
 DEF("win2k-hack", 0, QEMU_OPTION_win2k_hack,
     "-win2k-hack     use it when installing Windows 2000 to avoid a disk full bug\n",
-    QEMU_ARCH_I386)
+    QEMU_ARCH(I386) | QEMU_ARCH(X86_64))
 SRST
 ``-win2k-hack``
     Use it when installing Windows 2000 to avoid a disk full bug. After
@@ -2829,7 +2829,7 @@ ERST
 
 DEF("no-fd-bootchk", 0, QEMU_OPTION_no_fd_bootchk,
     "-no-fd-bootchk  disable boot signature checking for floppy disks\n",
-    QEMU_ARCH_I386)
+    QEMU_ARCH(I386) | QEMU_ARCH(X86_64))
 SRST
 ``-no-fd-bootchk``
     Disable boot signature checking for floppy disks in BIOS. May be
@@ -2838,7 +2838,7 @@ ERST
 
 DEF("acpitable", HAS_ARG, QEMU_OPTION_acpitable,
     "-acpitable [sig=str][,rev=n][,oem_id=str][,oem_table_id=str][,oem_rev=n][,asl_compiler_id=str][,asl_compiler_rev=n][,{data|file}=file1[:file2]...]\n"
-    "                ACPI table description\n", QEMU_ARCH_I386)
+    "                ACPI table description\n", QEMU_ARCH(I386) | QEMU_ARCH(X86_64))
 SRST
 ``-acpitable [sig=str][,rev=n][,oem_id=str][,oem_table_id=str][,oem_rev=n] [,asl_compiler_id=str][,asl_compiler_rev=n][,data=file1[:file2]...]``
     Add ACPI table with specified header fields and context from
@@ -2880,7 +2880,7 @@ DEF("smbios", HAS_ARG, QEMU_OPTION_smbios,
     "                specify SMBIOS type 17 fields\n"
     "-smbios type=41[,designation=str][,kind=str][,instance=%d][,pcidev=str]\n"
     "                specify SMBIOS type 41 fields\n",
-    QEMU_ARCH_I386 | QEMU_ARCH_ARM | QEMU_ARCH_LOONGARCH | QEMU_ARCH_RISCV)
+    QEMU_ARCH(I386) | QEMU_ARCH(X86_64) | QEMU_ARCH(ARM) | QEMU_ARCH(AARCH64) | QEMU_ARCH(LOONGARCH64) | QEMU_ARCH(RISCV32) | QEMU_ARCH(RISCV64))
 SRST
 ``-smbios file=binary``
     Load SMBIOS entry from binary file.
@@ -5223,8 +5223,8 @@ ERST
 
 DEF("enable-kvm", 0, QEMU_OPTION_enable_kvm, \
     "-enable-kvm     enable KVM full virtualization support\n",
-    QEMU_ARCH_ARM | QEMU_ARCH_I386 | QEMU_ARCH_PPC |
-    QEMU_ARCH_RISCV | QEMU_ARCH_S390X)
+    QEMU_ARCH(ARM) | QEMU_ARCH(AARCH64) | QEMU_ARCH(I386) | QEMU_ARCH(X86_64) | QEMU_ARCH(PPC) | QEMU_ARCH(PPC64) |
+    QEMU_ARCH(RISCV32) | QEMU_ARCH(RISCV64) | QEMU_ARCH(S390X))
 SRST
 ``-enable-kvm``
     Enable KVM full virtualization support. This option is only
@@ -5233,16 +5233,16 @@ ERST
 
 DEF("xen-domid", HAS_ARG, QEMU_OPTION_xen_domid,
     "-xen-domid id   specify xen guest domain id\n",
-    QEMU_ARCH_ARM | QEMU_ARCH_I386)
+    QEMU_ARCH(ARM) | QEMU_ARCH(AARCH64) | QEMU_ARCH(I386) | QEMU_ARCH(X86_64))
 DEF("xen-attach", 0, QEMU_OPTION_xen_attach,
     "-xen-attach     attach to existing xen domain\n"
     "                libxl will use this when starting QEMU\n",
-    QEMU_ARCH_ARM | QEMU_ARCH_I386)
+    QEMU_ARCH(ARM) | QEMU_ARCH(AARCH64) | QEMU_ARCH(I386) | QEMU_ARCH(X86_64))
 DEF("xen-domid-restrict", 0, QEMU_OPTION_xen_domid_restrict,
     "-xen-domid-restrict     restrict set of available xen operations\n"
     "                        to specified domain id. (Does not affect\n"
     "                        xenpv machine type).\n",
-    QEMU_ARCH_ARM | QEMU_ARCH_I386)
+    QEMU_ARCH(ARM) | QEMU_ARCH(AARCH64) | QEMU_ARCH(I386) | QEMU_ARCH(X86_64))
 SRST
 ``-xen-domid id``
     Specify xen guest domain id (XEN only).
@@ -5532,7 +5532,7 @@ ERST
 DEF("prom-env", HAS_ARG, QEMU_OPTION_prom_env,
     "-prom-env variable=value\n"
     "                set OpenBIOS nvram variables\n",
-    QEMU_ARCH_PPC | QEMU_ARCH_SPARC)
+    QEMU_ARCH(PPC) | QEMU_ARCH(PPC64) | QEMU_ARCH(SPARC) | QEMU_ARCH(SPARC64))
 SRST
 ``-prom-env variable=value``
     Set OpenBIOS nvram variable to given value (PPC, SPARC only).
@@ -5550,8 +5550,8 @@ SRST
 ERST
 DEF("semihosting", 0, QEMU_OPTION_semihosting,
     "-semihosting    semihosting mode\n",
-    QEMU_ARCH_ARM | QEMU_ARCH_M68K | QEMU_ARCH_XTENSA |
-    QEMU_ARCH_MIPS | QEMU_ARCH_RISCV | QEMU_ARCH_HEXAGON)
+    QEMU_ARCH(ARM) | QEMU_ARCH(AARCH64) | QEMU_ARCH(M68K) | QEMU_ARCH(XTENSA) | QEMU_ARCH(XTENSAEB) |
+    QEMU_ARCH(MIPS) | QEMU_ARCH(MIPSEL) | QEMU_ARCH(MIPS64) | QEMU_ARCH(MIPS64EL) | QEMU_ARCH(RISCV32) | QEMU_ARCH(RISCV64) | QEMU_ARCH(HEXAGON))
 SRST
 ``-semihosting``
     Enable :ref:`Semihosting` mode (ARM, M68K, Xtensa, MIPS, RISC-V only).
@@ -5566,8 +5566,8 @@ ERST
 DEF("semihosting-config", HAS_ARG, QEMU_OPTION_semihosting_config,
     "-semihosting-config [enable=on|off][,target=native|gdb|auto][,chardev=id][,userspace=on|off][,arg=str[,...]]\n" \
     "                semihosting configuration\n",
-QEMU_ARCH_ARM | QEMU_ARCH_M68K | QEMU_ARCH_XTENSA |
-QEMU_ARCH_MIPS | QEMU_ARCH_RISCV | QEMU_ARCH_HEXAGON)
+QEMU_ARCH(ARM) | QEMU_ARCH(AARCH64) | QEMU_ARCH(M68K) | QEMU_ARCH(XTENSA) | QEMU_ARCH(XTENSAEB) |
+QEMU_ARCH(MIPS) | QEMU_ARCH(MIPSEL) | QEMU_ARCH(MIPS64) | QEMU_ARCH(MIPS64EL) | QEMU_ARCH(RISCV32) | QEMU_ARCH(RISCV64) | QEMU_ARCH(HEXAGON))
 SRST
 ``-semihosting-config [enable=on|off][,target=native|gdb|auto][,chardev=id][,userspace=on|off][,arg=str[,...]]``
     Enable and configure :ref:`Semihosting` (ARM, M68K, Xtensa, MIPS, RISC-V,

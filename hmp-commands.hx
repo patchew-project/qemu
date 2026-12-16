@@ -1149,7 +1149,7 @@ ERST
         .params     = "",
         .help       = "Save guest storage keys into file 'filename'.\n",
         .cmd        = hmp_dump_skeys,
-        .arch_bitmask = QEMU_ARCH_S390X,
+        .arch_bitmask = QEMU_ARCH(S390X),
     },
 
 SRST
@@ -1163,7 +1163,7 @@ ERST
         .params     = "mode",
         .help       = "Enables or disables migration mode\n",
         .cmd        = hmp_migrationmode,
-        .arch_bitmask = QEMU_ARCH_S390X,
+        .arch_bitmask = QEMU_ARCH(S390X),
     },
 
 SRST
@@ -1512,7 +1512,7 @@ ERST
         .params     = "[-b] cpu bank status mcgstatus addr misc",
         .help       = "inject a MCE on the given CPU [and broadcast to other CPUs with -b option]",
         .cmd        = hmp_mce,
-        .arch_bitmask = QEMU_ARCH_I386,
+        .arch_bitmask = QEMU_ARCH(I386) | QEMU_ARCH(X86_64),
     },
 
 SRST

@@ -204,7 +204,7 @@ struct TargetSpecificClass {
 
     /*
      * Leave as 0 to indicate no target specific creation restrictions,
-     * or set to a bitmask of QEMU_ARCH_nnn constants to limit what
+     * or set to a bitmask of QEMU_ARCH(...) values to limit what
      * targets it can be created under.
      */
     uint64_t targets;
