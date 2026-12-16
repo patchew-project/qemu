@@ -1122,7 +1122,8 @@ int kvm_arch_put_registers(CPUState *cs, KvmPutState level, Error **errp)
 
 static void kvm_sync_excp(CPUPPCState *env, int vector, int ivor)
 {
-     env->excp_vectors[vector] = env->spr[ivor] + env->spr[SPR_BOOKE_IVPR];
+     env->excp_vectors[vector] = kvm_ppc_tl(env->spr[ivor] +
+                                           env->spr[SPR_BOOKE_IVPR]);
 }
 
 static int kvmppc_get_booke_sregs(PowerPCCPU *cpu)

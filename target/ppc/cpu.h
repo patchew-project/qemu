@@ -1391,11 +1391,11 @@ struct CPUArchState {
      */
     uint32_t irq_input_state;
 
-    target_ulong excp_vectors[POWERPC_EXCP_NB]; /* Exception vectors */
-    target_ulong excp_prefix;
-    target_ulong ivor_mask;
-    target_ulong ivpr_mask;
-    target_ulong hreset_vector;
+    uint64_t excp_vectors[POWERPC_EXCP_NB]; /* Exception vectors */
+    uint64_t excp_prefix;
+    uint64_t ivor_mask;
+    uint64_t ivpr_mask;
+    uint64_t hreset_vector;
     hwaddr mpic_iack;
     bool mpic_proxy;  /* true if the external proxy facility mode is enabled */
     bool has_hv_mode; /* set when the processor has an HV mode, thus HV priv */
