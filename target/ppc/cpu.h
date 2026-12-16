@@ -1362,11 +1362,11 @@ struct CPUArchState {
     int icache_line_size;
 
     /* Branch History Rolling Buffer (BHRB) resources */
-    target_ulong bhrb_num_entries;
+    uint64_t bhrb_num_entries;
     intptr_t     bhrb_base;
-    target_ulong bhrb_filter;
-    target_ulong bhrb_offset;
-    target_ulong bhrb_offset_mask;
+    uint64_t bhrb_filter;
+    uint64_t bhrb_offset;
+    uint64_t bhrb_offset_mask;
     uint64_t bhrb[BHRB_MAX_NUM_ENTRIES];
 
     /* These resources are used during exception processing */

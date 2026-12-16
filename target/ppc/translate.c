@@ -2541,7 +2541,7 @@ static inline void gen_update_branch_history(DisasContext *ctx,
     no_update = gen_new_label();
 
     /* check for bhrb filtering */
-    tcg_gen_ld_tl(tmp, tcg_env, offsetof(CPUPPCState, bhrb_filter));
+    tcg_gen_ld_tl(tmp, tcg_env, PPC_TL_OFFSET(bhrb_filter));
     tcg_gen_andi_tl(tmp, tmp, inst_type);
     tcg_gen_brcondi_tl(TCG_COND_EQ, tmp, 0, no_update);
 
@@ -2553,10 +2553,10 @@ static inline void gen_update_branch_history(DisasContext *ctx,
     tcg_gen_ld_ptr(base, tcg_env, offsetof(CPUPPCState, bhrb_base));
 
     /* load current bhrb_offset */
-    tcg_gen_ld_tl(offset, tcg_env, offsetof(CPUPPCState, bhrb_offset));
+    tcg_gen_ld_tl(offset, tcg_env, PPC_TL_OFFSET(bhrb_offset));
 
     /* load a BHRB offset mask */
-    tcg_gen_ld_tl(mask, tcg_env, offsetof(CPUPPCState, bhrb_offset_mask));
+    tcg_gen_ld_tl(mask, tcg_env, PPC_TL_OFFSET(bhrb_offset_mask));
 
     offset = gen_write_bhrb(base, offset, mask, tcg_constant_i64(nip));
 
@@ -2570,7 +2570,7 @@ static inline void gen_update_branch_history(DisasContext *ctx,
     }
 
     /* save updated bhrb_offset for next time */
-    tcg_gen_st_tl(offset, tcg_env, offsetof(CPUPPCState, bhrb_offset));
+    tcg_gen_st_tl(offset, tcg_env, PPC_TL_OFFSET(bhrb_offset));
 
     gen_set_label(no_update);
 #endif
