@@ -1853,6 +1853,10 @@ static const target_ulong sstatus_v1_10_mask = SSTATUS_SIE | SSTATUS_SPIE |
     SSTATUS_UIE | SSTATUS_UPIE | SSTATUS_SPP | SSTATUS_FS | SSTATUS_XS |
     SSTATUS_SUM | SSTATUS_MXR | SSTATUS_VS;
 
+static const target_ulong sstatus_mask = SSTATUS_SIE | SSTATUS_SPIE |
+    SSTATUS_UBE | SSTATUS_SPP | SSTATUS_VS | SSTATUS_FS | SSTATUS_XS |
+    SSTATUS_SUM | SSTATUS_MXR;
+
 /*
  * Spec allows for bits 13:63 to be either read-only or writable.
  * So far we have interrupt LCOFIP in that region which is writable.
@@ -1891,6 +1895,15 @@ typedef enum {
     /* Accessing hvien, hvip, vsie, vsip paths */
     AIA_SSAIA,
 } AIAExt;
+
+static target_ulong riscv_sstatus_rw_mask(CPURISCVState *env)
+{
+    if (env->priv_ver <= PRIV_VERSION_1_11_0) {
+        return sstatus_v1_10_mask;
+    }
+
+    return sstatus_mask;
+}
 
 /*
  * This function can be extended later to configure mask for standard local
@@ -4206,8 +4219,9 @@ static RISCVException rmw_mviph(CPURISCVState *env, int csrno,
 static RISCVException read_sstatus_i128(CPURISCVState *env, int csrno,
                                         Int128 *val)
 {
-    uint64_t mask = sstatus_v1_10_mask;
+    uint64_t mask = riscv_sstatus_rw_mask(env);
     uint64_t sstatus;
+
     if (env->xl != MXL_RV32 || env->debugger) {
         mask |= SSTATUS64_UXL;
     }
@@ -4226,7 +4240,8 @@ static RISCVException read_sstatus_i128(CPURISCVState *env, int csrno,
 static RISCVException read_sstatus(CPURISCVState *env, int csrno,
                                    target_ulong *val)
 {
-    target_ulong mask = (sstatus_v1_10_mask);
+    target_ulong mask = riscv_sstatus_rw_mask(env);
+
     if (env->xl != MXL_RV32 || env->debugger) {
         mask |= SSTATUS64_UXL;
     }
@@ -4245,7 +4260,7 @@ static RISCVException read_sstatus(CPURISCVState *env, int csrno,
 static RISCVException write_sstatus(CPURISCVState *env, int csrno,
                                     target_ulong val, uintptr_t ra)
 {
-    target_ulong mask = (sstatus_v1_10_mask);
+    target_ulong mask = riscv_sstatus_rw_mask(env);
 
     if (env->xl != MXL_RV32 || env->debugger) {
         if ((val & SSTATUS64_UXL) != 0) {

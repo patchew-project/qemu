@@ -697,6 +697,7 @@ typedef enum {
 #define SSTATUS_MXR         0x00080000
 #define SSTATUS_SPELP       MSTATUS_SPELP   /* zicfilp */
 #define SSTATUS_SDT         MSTATUS_SDT
+#define SSTATUS_UBE         BIT(6) /* Added in priv-1.12 */
 
 #define SSTATUS64_UXL       0x0000000300000000ULL
 
