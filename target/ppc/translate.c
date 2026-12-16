@@ -170,7 +170,7 @@ void ppc_translate_init(void)
 #endif
 
     cpu_fpscr = tcg_global_mem_new(tcg_env,
-                                   offsetof(CPUPPCState, fpscr), "fpscr");
+                                   PPC_TL_OFFSET(fpscr), "fpscr");
 
     cpu_access_type = tcg_global_mem_new_i32(tcg_env,
                                              offsetof(CPUPPCState, access_type),

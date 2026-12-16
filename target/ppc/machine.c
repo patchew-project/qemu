@@ -372,7 +372,7 @@ static const VMStateDescription vmstate_fpu = {
     .needed = fpu_needed,
     .fields = (const VMStateField[]) {
         VMSTATE_FPR_ARRAY(env.vsr, PowerPCCPU, 32),
-        VMSTATE_UINTTL(env.fpscr, PowerPCCPU),
+        VMSTATE_TL(env.fpscr, PowerPCCPU),
         VMSTATE_END_OF_LIST()
     },
 };

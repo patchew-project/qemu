@@ -1352,7 +1352,7 @@ struct CPUArchState {
     /* SPE and Altivec share status as they'll never be used simultaneously */
     float_status vec_status;
     float_status fp_status; /* Floating point execution context */
-    target_ulong fpscr;     /* Floating point status and control register */
+    uint64_t fpscr;     /* Floating point status and control register */
 
     /* Internal devices resources */
     ppc_tb_t *tb_env;      /* Time base and decrementer */

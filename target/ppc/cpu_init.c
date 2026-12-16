@@ -7663,7 +7663,7 @@ void ppc_cpu_dump_state(CPUState *cs, FILE *f, int flags)
                 qemu_fprintf(f, "\n");
             }
         }
-        qemu_fprintf(f, "FPSCR " TARGET_FMT_lx "\n", env->fpscr);
+        qemu_fprintf(f, "FPSCR %0*" PRIx64 "\n", w, env->fpscr);
     }
 
 #if !defined(CONFIG_USER_ONLY)
