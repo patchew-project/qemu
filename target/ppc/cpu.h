@@ -20,6 +20,7 @@
 #ifndef PPC_CPU_H
 #define PPC_CPU_H
 
+#include "qemu/target-info.h"
 #include "qemu/int128.h"
 #include "qemu/cpu-float.h"
 #include "exec/cpu-common.h"
@@ -34,11 +35,7 @@
 #define TARGET_PAGE_BITS_64K 16
 #define TARGET_PAGE_BITS_16M 24
 
-#if defined(TARGET_PPC64)
-#define PPC_ELF_MACHINE     EM_PPC64
-#else
-#define PPC_ELF_MACHINE     EM_PPC
-#endif
+#define PPC_ELF_MACHINE     (target_ppc64() ? EM_PPC64 : EM_PPC)
 
 #define PPC_BIT_NR(bit)         (63 - (bit))
 #define PPC_BIT(bit)            (0x8000000000000000ULL >> (bit))
