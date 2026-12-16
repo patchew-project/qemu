@@ -2,6 +2,7 @@ ppc_ss = ss.source_set()
 ppc_ss.add(files(
   'cpu-models.c',
   'cpu.c',
+  'cpu_init_excp.c',
   'cpu_init.c',
   'excp_helper.c',
   'gdbstub.c',
