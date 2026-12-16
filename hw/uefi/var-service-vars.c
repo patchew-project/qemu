@@ -227,14 +227,14 @@ void uefi_vars_update_storage(uefi_vars_state *uv)
     }
 }
 
-static gboolean check_access(uefi_vars_state *uv, uefi_variable *var)
+static gboolean check_access(uefi_vars_state *uv, uint32_t attributes)
 {
     if (!uv->exit_boot_service) {
-        if (!(var->attributes & EFI_VARIABLE_BOOTSERVICE_ACCESS)) {
+        if (!(attributes & EFI_VARIABLE_BOOTSERVICE_ACCESS)) {
             return false;
         }
     } else {
-        if (!(var->attributes & EFI_VARIABLE_RUNTIME_ACCESS)) {
+        if (!(attributes & EFI_VARIABLE_RUNTIME_ACCESS)) {
             return false;
         }
     }
@@ -271,13 +271,13 @@ static efi_status check_update(uefi_vars_state *uv, uefi_variable *old_var,
     efi_status status;
 
     if (old_var) {
-        if (!check_access(uv, old_var)) {
+        if (!check_access(uv, old_var->attributes)) {
             return EFI_ACCESS_DENIED;
         }
     }
 
     if (new_var) {
-        if (!check_access(uv, new_var)) {
+        if (!check_access(uv, new_var->attributes)) {
             return EFI_ACCESS_DENIED;
         }
     }
@@ -381,7 +381,7 @@ static size_t uefi_vars_mm_get_variable(uefi_vars_state *uv, mm_header *mhdr,
     }
 
     /* check permissions etc. */
-    if (!check_access(uv, var)) {
+    if (!check_access(uv, var->attributes)) {
         return uefi_vars_mm_error(mhdr, mvar, EFI_ACCESS_DENIED);
     }
 
@@ -439,7 +439,7 @@ uefi_vars_mm_get_next_variable(uefi_vars_state *uv, mm_header *mhdr,
     if (uefi_strlen(name, nv->name_size) == 0) {
         /* empty string -> first */
         var = QTAILQ_FIRST(&uv->variables);
-        while (var && !check_access(uv, var)) {
+        while (var && !check_access(uv, var->attributes)) {
             var = QTAILQ_NEXT(var, next);
         }
         if (!var) {
@@ -452,7 +452,7 @@ uefi_vars_mm_get_next_variable(uefi_vars_state *uv, mm_header *mhdr,
         }
         do {
             var = QTAILQ_NEXT(var, next);
-        } while (var && !check_access(uv, var));
+        } while (var && !check_access(uv, var->attributes));
         if (!var) {
             return uefi_vars_mm_error(mhdr, mvar, EFI_NOT_FOUND);
         }
