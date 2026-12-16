@@ -654,6 +654,11 @@ static void kvm_sw_tlb_put(PowerPCCPU *cpu)
     g_free(bitmap);
 }
 
+static inline uint64_t kvm_ppc_tl(uint64_t val)
+{
+    return target_long_bits() == 64 ? val : (uint32_t)val;
+}
+
 static void kvm_get_one_spr(CPUState *cs, uint64_t id, int spr)
 {
     CPUPPCState *env = cpu_env(cs);
@@ -1340,7 +1345,7 @@ int kvm_arch_get_registers(CPUState *cs, Error **errp)
     env->spr[SPR_BOOKE_PID] = regs.pid;
 
     for (i = 0; i < 32; i++) {
-        env->gpr[i] = regs.gpr[i];
+        env->gpr[i] = kvm_ppc_tl(regs.gpr[i]);
     }
 
     kvm_get_fp(cs);

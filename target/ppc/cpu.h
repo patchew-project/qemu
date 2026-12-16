@@ -1277,8 +1277,8 @@ DEXCR_ASPECT(PHIE, 6)
 
 struct CPUArchState {
     /* Most commonly used resources during translated code execution first */
-    target_ulong gpr[32];  /* general purpose registers */
-    target_ulong gprh[32]; /* storage for GPR MSB, used by the SPE extension */
+    uint64_t gpr[32];  /* general purpose registers */
+    uint64_t gprh[32]; /* storage for GPR MSB, used by the SPE extension */
     target_ulong lr;
     target_ulong ctr;
     uint32_t crf[8];       /* condition register */

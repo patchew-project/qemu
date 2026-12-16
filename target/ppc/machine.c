@@ -1,4 +1,5 @@
 #include "qemu/osdep.h"
+#include "qemu/target-info.h"
 #include "cpu.h"
 #include "system/kvm.h"
 #include "system/tcg.h"
@@ -22,6 +23,45 @@ static void post_load_update_msr(CPUPPCState *env)
     env->msr ^= env->msr_mask & ~((1ULL << MSR_TGPR) | MSR_HVB);
     ppc_store_msr(env, msr);
 }
+
+static bool load_tl(QEMUFile *f, void *pv, size_t size,
+                    const VMStateField *field, Error **errp)
+{
+    uint64_t *v = pv;
+
+    if (target_long_bits() == 64) {
+        *v = qemu_get_be64(f);
+    } else {
+        *v = qemu_get_be32(f);
+    }
+    return true;
+}
+
+static bool save_tl(QEMUFile *f, void *pv, size_t size,
+                    const VMStateField *field, JSONWriter *vmdesc,
+                    Error **errp)
+{
+    uint64_t *v = pv;
+
+    if (target_long_bits() == 64) {
+        qemu_put_be64(f, *v);
+    } else {
+        qemu_put_be32(f, *v);
+    }
+    return true;
+}
+
+static const VMStateInfo vmstate_info_tl = {
+    .name = "uint64",
+    .load = load_tl,
+    .save = save_tl,
+};
+
+#define VMSTATE_TL(_f, _s)                                        \
+    VMSTATE_SINGLE(_f, _s, 0, vmstate_info_tl, uint64_t)
+
+#define VMSTATE_TL_ARRAY(_f, _s, _n)                              \
+    VMSTATE_ARRAY(_f, _s, _n, 0, vmstate_info_tl, uint64_t)
 
 static int get_avr(QEMUFile *f, void *pv, size_t size,
                    const VMStateField *field)
@@ -741,9 +781,9 @@ const VMStateDescription vmstate_ppc_cpu = {
         VMSTATE_UNUSED(sizeof(target_ulong)), /* was _EQUAL(env.spr[SPR_PVR]) */
 
         /* User mode architected state */
-        VMSTATE_UINTTL_ARRAY(env.gpr, PowerPCCPU, 32),
+        VMSTATE_TL_ARRAY(env.gpr, PowerPCCPU, 32),
 #if !defined(TARGET_PPC64)
-        VMSTATE_UINTTL_ARRAY(env.gprh, PowerPCCPU, 32),
+        VMSTATE_TL_ARRAY(env.gprh, PowerPCCPU, 32),
 #endif
         VMSTATE_UINT32_ARRAY(env.crf, PowerPCCPU, 8),
         VMSTATE_UINTTL(env.nip, PowerPCCPU),

@@ -81,6 +81,19 @@ static TCGv cpu_reserve_val2;
 static TCGv cpu_fpscr;
 static TCGv_i32 cpu_access_type;
 
+/*
+ * The env fields are uint64_t for both ppc and ppc64, but on ppc the
+ * translator accesses them as 32-bit "tl" values, so on a big endian
+ * host read the high half.
+ */
+static inline intptr_t ppc_tl_env_offset(intptr_t ofs)
+{
+    return ofs + ((HOST_BIG_ENDIAN && TARGET_LONG_BITS == 32) ? 4 : 0);
+}
+
+#define PPC_TL_OFFSET(field) \
+    ppc_tl_env_offset(offsetof(CPUPPCState, field))
+
 void ppc_translate_init(void)
 {
     int i;
@@ -101,12 +114,12 @@ void ppc_translate_init(void)
     for (i = 0; i < 32; i++) {
         snprintf(p, cpu_reg_names_size, "r%d", i);
         cpu_gpr[i] = tcg_global_mem_new(tcg_env,
-                                        offsetof(CPUPPCState, gpr[i]), p);
+                                        PPC_TL_OFFSET(gpr[i]), p);
         p += (i < 10) ? 3 : 4;
         cpu_reg_names_size -= (i < 10) ? 3 : 4;
         snprintf(p, cpu_reg_names_size, "r%dH", i);
         cpu_gprh[i] = tcg_global_mem_new(tcg_env,
-                                         offsetof(CPUPPCState, gprh[i]), p);
+                                         PPC_TL_OFFSET(gprh[i]), p);
         p += (i < 10) ? 4 : 5;
         cpu_reg_names_size -= (i < 10) ? 4 : 5;
     }

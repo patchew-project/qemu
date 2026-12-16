@@ -703,17 +703,18 @@ static void pegasos_hypercall(PPCVirtualHypervisor *vhyp, PowerPCCPU *cpu)
 
     if (FIELD_EX64(env->msr, MSR, PR)) {
         qemu_log_mask(LOG_GUEST_ERROR, "Hypercall made with MSR[PR]=1\n");
-        env->gpr[3] = H_PRIVILEGE;
-    } else if (env->gpr[3] == KVMPPC_H_RTAS && pm->type == PEGASOS2) {
+        env->gpr[3] = (uint32_t)H_PRIVILEGE;
+    } else if ((uint32_t)env->gpr[3] == KVMPPC_H_RTAS &&
+               pm->type == PEGASOS2) {
         env->gpr[3] = pegasos2_rtas(cpu, pm, env->gpr[4]);
-    } else if (env->gpr[3] == KVMPPC_H_VOF_CLIENT) {
+    } else if ((uint32_t)env->gpr[3] == KVMPPC_H_VOF_CLIENT) {
         int ret = vof_client_call(MACHINE(pm), pm->vof, MACHINE(pm)->fdt,
                                   env->gpr[4]);
-        env->gpr[3] = (ret ? H_PARAMETER : H_SUCCESS);
+        env->gpr[3] = (uint32_t)(ret ? H_PARAMETER : H_SUCCESS);
     } else {
-        qemu_log_mask(LOG_GUEST_ERROR, "Unsupported hypercall " TARGET_FMT_lx
+        qemu_log_mask(LOG_GUEST_ERROR, "Unsupported hypercall %" PRIx64
                       "\n", env->gpr[3]);
-        env->gpr[3] = -1;
+        env->gpr[3] = (uint32_t)-1;
     }
 }
 
