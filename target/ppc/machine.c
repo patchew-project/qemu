@@ -63,6 +63,16 @@ static const VMStateInfo vmstate_info_tl = {
 #define VMSTATE_TL_ARRAY(_f, _s, _n)                              \
     VMSTATE_ARRAY(_f, _s, _n, 0, vmstate_info_tl, uint64_t)
 
+static bool tl_is_64(void *opaque, int version_id)
+{
+    return target_long_bits() == 64;
+}
+
+static bool tl_is_32(void *opaque, int version_id)
+{
+    return target_long_bits() == 32;
+}
+
 static int get_avr(QEMUFile *f, void *pv, size_t size,
                    const VMStateField *field)
 {
@@ -778,7 +788,9 @@ const VMStateDescription vmstate_ppc_cpu = {
     .pre_save = cpu_pre_save,
     .post_load = cpu_post_load,
     .fields = (const VMStateField[]) {
-        VMSTATE_UNUSED(sizeof(target_ulong)), /* was _EQUAL(env.spr[SPR_PVR]) */
+        /* was _EQUAL(env.spr[SPR_PVR]) */
+        VMSTATE_UNUSED_TEST(tl_is_64, 8),
+        VMSTATE_UNUSED_TEST(tl_is_32, 4),
 
         /* User mode architected state */
         VMSTATE_TL_ARRAY(env.gpr, PowerPCCPU, 32),
@@ -792,7 +804,9 @@ const VMStateDescription vmstate_ppc_cpu = {
         VMSTATE_TL_ARRAY(env.spr, PowerPCCPU, 1024),
         VMSTATE_UINT64(env.spe_acc, PowerPCCPU),
 
-        VMSTATE_UNUSED(sizeof(target_ulong)), /* was env.reserve_addr */
+        /* was env.reserve_addr */
+        VMSTATE_UNUSED_TEST(tl_is_64, 8),
+        VMSTATE_UNUSED_TEST(tl_is_32, 4),
 
         /* Supervisor mode architected state */
         VMSTATE_TL(env.msr, PowerPCCPU),
