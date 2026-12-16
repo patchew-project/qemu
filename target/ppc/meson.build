@@ -4,6 +4,7 @@ ppc_ss.add(files(
   'cpu.c',
   'cpu_init_excp.c',
   'cpu_init.c',
+  'cpu_proc_embedded.c',
   'cpu_proc_book3s32.c',
   'cpu_spr_book3s64.c',
   'cpu_spr_embedded.c',
