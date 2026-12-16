@@ -37,6 +37,7 @@
 #include "hw/i386/topology.h"
 #include "hw/core/nmi.h"
 #include "kvm/kvm_i386.h"
+#include "hw/virtio/virtio-mem.h"
 
 
 void init_topo_info(X86CPUTopoInfo *topo_info,
@@ -437,6 +438,7 @@ static const TypeInfo x86_machine_info = {
     .class_init = x86_machine_class_init,
     .interfaces = (const InterfaceInfo[]) {
          { TYPE_NMI },
+         { TYPE_VIRTIO_MEM_SUPPORTS_LEGACY_GUESTS },
          { }
     },
 };
