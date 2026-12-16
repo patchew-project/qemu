@@ -2683,6 +2683,11 @@ uint32_t kvm_ppc_host_compat_pvr(void)
 }
 #endif /* TARGET_PPC64 */
 
+bool kvmppc_host_cpu_type_available(void)
+{
+    return true;
+}
+
 PowerPCCPUClass *kvm_ppc_get_host_cpu_class(void)
 {
     uint32_t host_pvr = mfpvr();

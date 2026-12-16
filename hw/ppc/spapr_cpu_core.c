@@ -412,9 +412,13 @@ static const TypeInfo spapr_cpu_core_type_infos[] = {
     DEFINE_SPAPR_CPU_CORE_TYPE("power9_v2.2"),
     DEFINE_SPAPR_CPU_CORE_TYPE("power10_v2.0"),
     DEFINE_SPAPR_CPU_CORE_TYPE("power11_v2.0"),
-#ifdef CONFIG_KVM
-    DEFINE_SPAPR_CPU_CORE_TYPE("host"),
-#endif
+    {
+        .parent = TYPE_SPAPR_CPU_CORE,
+        .class_data = POWERPC_CPU_TYPE_NAME("host"),
+        .class_init = spapr_cpu_core_class_init,
+        .name = SPAPR_CPU_CORE_TYPE_NAME("host"),
+        .is_available = kvmppc_host_cpu_type_available,
+    },
 };
 
 DEFINE_TYPES(spapr_cpu_core_type_infos)

@@ -368,3 +368,8 @@ int kvmppc_svm_off(Error **errp)
 {
     g_assert_not_reached();
 }
+
+bool kvmppc_host_cpu_type_available(void)
+{
+    return false;
+}

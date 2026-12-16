@@ -7185,9 +7185,11 @@ static void ppc_cpu_list(void)
     g_slist_foreach(list, ppc_cpu_list_entry, NULL);
     g_slist_free(list);
 
-#ifdef CONFIG_KVM
-    qemu_printf("\n");
-    qemu_printf("  %s\n", "host");
+#ifndef CONFIG_USER_ONLY
+    if (kvmppc_host_cpu_type_available()) {
+        qemu_printf("\n");
+        qemu_printf("  %s\n", "host");
+    }
 #endif
 }
 
