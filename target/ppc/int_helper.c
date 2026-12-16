@@ -1704,7 +1704,7 @@ void glue(glue(HELPER(VINS), SUFFIX), LX)(CPUPPCState *env, ppc_avr_t *t,      \
     if (idx < 0 || idx > maxidx) {                                             \
         idx =  idx < 0 ? sizeof(TYPE) - idx : idx;                             \
         qemu_log_mask(LOG_GUEST_ERROR,                                         \
-            "Invalid index for Vector Insert Element after 0x" TARGET_FMT_lx   \
+            "Invalid index for Vector Insert Element after 0x%" PRIx64         \
             ", RA = " TARGET_FMT_ld " > %d\n", env->nip, idx, maxidx);         \
     } else {                                                                   \
         TYPE src = val;                                                        \
@@ -1729,7 +1729,7 @@ void HELPER(NAME)(CPUPPCState *env, ppc_avr_t *t, ppc_avr_t *a, ppc_avr_t *b,  \
         memcpy(&t->u8[ARRAY_SIZE(t->u8) / 2 - SIZE], (void *)tmp + idx, SIZE); \
     } else {                                                                   \
         qemu_log_mask(LOG_GUEST_ERROR, "Invalid index for " #NAME " after 0x"  \
-                      TARGET_FMT_lx ", RC = " TARGET_FMT_ld " > %d\n",         \
+                      "%" PRIx64 ", RC = " TARGET_FMT_ld " > %d\n",            \
                       env->nip, idx < 0 ? SIZE - idx : idx, 32 - SIZE);        \
     }                                                                          \
 }
@@ -1746,7 +1746,7 @@ void HELPER(NAME)(CPUPPCState *env, ppc_avr_t *t, ppc_avr_t *a, ppc_avr_t *b,  \
                (void *)tmp + sizeof(tmp) - SIZE - idx, SIZE);                  \
     } else {                                                                   \
         qemu_log_mask(LOG_GUEST_ERROR, "Invalid index for " #NAME " after 0x"  \
-                      TARGET_FMT_lx ", RC = " TARGET_FMT_ld " > %d\n",         \
+                      "%" PRIx64 ", RC = " TARGET_FMT_ld " > %d\n",            \
                       env->nip, idx < 0 ? SIZE - idx : idx, 32 - SIZE);        \
     }                                                                          \
 }

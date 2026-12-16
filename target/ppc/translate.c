@@ -125,20 +125,20 @@ void ppc_translate_init(void)
     }
 
     cpu_nip = tcg_global_mem_new(tcg_env,
-                                 offsetof(CPUPPCState, nip), "nip");
+                                 PPC_TL_OFFSET(nip), "nip");
 
     cpu_msr = tcg_global_mem_new(tcg_env,
                                  offsetof(CPUPPCState, msr), "msr");
 
     cpu_ctr = tcg_global_mem_new(tcg_env,
-                                 offsetof(CPUPPCState, ctr), "ctr");
+                                 PPC_TL_OFFSET(ctr), "ctr");
 
     cpu_lr = tcg_global_mem_new(tcg_env,
-                                offsetof(CPUPPCState, lr), "lr");
+                                PPC_TL_OFFSET(lr), "lr");
 
 #if defined(TARGET_PPC64)
     cpu_cfar = tcg_global_mem_new(tcg_env,
-                                  offsetof(CPUPPCState, cfar), "cfar");
+                                  PPC_TL_OFFSET(cfar), "cfar");
 #endif
 
     cpu_xer = tcg_global_mem_new(tcg_env,

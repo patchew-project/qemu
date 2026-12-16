@@ -299,7 +299,7 @@ static int mmu6xx_get_physical_address(CPUPPCState *env, hwaddr *raddr,
     vsid = sr & SR32_VSID;
     qemu_log_mask(CPU_LOG_MMU,
                   "Check segment v=" TARGET_FMT_lx " %d " TARGET_FMT_lx
-                  " nip=" TARGET_FMT_lx " lr=" TARGET_FMT_lx
+                  " nip=%" PRIx64 " lr=%" PRIx64
                   " ir=%d dr=%d pr=%d %d t=%d\n",
                   eaddr, (int)(eaddr >> 28), sr, env->nip, env->lr,
                   (int)FIELD_EX64(env->msr, MSR, IR),

@@ -114,7 +114,7 @@ static void dump_syscall(CPUPPCState *env)
     qemu_log_mask(CPU_LOG_INT, "syscall r0=%016" PRIx64
                   " r3=%016" PRIx64 " r4=%016" PRIx64 " r5=%016" PRIx64
                   " r6=%016" PRIx64 " r7=%016" PRIx64 " r8=%016" PRIx64
-                  " nip=" TARGET_FMT_lx "\n",
+                  " nip=%" PRIx64 "\n",
                   ppc_dump_gpr(env, 0), ppc_dump_gpr(env, 3),
                   ppc_dump_gpr(env, 4), ppc_dump_gpr(env, 5),
                   ppc_dump_gpr(env, 6), ppc_dump_gpr(env, 7),
@@ -127,7 +127,7 @@ static void dump_hcall(CPUPPCState *env)
                   " r4=%016" PRIx64 " r5=%016" PRIx64 " r6=%016" PRIx64
                   " r7=%016" PRIx64 " r8=%016" PRIx64 " r9=%016" PRIx64
                   " r10=%016" PRIx64 " r11=%016" PRIx64 " r12=%016" PRIx64
-                  " nip=" TARGET_FMT_lx "\n",
+                  " nip=%" PRIx64 "\n",
                   ppc_dump_gpr(env, 3), ppc_dump_gpr(env, 4),
                   ppc_dump_gpr(env, 5), ppc_dump_gpr(env, 6),
                   ppc_dump_gpr(env, 7), ppc_dump_gpr(env, 8),
@@ -1724,7 +1724,7 @@ void powerpc_excp(PowerPCCPU *cpu, int excp)
                   excp);
     }
 
-    qemu_log_mask(CPU_LOG_INT, "Raise exception at " TARGET_FMT_lx
+    qemu_log_mask(CPU_LOG_INT, "Raise exception at %" PRIx64
                   " => %s (%d) error=%02x\n", env->nip, powerpc_excp_name(excp),
                   excp, env->error_code);
     env->excp_stats[excp]++;

@@ -175,7 +175,7 @@ static inline void dump_store_bat(CPUPPCState *env, char ID, int ul, int nr,
                                   target_ulong value)
 {
     qemu_log_mask(CPU_LOG_MMU, "Set %cBAT%d%c to " TARGET_FMT_lx " ("
-                  TARGET_FMT_lx ")\n", ID, nr, ul == 0 ? 'u' : 'l',
+                  "%" PRIx64 ")\n", ID, nr, ul == 0 ? 'u' : 'l',
                   value, env->nip);
 }
 

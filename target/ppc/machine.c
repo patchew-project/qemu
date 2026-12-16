@@ -786,7 +786,7 @@ const VMStateDescription vmstate_ppc_cpu = {
         VMSTATE_TL_ARRAY(env.gprh, PowerPCCPU, 32),
 #endif
         VMSTATE_UINT32_ARRAY(env.crf, PowerPCCPU, 8),
-        VMSTATE_UINTTL(env.nip, PowerPCCPU),
+        VMSTATE_TL(env.nip, PowerPCCPU),
 
         /* SPRs */
         VMSTATE_UINTTL_ARRAY(env.spr, PowerPCCPU, 1024),

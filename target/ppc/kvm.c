@@ -1324,11 +1324,11 @@ int kvm_arch_get_registers(CPUState *cs, Error **errp)
     }
 
     ppc_set_cr(env, regs.cr);
-    env->ctr = regs.ctr;
-    env->lr = regs.lr;
+    env->ctr = kvm_ppc_tl(regs.ctr);
+    env->lr = kvm_ppc_tl(regs.lr);
     cpu_write_xer(env, regs.xer);
     env->msr = regs.msr;
-    env->nip = regs.pc;
+    env->nip = kvm_ppc_tl(regs.pc);
 
     env->spr[SPR_SRR0] = regs.srr0;
     env->spr[SPR_SRR1] = regs.srr1;

@@ -1279,10 +1279,10 @@ struct CPUArchState {
     /* Most commonly used resources during translated code execution first */
     uint64_t gpr[32];  /* general purpose registers */
     uint64_t gprh[32]; /* storage for GPR MSB, used by the SPE extension */
-    target_ulong lr;
-    target_ulong ctr;
+    uint64_t lr;
+    uint64_t ctr;
     uint32_t crf[8];       /* condition register */
-    target_ulong cfar;
+    uint64_t cfar;
     target_ulong xer;      /* XER (with SO, OV, CA split out) */
     target_ulong so;
     target_ulong ov;
@@ -1300,7 +1300,7 @@ struct CPUArchState {
     uint64_t tgpr[4];  /* temporary general purpose registers, */
                            /* used to speed-up TLB assist handlers */
 
-    target_ulong nip;      /* next instruction pointer */
+    uint64_t nip;      /* next instruction pointer */
 
     /* when a memory exception occurs, the access type is stored here */
     int access_type;

@@ -7603,11 +7603,13 @@ void ppc_cpu_dump_state(CPUState *cs, FILE *f, int flags)
 #define RFPL  4
 
     CPUPPCState *env = cpu_env(cs);
+    int w = target_long_bits() / 4;
     int i;
 
-    qemu_fprintf(f, "NIP " TARGET_FMT_lx "   LR " TARGET_FMT_lx " CTR "
-                 TARGET_FMT_lx " XER " TARGET_FMT_lx " CPU#%d\n",
-                 env->nip, env->lr, env->ctr, cpu_read_xer(env),
+    qemu_fprintf(f, "NIP %0*" PRIx64 "   LR %0*" PRIx64 " CTR "
+                 "%0*" PRIx64 " XER %0*" PRIx64 " CPU#%d\n",
+                 w, env->nip, w, env->lr, w, env->ctr,
+                 w, (uint64_t)cpu_read_xer(env),
                  cs->cpu_index);
     qemu_fprintf(f, "MSR " TARGET_FMT_lx " HID0 " TARGET_FMT_lx "  HF "
                  "%08x iidx %d didx %d\n",
@@ -7751,7 +7753,7 @@ void ppc_cpu_dump_state(CPUState *cs, FILE *f, int flags)
 
 #if defined(TARGET_PPC64)
     if (env->flags & POWERPC_FLAG_CFAR) {
-        qemu_fprintf(f, " CFAR " TARGET_FMT_lx"\n", env->cfar);
+        qemu_fprintf(f, " CFAR %0*" PRIx64 "\n", w, env->cfar);
     }
 #endif
 
