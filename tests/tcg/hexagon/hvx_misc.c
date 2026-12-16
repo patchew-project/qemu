@@ -673,6 +673,47 @@ static void test_masked_store_noninvert(void)
     check_output_w(__LINE__, 1);
 }
 
+/*
+ * Four vector compares in one packet.  Each of them writes a predicate, and
+ * together they must still be small enough to translate.
+ */
+static void test_vcmp_packet(void)
+{
+    void *p0 = buffer0;
+    void *p1 = buffer1;
+    void *pout = output;
+
+    asm("v0 = vmem(%0 + #0)\n\t"
+        "v1 = vmem(%1 + #0)\n\t"
+        "r0 = ##0x01010101\n\t"
+        "{\n\t"
+        "    q0 = vcmp.gt(v0.b, v1.b)\n\t"
+        "    q1 = vcmp.gt(v1.b, v0.b)\n\t"
+        "    q2 = vcmp.eq(v0.b, v1.b)\n\t"
+        "    q3 = vcmp.gt(v0.ub, v1.ub)\n\t"
+        "}\n\t"
+        "v2 = vand(q0, r0)\n\t"
+        "v3 = vand(q1, r0)\n\t"
+        "v4 = vand(q2, r0)\n\t"
+        "v5 = vand(q3, r0)\n\t"
+        "vmem(%2 + #0) = v2\n\t"
+        "vmem(%2 + #1) = v3\n\t"
+        "vmem(%2 + #2) = v4\n\t"
+        "vmem(%2 + #3) = v5\n\t"
+        : : "r"(p0), "r"(p1), "r"(pout)
+        : "r0", "v0", "v1", "v2", "v3", "v4", "v5",
+          "q0", "q1", "q2", "q3", "memory");
+
+    for (int i = 0; i < MAX_VEC_SIZE_BYTES; i++) {
+        expect[0].ub[i] = buffer0[0].b[i] > buffer1[0].b[i];
+        expect[1].ub[i] = buffer1[0].b[i] > buffer0[0].b[i];
+        expect[2].ub[i] = buffer0[0].b[i] == buffer1[0].b[i];
+        expect[3].ub[i] = buffer0[0].ub[i] > buffer1[0].ub[i];
+    }
+
+    check_output_b(__LINE__, 4);
+}
+
 int main()
 {
     init_buffers();
@@ -725,6 +766,7 @@ int main()
 
     test_scalar_hvx_store();
     test_masked_store_noninvert();
+    test_vcmp_packet();
 
     puts(err ? "FAIL" : "PASS");
     return err ? 1 : 0;
