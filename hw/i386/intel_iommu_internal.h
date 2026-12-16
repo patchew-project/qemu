@@ -512,8 +512,9 @@ typedef union VTDPRDesc VTDPRDesc;
 
 #define VTD_FPTE_LPAGE_L2_RSVD_MASK(aw) \
         (0x1fe000ULL | ~(VTD_HAW_MASK(aw) | VTD_FS_UPPER_IGNORED))
-#define VTD_FPTE_LPAGE_L3_RSVD_MASK(aw) \
-        (0x3fffe000ULL | ~(VTD_HAW_MASK(aw) | VTD_FS_UPPER_IGNORED))
+#define VTD_FPTE_LPAGE_L3_RSVD_MASK(aw, fs1gp) \
+        (0x3fffe000ULL | ~(VTD_HAW_MASK(aw) | VTD_FS_UPPER_IGNORED) | \
+         (!(fs1gp) ? VTD_PT_PAGE_SIZE_MASK : 0))
 
 /* Masks for PIOTLB Invalidate Descriptor */
 #define VTD_INV_DESC_PIOTLB_G             (3ULL << 4)
