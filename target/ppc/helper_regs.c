@@ -400,8 +400,7 @@ void check_tlb_flush(CPUPPCState *env, bool global)
  * and the ID number for KVM.
  *
  * The reason for the conditional compilation is that the tcg functions
- * may be compiled out, and the system kvm header may not be available
- * for supplying the ID numbers.  This is ugly, but the best we can do.
+ * may be compiled out.
  */
 void _spr_register(CPUPPCState *env, int num, const char *name,
                    USR_ARG(spr_callback *uea_read)
@@ -410,7 +409,7 @@ void _spr_register(CPUPPCState *env, int num, const char *name,
                    SYS_ARG(spr_callback *oea_write)
                    SYS_ARG(spr_callback *hea_read)
                    SYS_ARG(spr_callback *hea_write)
-                   KVM_ARG(uint64_t one_reg_id)
+                   bool kvm_sync,
                    target_ulong initial_value)
 {
     ppc_spr_t *spr = &env->spr_cb[num];
@@ -433,9 +432,8 @@ void _spr_register(CPUPPCState *env, int num, const char *name,
     spr->hea_write = hea_write;
 # endif
 #endif
-#ifdef CONFIG_KVM
-    spr->one_reg_id = one_reg_id;
-#endif
+    spr->one_reg_id = 0;
+    spr->kvm_sync = kvm_sync;
 }
 
 /* Generic PowerPC SPRs */

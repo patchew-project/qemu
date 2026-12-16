@@ -327,6 +327,7 @@ struct ppc_spr_t {
      * don't sync this
      */
     uint64_t one_reg_id;
+    bool kvm_sync;
 };
 
 /* VSX/Altivec registers (128 bits) */

@@ -486,11 +486,99 @@ int kvm_arch_pre_create_vcpu(CPUState *cpu, Error **errp)
     return 0;
 }
 
+struct kvm_spr_id {
+    int spr;
+    uint64_t id;
+};
+
+static const struct kvm_spr_id kvm_spr_ids[] = {
+    { SPR_970_PMC7, KVM_REG_PPC_PMC7 },
+    { SPR_970_PMC8, KVM_REG_PPC_PMC8 },
+    { SPR_ACOP, KVM_REG_PPC_ACOP },
+    { SPR_AMR, KVM_REG_PPC_AMR },
+    { SPR_BESCR, KVM_REG_PPC_BESCR },
+    { SPR_BOOKS_PID, KVM_REG_PPC_PID },
+    { SPR_CIABR, KVM_REG_PPC_CIABR },
+    { SPR_CSIGR, KVM_REG_PPC_CSIGR },
+    { SPR_DABR, KVM_REG_PPC_DABR },
+    { SPR_DABRX, KVM_REG_PPC_DABRX },
+    { SPR_DAR, KVM_REG_PPC_DAR },
+    { SPR_DAWR0, KVM_REG_PPC_DAWR },
+    { SPR_DAWR1, KVM_REG_PPC_DAWR1 },
+    { SPR_DAWRX0, KVM_REG_PPC_DAWRX },
+    { SPR_DAWRX1, KVM_REG_PPC_DAWRX1 },
+    { SPR_DEXCR, KVM_REG_PPC_DEXCR },
+    { SPR_DPDES, KVM_REG_PPC_DPDES },
+    { SPR_DSCR, KVM_REG_PPC_DSCR },
+    { SPR_DSISR, KVM_REG_PPC_DSISR },
+    { SPR_EBBHR, KVM_REG_PPC_EBBHR },
+    { SPR_EBBRR, KVM_REG_PPC_EBBRR },
+    { SPR_FSCR, KVM_REG_PPC_FSCR },
+    { SPR_HASHKEYR, KVM_REG_PPC_HASHKEYR },
+    { SPR_HASHPKEYR, KVM_REG_PPC_HASHPKEYR },
+    { SPR_IAMR, KVM_REG_PPC_IAMR },
+    { SPR_LPCR, KVM_REG_PPC_LPCR },
+    { SPR_POWER_MMCR0, KVM_REG_PPC_MMCR0 },
+    { SPR_POWER_MMCR1, KVM_REG_PPC_MMCR1 },
+    { SPR_POWER_MMCR2, KVM_REG_PPC_MMCR2 },
+    { SPR_POWER_MMCR3, KVM_REG_PPC_MMCR3 },
+    { SPR_POWER_MMCRA, KVM_REG_PPC_MMCRA },
+    { SPR_POWER_MMCRS, KVM_REG_PPC_MMCRS },
+    { SPR_POWER_PMC1, KVM_REG_PPC_PMC1 },
+    { SPR_POWER_PMC2, KVM_REG_PPC_PMC2 },
+    { SPR_POWER_PMC3, KVM_REG_PPC_PMC3 },
+    { SPR_POWER_PMC4, KVM_REG_PPC_PMC4 },
+    { SPR_POWER_PMC5, KVM_REG_PPC_PMC5 },
+    { SPR_POWER_PMC6, KVM_REG_PPC_PMC6 },
+    { SPR_POWER_SDAR, KVM_REG_PPC_SDAR },
+    { SPR_POWER_SIAR, KVM_REG_PPC_SIAR },
+    { SPR_POWER_SIER, KVM_REG_PPC_SIER },
+    { SPR_POWER_SIER2, KVM_REG_PPC_SIER2 },
+    { SPR_POWER_SIER3, KVM_REG_PPC_SIER3 },
+    { SPR_POWER_SPMC1, KVM_REG_PPC_SPMC1 },
+    { SPR_POWER_SPMC2, KVM_REG_PPC_SPMC2 },
+    { SPR_PPR, KVM_REG_PPC_PPR },
+    { SPR_PSPB, KVM_REG_PPC_PSPB },
+    { SPR_PSSCR, KVM_REG_PPC_PSSCR },
+    { SPR_PTCR, KVM_REG_PPC_PTCR },
+    { SPR_PURR, KVM_REG_PPC_PURR },
+    { SPR_SPURR, KVM_REG_PPC_SPURR },
+    { SPR_TACR, KVM_REG_PPC_TACR },
+    { SPR_TAR, KVM_REG_PPC_TAR },
+    { SPR_TCSCR, KVM_REG_PPC_TCSCR },
+    { SPR_TEXASR, KVM_REG_PPC_TEXASR },
+    { SPR_TFHAR, KVM_REG_PPC_TFHAR },
+    { SPR_TFIAR, KVM_REG_PPC_TFIAR },
+    { SPR_TIDR, KVM_REG_PPC_TIDR },
+    { SPR_UAMOR, KVM_REG_PPC_UAMOR },
+    { SPR_VRSAVE, KVM_REG_PPC_VRSAVE },
+    { SPR_VTB, KVM_REG_PPC_VTB },
+    { SPR_WORT, KVM_REG_PPC_WORT },
+};
+
+void kvmppc_init_spr_ids(CPUPPCState *env)
+{
+    int count = 0;
+
+    for (int i = 0; i < ARRAY_SIZE(kvm_spr_ids); i++) {
+        ppc_spr_t *spr = &env->spr_cb[kvm_spr_ids[i].spr];
+
+        if (spr->name != NULL && spr->kvm_sync) {
+            spr->one_reg_id = kvm_spr_ids[i].id;
+            count++;
+        }
+    }
+
+    g_assert(count > 0 || !mmu_is_64bit(env->mmu_model));
+}
+
 int kvm_arch_init_vcpu(CPUState *cs, Error **errp)
 {
     PowerPCCPU *cpu = POWERPC_CPU(cs);
     CPUPPCState *cenv = &cpu->env;
     int ret;
+
+    kvmppc_init_spr_ids(cenv);
 
     /* Synchronize sregs with kvm */
     ret = kvm_arch_sync_sregs(cpu);

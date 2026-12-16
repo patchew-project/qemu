@@ -95,6 +95,8 @@ void kvmppc_set_reg_tb_offset(PowerPCCPU *cpu, int64_t tb_offset);
 
 int kvm_handle_nmi(PowerPCCPU *cpu, struct kvm_run *run);
 
+void kvmppc_init_spr_ids(CPUPPCState *env);
+
 int kvmppc_svm_init(ConfidentialGuestSupport *cgs, Error **errp);
 int kvmppc_svm_off(Error **errp);
 

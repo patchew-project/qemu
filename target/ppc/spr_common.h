@@ -32,11 +32,6 @@
 # define USR_ARG(X)
 # define SYS_ARG(X)
 #endif
-#ifdef CONFIG_KVM
-# define KVM_ARG(X)    X,
-#else
-# define KVM_ARG(X)
-#endif
 
 typedef void spr_callback(DisasContext *, int, int);
 
@@ -47,7 +42,7 @@ void _spr_register(CPUPPCState *env, int num, const char *name,
                    SYS_ARG(spr_callback *oea_write)
                    SYS_ARG(spr_callback *hea_read)
                    SYS_ARG(spr_callback *hea_write)
-                   KVM_ARG(uint64_t one_reg_id)
+                   bool kvm_sync,
                    target_ulong initial_value);
 
 /* spr_register_kvm_hv passes all required arguments. */
@@ -58,7 +53,7 @@ void _spr_register(CPUPPCState *env, int num, const char *name,
                   USR_ARG(uea_read) USR_ARG(uea_write)                       \
                   SYS_ARG(oea_read) SYS_ARG(oea_write)                       \
                   SYS_ARG(hea_read) SYS_ARG(hea_write)                       \
-                  KVM_ARG(one_reg_id) initial_value)
+                  true, initial_value)
 
 /* spr_register_kvm duplicates the oea callbacks to the hea callbacks. */
 #define spr_register_kvm(env, num, name, uea_read, uea_write,                \
@@ -69,13 +64,16 @@ void _spr_register(CPUPPCState *env, int num, const char *name,
 /* spr_register_hv and spr_register are similar, except there is no kvm id. */
 #define spr_register_hv(env, num, name, uea_read, uea_write,                 \
                         oea_read, oea_write, hea_read, hea_write, ival)      \
-    spr_register_kvm_hv(env, num, name, uea_read, uea_write, oea_read,       \
-                        oea_write, hea_read, hea_write, 0, ival)
+    _spr_register(env, num, name,                                            \
+                  USR_ARG(uea_read) USR_ARG(uea_write)                       \
+                  SYS_ARG(oea_read) SYS_ARG(oea_write)                       \
+                  SYS_ARG(hea_read) SYS_ARG(hea_write)                       \
+                  false, ival)
 
 #define spr_register(env, num, name, uea_read, uea_write,                    \
                      oea_read, oea_write, ival)                              \
-    spr_register_kvm(env, num, name, uea_read, uea_write,                    \
-                     oea_read, oea_write, 0, ival)
+    spr_register_hv(env, num, name, uea_read, uea_write, oea_read,           \
+                    oea_write, oea_read, oea_write, ival)
 
 /* prototypes for readers and writers for SPRs */
 void spr_noaccess(DisasContext *ctx, int gprn, int sprn);
