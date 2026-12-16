@@ -3437,13 +3437,10 @@ static bool vtd_process_inv_desc(IntelIOMMUState *s)
 
     trace_vtd_inv_qi_head(s->iq_head);
     if (!vtd_get_inv_desc(s, &inv_desc)) {
-        s->iq_last_desc_type = VTD_INV_DESC_NONE;
         return false;
     }
 
     desc_type = VTD_INV_DESC_TYPE(inv_desc.lo);
-    /* FIXME: should update at first or at last? */
-    s->iq_last_desc_type = desc_type;
 
     switch (desc_type) {
     case VTD_INV_DESC_CC:
@@ -3515,6 +3512,9 @@ static bool vtd_process_inv_desc(IntelIOMMUState *s)
                           inv_desc.lo);
         return false;
     }
+
+    s->iq_last_desc_type = desc_type;
+
     s->iq_head++;
     if (s->iq_head == s->iq_size) {
         s->iq_head = 0;
