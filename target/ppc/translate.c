@@ -142,17 +142,17 @@ void ppc_translate_init(void)
 #endif
 
     cpu_xer = tcg_global_mem_new(tcg_env,
-                                 offsetof(CPUPPCState, xer), "xer");
+                                 PPC_TL_OFFSET(xer), "xer");
     cpu_so = tcg_global_mem_new(tcg_env,
-                                offsetof(CPUPPCState, so), "SO");
+                                PPC_TL_OFFSET(so), "SO");
     cpu_ov = tcg_global_mem_new(tcg_env,
-                                offsetof(CPUPPCState, ov), "OV");
+                                PPC_TL_OFFSET(ov), "OV");
     cpu_ca = tcg_global_mem_new(tcg_env,
-                                offsetof(CPUPPCState, ca), "CA");
+                                PPC_TL_OFFSET(ca), "CA");
     cpu_ov32 = tcg_global_mem_new(tcg_env,
-                                  offsetof(CPUPPCState, ov32), "OV32");
+                                  PPC_TL_OFFSET(ov32), "OV32");
     cpu_ca32 = tcg_global_mem_new(tcg_env,
-                                  offsetof(CPUPPCState, ca32), "CA32");
+                                  PPC_TL_OFFSET(ca32), "CA32");
 
     cpu_reserve = tcg_global_mem_new(tcg_env,
                                      offsetof(CPUPPCState, reserve_addr),

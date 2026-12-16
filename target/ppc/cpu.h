@@ -1283,12 +1283,12 @@ struct CPUArchState {
     uint64_t ctr;
     uint32_t crf[8];       /* condition register */
     uint64_t cfar;
-    target_ulong xer;      /* XER (with SO, OV, CA split out) */
-    target_ulong so;
-    target_ulong ov;
-    target_ulong ca;
-    target_ulong ov32;
-    target_ulong ca32;
+    uint64_t xer;      /* XER (with SO, OV, CA split out) */
+    uint64_t so;
+    uint64_t ov;
+    uint64_t ca;
+    uint64_t ov32;
+    uint64_t ca32;
 
     target_ulong reserve_addr;   /* Reservation address */
     target_ulong reserve_length; /* Reservation larx op size (bytes) */
