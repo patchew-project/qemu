@@ -1028,6 +1028,15 @@ static uint32_t vtd_get_iova_agaw(IntelIOMMUState *s,
 
     if (s->root_scalable) {
         vtd_ce_get_pasid_entry(s, ce, &pe, pasid);
+        if (s->fsts) {
+            /*
+             * Per VT-d spec, the AW field of the PASID entry is not
+             * used by hardware for first-stage-only translation; the
+             * address width is instead determined by FSPM (4-level vs
+             * 5-level paging).
+             */
+            return vtd_pe_get_fs_aw(&pe);
+        }
         return 30 + ((pe.val[0] >> 2) & VTD_SM_PASID_ENTRY_AW) * 9;
     }
 
