@@ -7611,9 +7611,9 @@ void ppc_cpu_dump_state(CPUState *cs, FILE *f, int flags)
                  w, env->nip, w, env->lr, w, env->ctr,
                  w, (uint64_t)cpu_read_xer(env),
                  cs->cpu_index);
-    qemu_fprintf(f, "MSR " TARGET_FMT_lx " HID0 " TARGET_FMT_lx "  HF "
+    qemu_fprintf(f, "MSR %0*" PRIx64 " HID0 " TARGET_FMT_lx "  HF "
                  "%08x iidx %d didx %d\n",
-                 env->msr, env->spr[SPR_HID0], env->hflags,
+                 w, env->msr, env->spr[SPR_HID0], env->hflags,
                  ppc_env_mmu_index(env, true), ppc_env_mmu_index(env, false));
 #if !defined(CONFIG_USER_ONLY)
     if (env->tb_env) {

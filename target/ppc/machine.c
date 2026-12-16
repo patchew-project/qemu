@@ -795,10 +795,10 @@ const VMStateDescription vmstate_ppc_cpu = {
         VMSTATE_UNUSED(sizeof(target_ulong)), /* was env.reserve_addr */
 
         /* Supervisor mode architected state */
-        VMSTATE_UINTTL(env.msr, PowerPCCPU),
+        VMSTATE_TL(env.msr, PowerPCCPU),
 
         /* Backward compatible internal state */
-        VMSTATE_UINTTL(env.hflags_compat_nmsr, PowerPCCPU),
+        VMSTATE_TL(env.hflags_compat_nmsr, PowerPCCPU),
 
         VMSTATE_END_OF_LIST()
     },

@@ -128,7 +128,7 @@ void ppc_translate_init(void)
                                  PPC_TL_OFFSET(nip), "nip");
 
     cpu_msr = tcg_global_mem_new(tcg_env,
-                                 offsetof(CPUPPCState, msr), "msr");
+                                 PPC_TL_OFFSET(msr), "msr");
 
     cpu_ctr = tcg_global_mem_new(tcg_env,
                                  PPC_TL_OFFSET(ctr), "ctr");

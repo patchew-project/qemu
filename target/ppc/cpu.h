@@ -1296,7 +1296,7 @@ struct CPUArchState {
     uint64_t reserve_val2;
 
     /* These are used in supervisor mode only */
-    target_ulong msr;      /* machine state register */
+    uint64_t msr;      /* machine state register */
     uint64_t tgpr[4];  /* temporary general purpose registers, */
                            /* used to speed-up TLB assist handlers */
 
@@ -1371,7 +1371,7 @@ struct CPUArchState {
 
     /* These resources are used during exception processing */
     /* CPU model definition */
-    target_ulong msr_mask;
+    uint64_t msr_mask;
     powerpc_mmu_t mmu_model;
     powerpc_excp_t excp_model;
     powerpc_input_t bus_model;
@@ -1421,7 +1421,7 @@ struct CPUArchState {
 
     /* These resources are used only in TCG */
     uint32_t hflags;
-    target_ulong hflags_compat_nmsr; /* for migration compatibility */
+    uint64_t hflags_compat_nmsr; /* for migration compatibility */
 
     /* Power management */
     int (*check_pow)(CPUPPCState *env);
