@@ -307,7 +307,7 @@ typedef struct CPUArchState CPUPPCState;
 /* SPR access micro-ops generations callbacks */
 struct ppc_spr_t {
     const char *name;
-    target_ulong default_value;
+    uint64_t default_value;
 #ifndef CONFIG_USER_ONLY
     unsigned int gdb_id;
 #endif
@@ -1335,7 +1335,7 @@ struct CPUArchState {
 #endif
 
     /* Other registers */
-    target_ulong spr[1024]; /* special purpose registers */
+    uint64_t spr[1024]; /* special purpose registers */
     ppc_spr_t spr_cb[1024];
     /* Composite status for PMC[1-6] enabled and counting insns or cycles. */
     uint8_t pmc_ins_cnt;

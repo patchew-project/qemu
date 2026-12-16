@@ -2869,7 +2869,7 @@ static void init_proc_e500(CPUPPCState *env, int version)
         tlbncfg[1] = 0x40028040;
         break;
     default:
-        cpu_abort(env_cpu(env), "Unknown CPU: " TARGET_FMT_lx "\n",
+        cpu_abort(env_cpu(env), "Unknown CPU: %" PRIx64 "\n",
                   env->spr[SPR_PVR]);
     }
 #endif
@@ -2894,7 +2894,7 @@ static void init_proc_e500(CPUPPCState *env, int version)
         l1cfg1 |= 0x0B83820;
         break;
     default:
-        cpu_abort(env_cpu(env), "Unknown CPU: " TARGET_FMT_lx "\n",
+        cpu_abort(env_cpu(env), "Unknown CPU: %" PRIx64 "\n",
                   env->spr[SPR_PVR]);
     }
     register_BookE206_sprs(env, 0x000000DF, tlbncfg, mmucfg);
@@ -7611,9 +7611,9 @@ void ppc_cpu_dump_state(CPUState *cs, FILE *f, int flags)
                  w, env->nip, w, env->lr, w, env->ctr,
                  w, (uint64_t)cpu_read_xer(env),
                  cs->cpu_index);
-    qemu_fprintf(f, "MSR %0*" PRIx64 " HID0 " TARGET_FMT_lx "  HF "
+    qemu_fprintf(f, "MSR %0*" PRIx64 " HID0 %0*" PRIx64 "  HF "
                  "%08x iidx %d didx %d\n",
-                 w, env->msr, env->spr[SPR_HID0], env->hflags,
+                 w, env->msr, w, env->spr[SPR_HID0], env->hflags,
                  ppc_env_mmu_index(env, true), ppc_env_mmu_index(env, false));
 #if !defined(CONFIG_USER_ONLY)
     if (env->tb_env) {
@@ -7667,20 +7667,20 @@ void ppc_cpu_dump_state(CPUState *cs, FILE *f, int flags)
     }
 
 #if !defined(CONFIG_USER_ONLY)
-    qemu_fprintf(f, " SRR0 " TARGET_FMT_lx "  SRR1 " TARGET_FMT_lx
-                 "    PVR " TARGET_FMT_lx " VRSAVE " TARGET_FMT_lx "\n",
-                 env->spr[SPR_SRR0], env->spr[SPR_SRR1],
-                 env->spr[SPR_PVR], env->spr[SPR_VRSAVE]);
+    qemu_fprintf(f, " SRR0 %0*" PRIx64 "  SRR1 %0*" PRIx64
+                 "    PVR %0*" PRIx64 " VRSAVE %0*" PRIx64 "\n",
+                 w, env->spr[SPR_SRR0], w, env->spr[SPR_SRR1],
+                 w, env->spr[SPR_PVR], w, env->spr[SPR_VRSAVE]);
 
-    qemu_fprintf(f, "SPRG0 " TARGET_FMT_lx " SPRG1 " TARGET_FMT_lx
-                 "  SPRG2 " TARGET_FMT_lx "  SPRG3 " TARGET_FMT_lx "\n",
-                 env->spr[SPR_SPRG0], env->spr[SPR_SPRG1],
-                 env->spr[SPR_SPRG2], env->spr[SPR_SPRG3]);
+    qemu_fprintf(f, "SPRG0 %0*" PRIx64 " SPRG1 %0*" PRIx64
+                 "  SPRG2 %0*" PRIx64 "  SPRG3 %0*" PRIx64 "\n",
+                 w, env->spr[SPR_SPRG0], w, env->spr[SPR_SPRG1],
+                 w, env->spr[SPR_SPRG2], w, env->spr[SPR_SPRG3]);
 
-    qemu_fprintf(f, "SPRG4 " TARGET_FMT_lx " SPRG5 " TARGET_FMT_lx
-                 "  SPRG6 " TARGET_FMT_lx "  SPRG7 " TARGET_FMT_lx "\n",
-                 env->spr[SPR_SPRG4], env->spr[SPR_SPRG5],
-                 env->spr[SPR_SPRG6], env->spr[SPR_SPRG7]);
+    qemu_fprintf(f, "SPRG4 %0*" PRIx64 " SPRG5 %0*" PRIx64
+                 "  SPRG6 %0*" PRIx64 "  SPRG7 %0*" PRIx64 "\n",
+                 w, env->spr[SPR_SPRG4], w, env->spr[SPR_SPRG5],
+                 w, env->spr[SPR_SPRG6], w, env->spr[SPR_SPRG7]);
 
     switch (env->excp_model) {
 #if defined(TARGET_PPC64)
@@ -7688,36 +7688,45 @@ void ppc_cpu_dump_state(CPUState *cs, FILE *f, int flags)
     case POWERPC_EXCP_POWER8:
     case POWERPC_EXCP_POWER9:
     case POWERPC_EXCP_POWER10:
-        qemu_fprintf(f, "HSRR0 " TARGET_FMT_lx " HSRR1 " TARGET_FMT_lx "\n",
-                     env->spr[SPR_HSRR0], env->spr[SPR_HSRR1]);
+        qemu_fprintf(f, "HSRR0 %0*" PRIx64 " HSRR1 %0*" PRIx64 "\n",
+                     w, env->spr[SPR_HSRR0], w, env->spr[SPR_HSRR1]);
         break;
 #endif
     case POWERPC_EXCP_BOOKE:
-        qemu_fprintf(f, "CSRR0 " TARGET_FMT_lx " CSRR1 " TARGET_FMT_lx
-                     " MCSRR0 " TARGET_FMT_lx " MCSRR1 " TARGET_FMT_lx "\n",
-                     env->spr[SPR_BOOKE_CSRR0], env->spr[SPR_BOOKE_CSRR1],
-                     env->spr[SPR_BOOKE_MCSRR0], env->spr[SPR_BOOKE_MCSRR1]);
+        qemu_fprintf(f, "CSRR0 %0*" PRIx64 " CSRR1 %0*" PRIx64
+                     " MCSRR0 %0*" PRIx64 " MCSRR1 %0*" PRIx64 "\n",
+                     w, env->spr[SPR_BOOKE_CSRR0],
+                     w, env->spr[SPR_BOOKE_CSRR1],
+                     w, env->spr[SPR_BOOKE_MCSRR0],
+                     w, env->spr[SPR_BOOKE_MCSRR1]);
 
-        qemu_fprintf(f, "  TCR " TARGET_FMT_lx "   TSR " TARGET_FMT_lx
-                     "    ESR " TARGET_FMT_lx "   DEAR " TARGET_FMT_lx "\n",
-                     env->spr[SPR_BOOKE_TCR], env->spr[SPR_BOOKE_TSR],
-                     env->spr[SPR_BOOKE_ESR], env->spr[SPR_BOOKE_DEAR]);
+        qemu_fprintf(f, "  TCR %0*" PRIx64 "   TSR %0*" PRIx64
+                     "    ESR %0*" PRIx64 "   DEAR %0*" PRIx64 "\n",
+                     w, env->spr[SPR_BOOKE_TCR],
+                     w, env->spr[SPR_BOOKE_TSR],
+                     w, env->spr[SPR_BOOKE_ESR],
+                     w, env->spr[SPR_BOOKE_DEAR]);
 
-        qemu_fprintf(f, "  PIR " TARGET_FMT_lx " DECAR " TARGET_FMT_lx
-                     "   IVPR " TARGET_FMT_lx "   EPCR " TARGET_FMT_lx "\n",
-                     env->spr[SPR_BOOKE_PIR], env->spr[SPR_BOOKE_DECAR],
-                     env->spr[SPR_BOOKE_IVPR], env->spr[SPR_BOOKE_EPCR]);
+        qemu_fprintf(f, "  PIR %0*" PRIx64 " DECAR %0*" PRIx64
+                     "   IVPR %0*" PRIx64 "   EPCR %0*" PRIx64 "\n",
+                     w, env->spr[SPR_BOOKE_PIR],
+                     w, env->spr[SPR_BOOKE_DECAR],
+                     w, env->spr[SPR_BOOKE_IVPR],
+                     w, env->spr[SPR_BOOKE_EPCR]);
 
-        qemu_fprintf(f, " MCSR " TARGET_FMT_lx " SPRG8 " TARGET_FMT_lx
-                     "    EPR " TARGET_FMT_lx "\n",
-                     env->spr[SPR_BOOKE_MCSR], env->spr[SPR_BOOKE_SPRG8],
-                     env->spr[SPR_BOOKE_EPR]);
+        qemu_fprintf(f, " MCSR %0*" PRIx64 " SPRG8 %0*" PRIx64
+                     "    EPR %0*" PRIx64 "\n",
+                     w, env->spr[SPR_BOOKE_MCSR],
+                     w, env->spr[SPR_BOOKE_SPRG8],
+                     w, env->spr[SPR_BOOKE_EPR]);
 
         /* FSL-specific */
-        qemu_fprintf(f, " MCAR " TARGET_FMT_lx "  PID1 " TARGET_FMT_lx
-                     "   PID2 " TARGET_FMT_lx "    SVR " TARGET_FMT_lx "\n",
-                     env->spr[SPR_Exxx_MCAR], env->spr[SPR_BOOKE_PID1],
-                     env->spr[SPR_BOOKE_PID2], env->spr[SPR_E500_SVR]);
+        qemu_fprintf(f, " MCAR %0*" PRIx64 "  PID1 %0*" PRIx64
+                     "   PID2 %0*" PRIx64 "    SVR %0*" PRIx64 "\n",
+                     w, env->spr[SPR_Exxx_MCAR],
+                     w, env->spr[SPR_BOOKE_PID1],
+                     w, env->spr[SPR_BOOKE_PID2],
+                     w, env->spr[SPR_E500_SVR]);
 
         /*
          * IVORs are left out as they are large and do not change often --
@@ -7725,27 +7734,35 @@ void ppc_cpu_dump_state(CPUState *cs, FILE *f, int flags)
          */
         break;
     case POWERPC_EXCP_PPE42:
-        qemu_fprintf(f, "SRR0 " TARGET_FMT_lx " SRR1 " TARGET_FMT_lx "\n",
-                     env->spr[SPR_SRR0], env->spr[SPR_SRR1]);
+        qemu_fprintf(f, "SRR0 %0*" PRIx64 " SRR1 %0*" PRIx64 "\n",
+                     w, env->spr[SPR_SRR0],
+                     w, env->spr[SPR_SRR1]);
 
-        qemu_fprintf(f, "  TCR " TARGET_FMT_lx "   TSR " TARGET_FMT_lx
-                     "    ISR " TARGET_FMT_lx "   EDR " TARGET_FMT_lx "\n",
-                     env->spr[SPR_PPE42_TCR], env->spr[SPR_PPE42_TSR],
-                     env->spr[SPR_PPE42_ISR], env->spr[SPR_PPE42_EDR]);
+        qemu_fprintf(f, "  TCR %0*" PRIx64 "   TSR %0*" PRIx64
+                     "    ISR %0*" PRIx64 "   EDR %0*" PRIx64 "\n",
+                     w, env->spr[SPR_PPE42_TCR],
+                     w, env->spr[SPR_PPE42_TSR],
+                     w, env->spr[SPR_PPE42_ISR],
+                     w, env->spr[SPR_PPE42_EDR]);
 
-        qemu_fprintf(f, "  PIR " TARGET_FMT_lx "   IVPR " TARGET_FMT_lx "\n",
-                     env->spr[SPR_PPE42_PIR], env->spr[SPR_PPE42_IVPR]);
+        qemu_fprintf(f, "  PIR %0*" PRIx64 "   IVPR %0*" PRIx64 "\n",
+                     w, env->spr[SPR_PPE42_PIR],
+                     w, env->spr[SPR_PPE42_IVPR]);
         break;
     case POWERPC_EXCP_40x:
-        qemu_fprintf(f, "  TCR " TARGET_FMT_lx "   TSR " TARGET_FMT_lx
-                     "    ESR " TARGET_FMT_lx "   DEAR " TARGET_FMT_lx "\n",
-                     env->spr[SPR_40x_TCR], env->spr[SPR_40x_TSR],
-                     env->spr[SPR_40x_ESR], env->spr[SPR_40x_DEAR]);
+        qemu_fprintf(f, "  TCR %0*" PRIx64 "   TSR %0*" PRIx64
+                     "    ESR %0*" PRIx64 "   DEAR %0*" PRIx64 "\n",
+                     w, env->spr[SPR_40x_TCR],
+                     w, env->spr[SPR_40x_TSR],
+                     w, env->spr[SPR_40x_ESR],
+                     w, env->spr[SPR_40x_DEAR]);
 
-        qemu_fprintf(f, " EVPR " TARGET_FMT_lx "  SRR2 " TARGET_FMT_lx
-                     "   SRR3 " TARGET_FMT_lx  "   PID " TARGET_FMT_lx "\n",
-                     env->spr[SPR_40x_EVPR], env->spr[SPR_40x_SRR2],
-                     env->spr[SPR_40x_SRR3], env->spr[SPR_40x_PID]);
+        qemu_fprintf(f, " EVPR %0*" PRIx64 "  SRR2 %0*" PRIx64
+                     "   SRR3 %0*" PRIx64  "   PID %0*" PRIx64 "\n",
+                     w, env->spr[SPR_40x_EVPR],
+                     w, env->spr[SPR_40x_SRR2],
+                     w, env->spr[SPR_40x_SRR3],
+                     w, env->spr[SPR_40x_PID]);
         break;
     default:
         break;
@@ -7758,7 +7775,7 @@ void ppc_cpu_dump_state(CPUState *cs, FILE *f, int flags)
 #endif
 
     if (env->spr_cb[SPR_LPCR].name) {
-        qemu_fprintf(f, " LPCR " TARGET_FMT_lx "\n", env->spr[SPR_LPCR]);
+        qemu_fprintf(f, " LPCR %0*" PRIx64 "\n", w, env->spr[SPR_LPCR]);
     }
 
     switch (env->mmu_model) {
@@ -7772,29 +7789,37 @@ void ppc_cpu_dump_state(CPUState *cs, FILE *f, int flags)
     case POWERPC_MMU_3_00:
 #endif
         if (env->spr_cb[SPR_SDR1].name) { /* SDR1 Exists */
-            qemu_fprintf(f, " SDR1 " TARGET_FMT_lx " ", env->spr[SPR_SDR1]);
+            qemu_fprintf(f, " SDR1 %0*" PRIx64 " ",
+                         w, env->spr[SPR_SDR1]);
         }
         if (env->spr_cb[SPR_PTCR].name) { /* PTCR Exists */
-            qemu_fprintf(f, " PTCR " TARGET_FMT_lx " ", env->spr[SPR_PTCR]);
+            qemu_fprintf(f, " PTCR %0*" PRIx64 " ",
+                         w, env->spr[SPR_PTCR]);
         }
-        qemu_fprintf(f, "  DAR " TARGET_FMT_lx "  DSISR " TARGET_FMT_lx "\n",
-                     env->spr[SPR_DAR], env->spr[SPR_DSISR]);
+        qemu_fprintf(f, "  DAR %0*" PRIx64 "  DSISR %0*" PRIx64 "\n",
+                     w, env->spr[SPR_DAR],
+                     w, env->spr[SPR_DSISR]);
         break;
     case POWERPC_MMU_BOOKE206:
-        qemu_fprintf(f, " MAS0 " TARGET_FMT_lx "  MAS1 " TARGET_FMT_lx
-                     "   MAS2 " TARGET_FMT_lx "   MAS3 " TARGET_FMT_lx "\n",
-                     env->spr[SPR_BOOKE_MAS0], env->spr[SPR_BOOKE_MAS1],
-                     env->spr[SPR_BOOKE_MAS2], env->spr[SPR_BOOKE_MAS3]);
+        qemu_fprintf(f, " MAS0 %0*" PRIx64 "  MAS1 %0*" PRIx64
+                     "   MAS2 %0*" PRIx64 "   MAS3 %0*" PRIx64 "\n",
+                     w, env->spr[SPR_BOOKE_MAS0],
+                     w, env->spr[SPR_BOOKE_MAS1],
+                     w, env->spr[SPR_BOOKE_MAS2],
+                     w, env->spr[SPR_BOOKE_MAS3]);
 
-        qemu_fprintf(f, " MAS4 " TARGET_FMT_lx "  MAS6 " TARGET_FMT_lx
-                     "   MAS7 " TARGET_FMT_lx "    PID " TARGET_FMT_lx "\n",
-                     env->spr[SPR_BOOKE_MAS4], env->spr[SPR_BOOKE_MAS6],
-                     env->spr[SPR_BOOKE_MAS7], env->spr[SPR_BOOKE_PID]);
+        qemu_fprintf(f, " MAS4 %0*" PRIx64 "  MAS6 %0*" PRIx64
+                     "   MAS7 %0*" PRIx64 "    PID %0*" PRIx64 "\n",
+                     w, env->spr[SPR_BOOKE_MAS4],
+                     w, env->spr[SPR_BOOKE_MAS6],
+                     w, env->spr[SPR_BOOKE_MAS7],
+                     w, env->spr[SPR_BOOKE_PID]);
 
-        qemu_fprintf(f, "MMUCFG " TARGET_FMT_lx " TLB0CFG " TARGET_FMT_lx
-                     " TLB1CFG " TARGET_FMT_lx "\n",
-                     env->spr[SPR_MMUCFG], env->spr[SPR_BOOKE_TLB0CFG],
-                     env->spr[SPR_BOOKE_TLB1CFG]);
+        qemu_fprintf(f, "MMUCFG %0*" PRIx64 " TLB0CFG %0*" PRIx64
+                     " TLB1CFG %0*" PRIx64 "\n",
+                     w, env->spr[SPR_MMUCFG],
+                     w, env->spr[SPR_BOOKE_TLB0CFG],
+                     w, env->spr[SPR_BOOKE_TLB1CFG]);
         break;
     default:
         break;

@@ -789,7 +789,7 @@ const VMStateDescription vmstate_ppc_cpu = {
         VMSTATE_TL(env.nip, PowerPCCPU),
 
         /* SPRs */
-        VMSTATE_UINTTL_ARRAY(env.spr, PowerPCCPU, 1024),
+        VMSTATE_TL_ARRAY(env.spr, PowerPCCPU, 1024),
         VMSTATE_UINT64(env.spe_acc, PowerPCCPU),
 
         VMSTATE_UNUSED(sizeof(target_ulong)), /* was env.reserve_addr */

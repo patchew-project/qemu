@@ -139,7 +139,7 @@ static void dump_hcall(CPUPPCState *env)
 static void ppc_excp_debug_sw_tlb(CPUPPCState *env, int excp)
 {
     const char *es;
-    target_ulong *miss, *cmp;
+    uint64_t *miss, *cmp;
     int en;
 
     if (!qemu_loglevel_mask(CPU_LOG_MMU)) {
@@ -161,9 +161,9 @@ static void ppc_excp_debug_sw_tlb(CPUPPCState *env, int excp)
         miss = &env->spr[SPR_DMISS];
         cmp = &env->spr[SPR_DCMP];
     }
-    qemu_log("6xx %sTLB miss: %cM " TARGET_FMT_lx " %cC "
-             TARGET_FMT_lx " H1 " TARGET_FMT_lx " H2 "
-             TARGET_FMT_lx " %08x\n", es, en, *miss, en, *cmp,
+    qemu_log("6xx %sTLB miss: %cM %" PRIx64 " %cC "
+             "%" PRIx64 " H1 %" PRIx64 " H2 "
+             "%" PRIx64 " %08x\n", es, en, *miss, en, *cmp,
              env->spr[SPR_HASH1], env->spr[SPR_HASH2],
              env->error_code);
 }

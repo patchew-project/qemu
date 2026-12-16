@@ -683,7 +683,7 @@ static void kvm_get_one_spr(CPUState *cs, uint64_t id, int spr)
             break;
 
         case KVM_REG_SIZE_U64:
-            env->spr[spr] = val.u64;
+            env->spr[spr] = kvm_ppc_tl(val.u64);
             break;
 
         default:
@@ -1137,10 +1137,10 @@ static int kvmppc_get_booke_sregs(PowerPCCPU *cpu)
     }
 
     if (sregs.u.e.features & KVM_SREGS_E_BASE) {
-        env->spr[SPR_BOOKE_CSRR0] = sregs.u.e.csrr0;
+        env->spr[SPR_BOOKE_CSRR0] = kvm_ppc_tl(sregs.u.e.csrr0);
         env->spr[SPR_BOOKE_CSRR1] = sregs.u.e.csrr1;
         env->spr[SPR_BOOKE_ESR] = sregs.u.e.esr;
-        env->spr[SPR_BOOKE_DEAR] = sregs.u.e.dear;
+        env->spr[SPR_BOOKE_DEAR] = kvm_ppc_tl(sregs.u.e.dear);
         env->spr[SPR_BOOKE_MCSR] = sregs.u.e.mcsr;
         env->spr[SPR_BOOKE_TSR] = sregs.u.e.tsr;
         env->spr[SPR_BOOKE_TCR] = sregs.u.e.tcr;
@@ -1152,10 +1152,10 @@ static int kvmppc_get_booke_sregs(PowerPCCPU *cpu)
 
     if (sregs.u.e.features & KVM_SREGS_E_ARCH206) {
         env->spr[SPR_BOOKE_PIR] = sregs.u.e.pir;
-        env->spr[SPR_BOOKE_MCSRR0] = sregs.u.e.mcsrr0;
+        env->spr[SPR_BOOKE_MCSRR0] = kvm_ppc_tl(sregs.u.e.mcsrr0);
         env->spr[SPR_BOOKE_MCSRR1] = sregs.u.e.mcsrr1;
         env->spr[SPR_BOOKE_DECAR] = sregs.u.e.decar;
-        env->spr[SPR_BOOKE_IVPR] = sregs.u.e.ivpr;
+        env->spr[SPR_BOOKE_IVPR] = kvm_ppc_tl(sregs.u.e.ivpr);
     }
 
     if (sregs.u.e.features & KVM_SREGS_E_64) {
@@ -1163,7 +1163,7 @@ static int kvmppc_get_booke_sregs(PowerPCCPU *cpu)
     }
 
     if (sregs.u.e.features & KVM_SREGS_E_SPRG8) {
-        env->spr[SPR_BOOKE_SPRG8] = sregs.u.e.sprg8;
+        env->spr[SPR_BOOKE_SPRG8] = kvm_ppc_tl(sregs.u.e.sprg8);
     }
 
     if (sregs.u.e.features & KVM_SREGS_E_IVOR) {
@@ -1225,7 +1225,7 @@ static int kvmppc_get_booke_sregs(PowerPCCPU *cpu)
     if (sregs.u.e.features & KVM_SREGS_E_ARCH206_MMU) {
         env->spr[SPR_BOOKE_MAS0] = sregs.u.e.mas0;
         env->spr[SPR_BOOKE_MAS1] = sregs.u.e.mas1;
-        env->spr[SPR_BOOKE_MAS2] = sregs.u.e.mas2;
+        env->spr[SPR_BOOKE_MAS2] = kvm_ppc_tl(sregs.u.e.mas2);
         env->spr[SPR_BOOKE_MAS3] = sregs.u.e.mas7_3 & 0xffffffff;
         env->spr[SPR_BOOKE_MAS4] = sregs.u.e.mas4;
         env->spr[SPR_BOOKE_MAS6] = sregs.u.e.mas6;
@@ -1246,7 +1246,7 @@ static int kvmppc_get_booke_sregs(PowerPCCPU *cpu)
 
     if (sregs.u.e.impl_id == KVM_SREGS_E_IMPL_FSL) {
         env->spr[SPR_E500_SVR] = sregs.u.e.impl.fsl.svr;
-        env->spr[SPR_Exxx_MCAR] = sregs.u.e.impl.fsl.mcar;
+        env->spr[SPR_Exxx_MCAR] = kvm_ppc_tl(sregs.u.e.impl.fsl.mcar);
         env->spr[SPR_HID0] = sregs.u.e.impl.fsl.hid0;
 
         if (sregs.u.e.impl.fsl.features & KVM_SREGS_E_FSL_PIDn) {
@@ -1330,19 +1330,19 @@ int kvm_arch_get_registers(CPUState *cs, Error **errp)
     env->msr = kvm_ppc_tl(regs.msr);
     env->nip = kvm_ppc_tl(regs.pc);
 
-    env->spr[SPR_SRR0] = regs.srr0;
-    env->spr[SPR_SRR1] = regs.srr1;
+    env->spr[SPR_SRR0] = kvm_ppc_tl(regs.srr0);
+    env->spr[SPR_SRR1] = kvm_ppc_tl(regs.srr1);
 
-    env->spr[SPR_SPRG0] = regs.sprg0;
-    env->spr[SPR_SPRG1] = regs.sprg1;
-    env->spr[SPR_SPRG2] = regs.sprg2;
-    env->spr[SPR_SPRG3] = regs.sprg3;
-    env->spr[SPR_SPRG4] = regs.sprg4;
-    env->spr[SPR_SPRG5] = regs.sprg5;
-    env->spr[SPR_SPRG6] = regs.sprg6;
-    env->spr[SPR_SPRG7] = regs.sprg7;
+    env->spr[SPR_SPRG0] = kvm_ppc_tl(regs.sprg0);
+    env->spr[SPR_SPRG1] = kvm_ppc_tl(regs.sprg1);
+    env->spr[SPR_SPRG2] = kvm_ppc_tl(regs.sprg2);
+    env->spr[SPR_SPRG3] = kvm_ppc_tl(regs.sprg3);
+    env->spr[SPR_SPRG4] = kvm_ppc_tl(regs.sprg4);
+    env->spr[SPR_SPRG5] = kvm_ppc_tl(regs.sprg5);
+    env->spr[SPR_SPRG6] = kvm_ppc_tl(regs.sprg6);
+    env->spr[SPR_SPRG7] = kvm_ppc_tl(regs.sprg7);
 
-    env->spr[SPR_BOOKE_PID] = regs.pid;
+    env->spr[SPR_BOOKE_PID] = kvm_ppc_tl(regs.pid);
 
     for (i = 0; i < 32; i++) {
         env->gpr[i] = kvm_ppc_tl(regs.gpr[i]);

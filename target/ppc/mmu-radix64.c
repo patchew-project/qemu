@@ -728,8 +728,8 @@ static bool ppc_radix64_xlate_impl(PowerPCCPU *cpu, vaddr eaddr,
      */
     if (guest_visible && !ppc64_use_proc_tbl(cpu)) {
         qemu_log_mask(LOG_GUEST_ERROR,
-                      "LPCR:UPRT not set in radix mode ! LPCR="
-                      TARGET_FMT_lx "\n", env->spr[SPR_LPCR]);
+                      "LPCR:UPRT not set in radix mode ! LPCR=%" PRIx64 "\n",
+                      env->spr[SPR_LPCR]);
     }
 
     /* Virtual Mode Access - get the fully qualified address */

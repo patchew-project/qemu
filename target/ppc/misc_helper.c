@@ -33,13 +33,13 @@
 /* SPR accesses */
 void HELPER(load_dump_spr)(CPUPPCState *env, uint32_t sprn)
 {
-    qemu_log("Read SPR %d %03x => " TARGET_FMT_lx "\n", sprn, sprn,
+    qemu_log("Read SPR %d %03x => %" PRIx64 "\n", sprn, sprn,
              env->spr[sprn]);
 }
 
 void HELPER(store_dump_spr)(CPUPPCState *env, uint32_t sprn)
 {
-    qemu_log("Write SPR %d %03x <= " TARGET_FMT_lx "\n", sprn, sprn,
+    qemu_log("Write SPR %d %03x <= %" PRIx64 "\n", sprn, sprn,
              env->spr[sprn]);
 }
 
