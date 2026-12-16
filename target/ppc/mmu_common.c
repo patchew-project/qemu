@@ -105,7 +105,7 @@ static int ppc6xx_tlb_check(CPUPPCState *env, hwaddr *raddr, int *prot,
                             target_ulong ptem, bool key, bool nx)
 {
     ppc6xx_tlb_t *tlb;
-    target_ulong *pte1p;
+    uint64_t *pte1p;
     int nr, best, way, ret;
     bool is_code = (access_type == MMU_INST_FETCH);
 
@@ -118,15 +118,15 @@ static int ppc6xx_tlb_check(CPUPPCState *env, hwaddr *raddr, int *prot,
         tlb = &env->tlb.tlb6[nr];
         /* This test "emulates" the PTE index match for hardware TLBs */
         if ((eaddr & TARGET_PAGE_MASK) != tlb->EPN) {
-            qemu_log_mask(CPU_LOG_MMU, "TLB %d/%d %s [" TARGET_FMT_lx
-                          " " TARGET_FMT_lx "] <> " TARGET_FMT_lx "\n",
+            qemu_log_mask(CPU_LOG_MMU, "TLB %d/%d %s [%" PRIx64
+                          " %" PRIx64 "] <> " TARGET_FMT_lx "\n",
                           nr, env->nb_tlb,
                           pte_is_valid(tlb->pte0) ? "valid" : "inval",
                           tlb->EPN, tlb->EPN + TARGET_PAGE_SIZE, eaddr);
             continue;
         }
-        qemu_log_mask(CPU_LOG_MMU, "TLB %d/%d %s " TARGET_FMT_lx " <> "
-                      TARGET_FMT_lx " " TARGET_FMT_lx " %c %c\n",
+        qemu_log_mask(CPU_LOG_MMU, "TLB %d/%d %s %" PRIx64 " <> "
+                      TARGET_FMT_lx " %" PRIx64 " %c %c\n",
                       nr, env->nb_tlb,
                       pte_is_valid(tlb->pte0) ? "valid" : "inval",
                       tlb->EPN, eaddr, tlb->pte1,
@@ -206,7 +206,7 @@ static int get_bat_6xx_tlb(CPUPPCState *env, hwaddr *raddr, int *prot,
                            target_ulong eaddr, MMUAccessType access_type,
                            bool pr)
 {
-    target_ulong *BATlt, *BATut, *BATu, *BATl;
+    uint64_t *BATlt, *BATut, *BATu, *BATl;
     target_ulong BEPIl, BEPIu, bl;
     int i, ret = -1;
     bool ifetch = access_type == MMU_INST_FETCH;
@@ -226,7 +226,7 @@ static int get_bat_6xx_tlb(CPUPPCState *env, hwaddr *raddr, int *prot,
         BEPIu = *BATu & BATU32_BEPIU;
         BEPIl = *BATu & BATU32_BEPIL;
         qemu_log_mask(CPU_LOG_MMU, "%s: %cBAT%d v " TARGET_FMT_lx " BATu "
-                      TARGET_FMT_lx " BATl " TARGET_FMT_lx "\n", __func__,
+                      "%" PRIx64 " BATl %" PRIx64 "\n", __func__,
                       ifetch ? 'I' : 'D', i, eaddr, *BATu, *BATl);
         bl = (*BATu & BATU32_BL) << 15;
         if ((!pr && (*BATu & BATU32_VS)) || (pr && (*BATu & BATU32_VP))) {
@@ -262,7 +262,7 @@ static int get_bat_6xx_tlb(CPUPPCState *env, hwaddr *raddr, int *prot,
                 BEPIl = *BATu & BATU32_BEPIL;
                 bl = (*BATu & BATU32_BL) << 15;
                 qemu_log_mask(CPU_LOG_MMU, "%s: %cBAT%d v " TARGET_FMT_lx
-                              " BATu " TARGET_FMT_lx " BATl " TARGET_FMT_lx
+                              " BATu %" PRIx64 " BATl %" PRIx64
                               "\n\t" TARGET_FMT_lx " " TARGET_FMT_lx " "
                               TARGET_FMT_lx "\n", __func__, ifetch ? 'I' : 'D',
                               i, eaddr, *BATu, *BATl, BEPIu, BEPIl, bl);
@@ -479,7 +479,7 @@ static void mmubooke206_dump_mmu(CPUPPCState *env)
 
 static void mmu6xx_dump_BATs(CPUPPCState *env, int type)
 {
-    target_ulong *BATlt, *BATut, *BATu, *BATl;
+    uint64_t *BATlt, *BATut, *BATu, *BATl;
     target_ulong BEPIl, BEPIu, bl;
     int i;
 
@@ -500,8 +500,8 @@ static void mmu6xx_dump_BATs(CPUPPCState *env, int type)
         BEPIu = *BATu & BATU32_BEPIU;
         BEPIl = *BATu & BATU32_BEPIL;
         bl = (*BATu & BATU32_BL) << 15;
-        qemu_printf("%s BAT%d BATu " TARGET_FMT_lx
-                    " BATl " TARGET_FMT_lx "\n\t" TARGET_FMT_lx " "
+        qemu_printf("%s BAT%d BATu %" PRIx64
+                    " BATl %" PRIx64 "\n\t" TARGET_FMT_lx " "
                     TARGET_FMT_lx " " TARGET_FMT_lx "\n",
                     type == ACCESS_CODE ? "code" : "data", i,
                     *BATu, *BATl, BEPIu, BEPIl, bl);
@@ -548,7 +548,7 @@ static void mmu6xx_dump_mmu(CPUPPCState *env)
 
                 tlb = &env->tlb.tlb6[entry];
                 qemu_printf("%s TLB %02d/%02d way:%d %s ["
-                            TARGET_FMT_lx " " TARGET_FMT_lx "]\n",
+                            "%" PRIx64 " %" PRIx64 "]\n",
                             type ? "code" : "data", entry % env->nb_tlb,
                             env->nb_tlb, way,
                             pte_is_valid(tlb->pte0) ? "valid" : "inval",

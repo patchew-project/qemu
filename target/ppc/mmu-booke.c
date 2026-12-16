@@ -38,7 +38,7 @@ static bool ppcemb_tlb_check(CPUPPCState *env, ppcemb_tlb_t *tlb,
     }
     mask = ~(tlb->size - 1);
     qemu_log_mask(CPU_LOG_MMU, "%s: TLB %d address " TARGET_FMT_lx
-                  " PID %u <=> " TARGET_FMT_lx " " TARGET_FMT_lx " %u %x\n",
+                  " PID %u <=> %" PRIx64 " " TARGET_FMT_lx " %u %x\n",
                   __func__, i, address, pid, tlb->EPN,
                   mask, (uint32_t)tlb->PID, tlb->prot);
     /* Check PID */

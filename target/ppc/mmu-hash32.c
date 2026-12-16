@@ -53,7 +53,7 @@ static hwaddr ppc_hash32_bat_lookup(PowerPCCPU *cpu, target_ulong ea,
                                     int mmu_idx)
 {
     CPUPPCState *env = &cpu->env;
-    target_ulong *BATlt, *BATut;
+    uint64_t *BATlt, *BATut;
     bool ifetch = access_type == MMU_INST_FETCH;
     int i;
 
@@ -88,7 +88,7 @@ static hwaddr ppc_hash32_bat_lookup(PowerPCCPU *cpu, target_ulong ea,
     /* No hit */
 #if defined(DEBUG_BATS)
     if (qemu_log_enabled()) {
-        target_ulong *BATu, *BATl;
+        uint64_t *BATu, *BATl;
         target_ulong BEPIl, BEPIu, bl;
 
         LOG_BATS("no BAT match for " TARGET_FMT_lx ":\n", ea);
@@ -98,8 +98,8 @@ static hwaddr ppc_hash32_bat_lookup(PowerPCCPU *cpu, target_ulong ea,
             BEPIu = *BATu & BATU32_BEPIU;
             BEPIl = *BATu & BATU32_BEPIL;
             bl = (*BATu & 0x00001FFC) << 15;
-            LOG_BATS("%s: %cBAT%d v " TARGET_FMT_lx " BATu " TARGET_FMT_lx
-                     " BATl " TARGET_FMT_lx "\n\t" TARGET_FMT_lx " "
+            LOG_BATS("%s: %cBAT%d v " TARGET_FMT_lx " BATu %" PRIx64
+                     " BATl %" PRIx64 "\n\t" TARGET_FMT_lx " "
                      TARGET_FMT_lx " " TARGET_FMT_lx "\n",
                      __func__, ifetch ? 'I' : 'D', i, ea,
                      *BATu, *BATl, BEPIu, BEPIl, bl);

@@ -499,7 +499,7 @@ static const VMStateDescription vmstate_sr = {
     .minimum_version_id = 1,
     .needed = sr_needed,
     .fields = (const VMStateField[]) {
-        VMSTATE_UINTTL_ARRAY(env.sr, PowerPCCPU, 32),
+        VMSTATE_TL_ARRAY(env.sr, PowerPCCPU, 32),
         VMSTATE_END_OF_LIST()
     },
 };
@@ -584,9 +584,9 @@ static const VMStateDescription vmstate_tlb6xx_entry = {
     .version_id = 1,
     .minimum_version_id = 1,
     .fields = (const VMStateField[]) {
-        VMSTATE_UINTTL(pte0, ppc6xx_tlb_t),
-        VMSTATE_UINTTL(pte1, ppc6xx_tlb_t),
-        VMSTATE_UINTTL(EPN, ppc6xx_tlb_t),
+        VMSTATE_TL(pte0, ppc6xx_tlb_t),
+        VMSTATE_TL(pte1, ppc6xx_tlb_t),
+        VMSTATE_TL(EPN, ppc6xx_tlb_t),
         VMSTATE_END_OF_LIST()
     },
 };
@@ -621,9 +621,9 @@ static const VMStateDescription vmstate_tlbemb_entry = {
     .minimum_version_id = 1,
     .fields = (const VMStateField[]) {
         VMSTATE_UINT64(RPN, ppcemb_tlb_t),
-        VMSTATE_UINTTL(EPN, ppcemb_tlb_t),
-        VMSTATE_UINTTL(PID, ppcemb_tlb_t),
-        VMSTATE_UINTTL(size, ppcemb_tlb_t),
+        VMSTATE_TL(EPN, ppcemb_tlb_t),
+        VMSTATE_TL(PID, ppcemb_tlb_t),
+        VMSTATE_TL(size, ppcemb_tlb_t),
         VMSTATE_UINT32(prot, ppcemb_tlb_t),
         VMSTATE_UINT32(attr, ppcemb_tlb_t),
         VMSTATE_END_OF_LIST()

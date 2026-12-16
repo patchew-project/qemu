@@ -342,7 +342,7 @@ target_ulong HELPER(load_sr)(CPUPPCState *env, target_ulong sr_num)
 void HELPER(store_sr)(CPUPPCState *env, target_ulong srnum, target_ulong value)
 {
     qemu_log_mask(CPU_LOG_MMU,
-            "%s: reg=%d " TARGET_FMT_lx " " TARGET_FMT_lx "\n", __func__,
+            "%s: reg=%d " TARGET_FMT_lx " %" PRIx64 "\n", __func__,
             (int)srnum, value, env->sr[srnum]);
 #if defined(TARGET_PPC64)
     if (mmu_is_64bit(env->mmu_model)) {
@@ -752,7 +752,7 @@ void HELPER(4xx_tlbwe_hi)(CPUPPCState *env, target_ulong entry,
     /* Invalidate previous TLB (if it's valid) */
     if ((tlb->prot & PAGE_VALID) && tlb->PID == env->spr[SPR_40x_PID]) {
         qemu_log_mask(CPU_LOG_MMU, "%s: invalidate old TLB %d start "
-                      TARGET_FMT_lx " end " TARGET_FMT_lx "\n", __func__,
+                      "%" PRIx64 " end %" PRIx64 "\n", __func__,
                       (int)entry, tlb->EPN, tlb->EPN + tlb->size);
         ppcemb_tlb_flush(cs, tlb);
     }
@@ -763,7 +763,7 @@ void HELPER(4xx_tlbwe_hi)(CPUPPCState *env, target_ulong entry,
      * If this ever occurs, we should implement TARGET_PAGE_BITS_VARY
      */
     if ((val & PPC4XX_TLBHI_V) && tlb->size < TARGET_PAGE_SIZE) {
-        cpu_abort(cs, "TLB size " TARGET_FMT_lu " < %u "
+        cpu_abort(cs, "TLB size %" PRIu64 " < %u "
                   "are not supported (%d)\n"
                   "Please implement TARGET_PAGE_BITS_VARY\n",
                   tlb->size, TARGET_PAGE_SIZE, (int)((val >> 7) & 0x7));
@@ -781,7 +781,7 @@ void HELPER(4xx_tlbwe_hi)(CPUPPCState *env, target_ulong entry,
     }
     tlb->PID = env->spr[SPR_40x_PID]; /* PID */
     qemu_log_mask(CPU_LOG_MMU, "%s: set up TLB %d RPN " HWADDR_FMT_plx
-                  " EPN " TARGET_FMT_lx " size " TARGET_FMT_lx
+                  " EPN %" PRIx64 " size %" PRIx64
                   " prot %c%c%c%c PID %d\n", __func__,
                   (int)entry, tlb->RPN, tlb->EPN, tlb->size,
                   tlb->prot & PAGE_READ ? 'r' : '-',
@@ -803,7 +803,7 @@ void HELPER(4xx_tlbwe_lo)(CPUPPCState *env, target_ulong entry,
     /* Invalidate previous TLB (if it's valid) */
     if ((tlb->prot & PAGE_VALID) && tlb->PID == env->spr[SPR_40x_PID]) {
         qemu_log_mask(CPU_LOG_MMU, "%s: invalidate old TLB %d start "
-                      TARGET_FMT_lx " end " TARGET_FMT_lx "\n", __func__,
+                      "%" PRIx64 " end %" PRIx64 "\n", __func__,
                       (int)entry, tlb->EPN, tlb->EPN + tlb->size);
         ppcemb_tlb_flush(cs, tlb);
     }
@@ -817,8 +817,8 @@ void HELPER(4xx_tlbwe_lo)(CPUPPCState *env, target_ulong entry,
         tlb->prot |= PAGE_WRITE;
     }
     qemu_log_mask(CPU_LOG_MMU, "%s: set up TLB %d RPN " HWADDR_FMT_plx
-                  " EPN " TARGET_FMT_lx
-                  " size " TARGET_FMT_lx " prot %c%c%c%c PID %d\n", __func__,
+                  " EPN %" PRIx64
+                  " size %" PRIx64 " prot %c%c%c%c PID %d\n", __func__,
                   (int)entry, tlb->RPN, tlb->EPN, tlb->size,
                   tlb->prot & PAGE_READ ? 'r' : '-',
                   tlb->prot & PAGE_WRITE ? 'w' : '-',
@@ -864,7 +864,7 @@ void HELPER(440_tlbwe)(CPUPPCState *env, uint32_t word, target_ulong entry,
     /* Invalidate previous TLB (if it's valid) */
     if ((tlb->prot & PAGE_VALID) && mmubooke_pid_match(env, tlb)) {
         qemu_log_mask(CPU_LOG_MMU, "%s: invalidate old TLB %d start "
-                      TARGET_FMT_lx " end " TARGET_FMT_lx "\n", __func__,
+                      "%" PRIx64 " end %" PRIx64 "\n", __func__,
                       (int)entry, tlb->EPN, tlb->EPN + tlb->size);
         ppcemb_tlb_flush(env_cpu(env), tlb);
     }

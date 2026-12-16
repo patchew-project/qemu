@@ -358,17 +358,17 @@ typedef ppc_vsr_t ppc_acc_t;
 /* Software TLB cache */
 typedef struct ppc6xx_tlb_t ppc6xx_tlb_t;
 struct ppc6xx_tlb_t {
-    target_ulong pte0;
-    target_ulong pte1;
-    target_ulong EPN;
+    uint64_t pte0;
+    uint64_t pte1;
+    uint64_t EPN;
 };
 
 typedef struct ppcemb_tlb_t ppcemb_tlb_t;
 struct ppcemb_tlb_t {
     uint64_t RPN;
-    target_ulong EPN;
-    target_ulong PID;
-    target_ulong size;
+    uint64_t EPN;
+    uint64_t PID;
+    uint64_t size;
     uint32_t prot;
     uint32_t attr; /* Storage attributes */
 };
@@ -1315,10 +1315,10 @@ struct CPUArchState {
     ppc_slb_t slb[MAX_SLB_ENTRIES]; /* PowerPC 64 SLB area */
     struct CPUBreakpoint *ciabr_breakpoint;
     struct CPUWatchpoint *dawr_watchpoint[2];
-    target_ulong sr[32];   /* segment registers */
+    uint64_t sr[32];   /* segment registers */
     uint32_t nb_BATs;      /* number of BATs */
-    target_ulong DBAT[2][8];
-    target_ulong IBAT[2][8];
+    uint64_t DBAT[2][8];
+    uint64_t IBAT[2][8];
     /* PowerPC TLB registers (for 4xx, e500 and 60x software driven TLBs) */
     int32_t nb_tlb;  /* Total number of TLB */
     int tlb_per_way; /* Speed-up helper: used to avoid divisions at run time */

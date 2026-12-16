@@ -282,7 +282,7 @@ static inline int pte_is_valid(target_ulong pte0)
     return pte0 & 0x80000000 ? 1 : 0;
 }
 
-static inline void pte_invalidate(target_ulong *pte0)
+static inline void pte_invalidate(uint64_t *pte0)
 {
     *pte0 &= ~0x80000000;
 }
