@@ -801,9 +801,7 @@ static void ppce500_cpu_reset(void *opaque)
     env->nip = bi->entry;
     /* create initial mapping */
     booke206_set_tlb(tlb, 0, 0, map_size);
-#ifdef CONFIG_KVM
     env->tlb_dirty = true;
-#endif
 }
 
 static DeviceState *ppce500_init_mpic_qemu(PPCE500MachineState *pms,
@@ -837,7 +835,6 @@ static DeviceState *ppce500_init_mpic_qemu(PPCE500MachineState *pms,
 static DeviceState *ppce500_init_mpic_kvm(const PPCE500MachineClass *pmc,
                                           Error **errp)
 {
-#ifdef CONFIG_KVM
     DeviceState *dev;
     CPUState *cs;
 
@@ -858,9 +855,6 @@ static DeviceState *ppce500_init_mpic_kvm(const PPCE500MachineClass *pmc,
     }
 
     return dev;
-#else
-    g_assert_not_reached();
-#endif
 }
 
 static DeviceState *ppce500_init_mpic(PPCE500MachineState *pms,

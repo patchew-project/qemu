@@ -93,9 +93,7 @@ static void spin_kick(CPUState *cs, run_on_cpu_data data)
     /* create initial mapping */
     booke206_set_tlb(tlb, 0, map_start, map_size);
     tlb->mas2 |= MAS2_M;
-#ifdef CONFIG_KVM
     env->tlb_dirty = true;
-#endif
 
     cs->halted = 0;
     cs->exception_index = -1;

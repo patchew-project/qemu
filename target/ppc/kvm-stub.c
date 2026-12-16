@@ -10,6 +10,7 @@
 #include "qapi/error.h"
 #include "cpu.h"
 #include "kvm_ppc.h"
+#include "hw/ppc/openpic_kvm.h"
 
 /*
  * It's safe to call these functions without KVM support.
@@ -372,4 +373,9 @@ int kvmppc_svm_off(Error **errp)
 bool kvmppc_host_cpu_type_available(void)
 {
     return false;
+}
+
+int kvm_openpic_connect_vcpu(DeviceState *d, CPUState *cs)
+{
+    g_assert_not_reached();
 }
