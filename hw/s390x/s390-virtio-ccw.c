@@ -53,6 +53,7 @@
 #include "hw/s390x/virtio-ccw-md.h"
 #include "system/replay.h"
 #include "qom/object_interfaces.h"
+#include "hw/s390x/load-parm.h"
 #include CONFIG_DEVICES
 
 static Error *pv_mig_blocker;
@@ -958,6 +959,7 @@ static const TypeInfo ccw_machine_info = {
         { TYPE_NMI },
         { TYPE_HOTPLUG_HANDLER},
         { TYPE_DUMP_SKEYS_INTERFACE},
+        { TYPE_SUPPORTS_LOAD_PARM },
         { }
     },
 };

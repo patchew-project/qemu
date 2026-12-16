@@ -68,3 +68,5 @@ virtio_gpu_ccw_ss.add(when: ['CONFIG_VIRTIO_GPU', 'CONFIG_VIRTIO_CCW'],
                       if_true: [files('virtio-ccw-gpu.c'), pixman])
 hw_s390x_modules += {'virtio-gpu-ccw': virtio_gpu_ccw_ss}
 modules += {'hw-s390x': hw_s390x_modules}
+
+system_ss.add(files('load-parm.c'))
