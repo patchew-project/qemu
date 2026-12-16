@@ -256,7 +256,14 @@ static efi_status check_attributes(uefi_vars_state *uv, uefi_variable *old_var,
         return EFI_UNSUPPORTED;
     }
 
+    if (!check_access(uv, new_attributes)) {
+        return EFI_ACCESS_DENIED;
+    }
+
     if (old_var) {
+        if (!check_access(uv, old_var->attributes)) {
+            return EFI_ACCESS_DENIED;
+        }
         if (old_var->attributes != new_attributes) {
             return EFI_INVALID_PARAMETER;
         }
@@ -269,18 +276,6 @@ static efi_status check_update(uefi_vars_state *uv, uefi_variable *old_var,
                                uefi_variable *new_var)
 {
     efi_status status;
-
-    if (old_var) {
-        if (!check_access(uv, old_var->attributes)) {
-            return EFI_ACCESS_DENIED;
-        }
-    }
-
-    if (new_var) {
-        if (!check_access(uv, new_var->attributes)) {
-            return EFI_ACCESS_DENIED;
-        }
-    }
 
     if (new_var) {
         /* create + update */
