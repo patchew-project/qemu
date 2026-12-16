@@ -324,14 +324,12 @@ struct ppc_spr_t {
     void (*hea_write)(DisasContext *ctx, int spr_num, int gpr_num);
 # endif
 #endif
-#ifdef CONFIG_KVM
     /*
      * We (ab)use the fact that all the SPRs will have ids for the
      * ONE_REG interface will have KVM_REG_PPC to use 0 as meaning,
      * don't sync this
      */
     uint64_t one_reg_id;
-#endif
 };
 
 /* VSX/Altivec registers (128 bits) */
@@ -1286,9 +1284,7 @@ struct CPUArchState {
     target_ulong lr;
     target_ulong ctr;
     uint32_t crf[8];       /* condition register */
-#if defined(TARGET_PPC64)
     target_ulong cfar;
-#endif
     target_ulong xer;      /* XER (with SO, OV, CA split out) */
     target_ulong so;
     target_ulong ov;
@@ -1299,9 +1295,7 @@ struct CPUArchState {
     target_ulong reserve_addr;   /* Reservation address */
     target_ulong reserve_length; /* Reservation larx op size (bytes) */
     target_ulong reserve_val;    /* Reservation value */
-#if defined(TARGET_PPC64)
     target_ulong reserve_val2;
-#endif
 
     /* These are used in supervisor mode only */
     target_ulong msr;      /* machine state register */
@@ -1320,11 +1314,9 @@ struct CPUArchState {
 
 #if !defined(CONFIG_USER_ONLY)
     /* MMU context, only relevant for full system emulation */
-#if defined(TARGET_PPC64)
     ppc_slb_t slb[MAX_SLB_ENTRIES]; /* PowerPC 64 SLB area */
     struct CPUBreakpoint *ciabr_breakpoint;
     struct CPUWatchpoint *dawr_watchpoint[2];
-#endif
     target_ulong sr[32];   /* segment registers */
     uint32_t nb_BATs;      /* number of BATs */
     target_ulong DBAT[2][8];
@@ -1337,10 +1329,8 @@ struct CPUArchState {
     int nb_pids;     /* Number of available PID registers */
     int tlb_type;    /* Type of TLB we're dealing with */
     ppc_tlb_t tlb;   /* TLB is optional. Allocate them only if needed */
-#ifdef CONFIG_KVM
     bool tlb_dirty;  /* Set to non-zero when modifying TLB */
     bool kvm_sw_tlb; /* non-zero if KVM SW TLB API is active */
-#endif /* CONFIG_KVM */
     uint32_t tlb_need_flush; /* Delayed flush needed */
 #define TLB_NEED_LOCAL_FLUSH   0x1
 #define TLB_NEED_GLOBAL_FLUSH  0x2
@@ -1373,7 +1363,6 @@ struct CPUArchState {
     int dcache_line_size;
     int icache_line_size;
 
-#ifdef TARGET_PPC64
     /* Branch History Rolling Buffer (BHRB) resources */
     target_ulong bhrb_num_entries;
     intptr_t     bhrb_base;
@@ -1381,7 +1370,6 @@ struct CPUArchState {
     target_ulong bhrb_offset;
     target_ulong bhrb_offset_mask;
     uint64_t bhrb[BHRB_MAX_NUM_ENTRIES];
-#endif
 
     /* These resources are used during exception processing */
     /* CPU model definition */
