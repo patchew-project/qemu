@@ -1297,7 +1297,7 @@ struct CPUArchState {
 
     /* These are used in supervisor mode only */
     target_ulong msr;      /* machine state register */
-    target_ulong tgpr[4];  /* temporary general purpose registers, */
+    uint64_t tgpr[4];  /* temporary general purpose registers, */
                            /* used to speed-up TLB assist handlers */
 
     target_ulong nip;      /* next instruction pointer */
@@ -1445,7 +1445,7 @@ struct CPUArchState {
     uint8_t wdt_period[4];
 
     /* Transactional memory state */
-    target_ulong tm_gpr[32];
+    uint64_t tm_gpr[32];
     ppc_avr_t tm_vsr[64];
     uint64_t tm_cr;
     uint64_t tm_lr;

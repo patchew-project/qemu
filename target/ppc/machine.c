@@ -465,7 +465,7 @@ static const VMStateDescription vmstate_tm = {
     .minimum_version_id = 1,
     .needed = tm_needed,
     .fields = (const VMStateField []) {
-        VMSTATE_UINTTL_ARRAY(env.tm_gpr, PowerPCCPU, 32),
+        VMSTATE_TL_ARRAY(env.tm_gpr, PowerPCCPU, 32),
         VMSTATE_AVR_ARRAY(env.tm_vsr, PowerPCCPU, 64),
         VMSTATE_UINT64(env.tm_cr, PowerPCCPU),
         VMSTATE_UINT64(env.tm_lr, PowerPCCPU),
@@ -610,7 +610,7 @@ static const VMStateDescription vmstate_tlb6xx = {
                                             env.nb_tlb,
                                             vmstate_tlb6xx_entry,
                                             ppc6xx_tlb_t),
-        VMSTATE_UINTTL_ARRAY(env.tgpr, PowerPCCPU, 4),
+        VMSTATE_TL_ARRAY(env.tgpr, PowerPCCPU, 4),
         VMSTATE_END_OF_LIST()
     }
 };
