@@ -2630,9 +2630,7 @@ static void vtd_handle_gcmd_qie(IntelIOMMUState *s, bool en)
              * Invalidation Descriptors right away.
              */
             trace_vtd_warn_invalid_qi_tail(s->iq_tail);
-            if (!(vtd_get_long_raw(s, DMAR_FSTS_REG) & VTD_FSTS_IQE)) {
-                vtd_fetch_inv_desc(s);
-            }
+            vtd_fetch_inv_desc(s);
         }
     } else {
         if (vtd_queued_inv_disable_check(s)) {
@@ -3529,6 +3527,11 @@ static void vtd_fetch_inv_desc(IntelIOMMUState *s)
 {
     int qi_shift;
 
+    /* If IQE is set, IOMMU should not fetch new descriptor */
+    if ((vtd_get_long_raw(s, DMAR_FSTS_REG) & VTD_FSTS_IQE)) {
+        return;
+    }
+
     /* Refer to 10.4.23 of VT-d spec 3.0 */
     qi_shift = s->iq_dw ? VTD_IQH_QH_SHIFT_5 : VTD_IQH_QH_SHIFT_4;
 
@@ -3569,7 +3572,7 @@ static void vtd_handle_iqt_write(IntelIOMMUState *s)
     s->iq_tail = VTD_IQT_QT(s->iq_dw, val);
     trace_vtd_inv_qi_tail(s->iq_tail);
 
-    if (s->qi_enabled && !(vtd_get_long_raw(s, DMAR_FSTS_REG) & VTD_FSTS_IQE)) {
+    if (s->qi_enabled) {
         /* Process Invalidation Queue here */
         vtd_fetch_inv_desc(s);
     }
