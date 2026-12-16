@@ -580,7 +580,12 @@ static size_t uefi_vars_mm_set_variable(uefi_vars_state *uv, mm_header *mhdr,
             new_var = NULL;
         }
     } else {
-        new_var = NULL;
+        if (va->attributes & EFI_VARIABLE_TIME_BASED_AUTHENTICATED_WRITE_ACCESS) {
+            /* deleting auth variables requires an (empty) signed update */
+            return uefi_vars_mm_error(mhdr, mvar, EFI_SECURITY_VIOLATION);
+        } else {
+            new_var = NULL;
+        }
     }
 
     if (!old_var && !new_var) {
