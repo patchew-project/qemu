@@ -3578,7 +3578,7 @@ static void vtd_handle_iqt_write(IntelIOMMUState *s)
     }
 }
 
-static void vtd_handle_fsts_write(IntelIOMMUState *s)
+static void vtd_handle_fsts_write(IntelIOMMUState *s, uint32_t pre_fsts)
 {
     uint32_t fsts_reg = vtd_get_long_raw(s, DMAR_FSTS_REG);
     uint32_t fectl_reg = vtd_get_long_raw(s, DMAR_FECTL_REG);
@@ -3588,9 +3588,14 @@ static void vtd_handle_fsts_write(IntelIOMMUState *s)
         vtd_set_clear_mask_long(s, DMAR_FECTL_REG, VTD_FECTL_IP, 0);
         trace_vtd_fsts_clear_ip();
     }
-    /* FIXME: when IQE is Clear, should we try to fetch some Invalidation
-     * Descriptors if there are any when Queued Invalidation is enabled?
+
+    /*
+     * Per VT-d spec, after clearing IQE, hardware resumes fetching
+     * Invalidation Descriptors.
      */
+    if ((pre_fsts & VTD_FSTS_IQE) && s->qi_enabled) {
+        vtd_fetch_inv_desc(s);
+    }
 }
 
 static void vtd_handle_fectl_write(IntelIOMMUState *s)
@@ -3796,8 +3801,10 @@ static void vtd_mem_write(void *opaque, hwaddr addr,
 
     /* Fault Status Register, 32-bit */
     case DMAR_FSTS_REG:
+        uint32_t pre_fsts = vtd_get_long_raw(s, DMAR_FSTS_REG);
+
         vtd_set_long(s, addr, val);
-        vtd_handle_fsts_write(s);
+        vtd_handle_fsts_write(s, pre_fsts);
         break;
 
     /* Fault Event Control Register, 32-bit */
