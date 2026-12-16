@@ -232,6 +232,7 @@ bool virt_is_acpi_enabled(const VirtMachineState *vms);
 
 unsigned int virt_get_caches(const VirtMachineState *vms,
                              CPUCoreCaches *caches);
+int virt_cpus_per_cache(MachineState *ms, enum CacheLevelAndType cache_level);
 void set_cpu_cache(CPUCoreCaches *cpu_cache, enum CacheType cache_type,
                    int cache_level, bool is_i_cache);
 
