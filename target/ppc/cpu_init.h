@@ -1,6 +1,8 @@
 #ifndef TARGET_PPC_CPU_INIT_H
 #define TARGET_PPC_CPU_INIT_H
 
+#include "cpu.h"
+
 #define PPC_INSNS_FLAGS_POWER9                                       \
     (PPC_INSNS_BASE | PPC_ISEL | PPC_STRING | PPC_MFTB |             \
      PPC_FLOAT | PPC_FLOAT_FSEL | PPC_FLOAT_FRES |                   \
@@ -86,5 +88,8 @@
 #define POWERPC_FLAGS_POWER10 \
     (POWERPC_FLAGS_POWER_COMMON | POWERPC_FLAG_BHRB)
 #define POWERPC_FLAGS_POWER11 POWERPC_FLAGS_POWER10
+
+void vscr_init(CPUPPCState *env, uint32_t val);
+int check_pow_hid0(CPUPPCState *env);
 
 #endif /* TARGET_PPC_CPU_INIT_H */
