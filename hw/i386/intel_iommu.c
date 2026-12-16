@@ -3430,6 +3430,27 @@ done:
     return true;
 }
 
+/*
+ * Per VT-d spec Table 26 "List of Valid Descriptor Types for Each
+ * Mode" (Section 6.5.2.11), only a subset of invalidation descriptor
+ * types is valid depending on the Translation Table Mode
+ * (RTADDR_REG.TTM):
+ *
+ *   - legacy mode (TTM=00b): types 0x1..0x5 are valid, i.e.
+ *     cc_inv_dsc, iotlb_inv_dsc, dev_tlb_inv_dsc, iec_inv_dsc and
+ *     inv_wait_dsc.
+ *   - scalable mode (TTM=01b): types 0x1..0x9 are valid, the HPT Cache
+ *     Invalidate Descriptor (0xA) is not supported yet.
+ */
+static bool vtd_inv_desc_type_valid(IntelIOMMUState *s, uint8_t desc_type)
+{
+    if (s->root_scalable) {
+        return desc_type >= VTD_INV_DESC_CC && desc_type <= VTD_INV_DESC_PGRESP;
+    }
+
+    return desc_type >= VTD_INV_DESC_CC && desc_type <= VTD_INV_DESC_WAIT;
+}
+
 static bool vtd_process_inv_desc(IntelIOMMUState *s)
 {
     VTDInvDesc inv_desc;
@@ -3441,6 +3462,14 @@ static bool vtd_process_inv_desc(IntelIOMMUState *s)
     }
 
     desc_type = VTD_INV_DESC_TYPE(inv_desc.lo);
+
+    if (!vtd_inv_desc_type_valid(s, desc_type)) {
+        error_report_once("%s: invalid inv desc: hi=%"PRIx64", lo=%"PRIx64
+                          " (type 0x%x not valid in %s mode)", __func__,
+                          inv_desc.hi, inv_desc.lo, desc_type,
+                          s->root_scalable ? "scalable" : "legacy");
+        return false;
+    }
 
     switch (desc_type) {
     case VTD_INV_DESC_CC:
