@@ -358,3 +358,13 @@ int kvm_handle_nmi(PowerPCCPU *cpu, struct kvm_run *run)
 {
     g_assert_not_reached();
 }
+
+int kvmppc_svm_init(ConfidentialGuestSupport *cgs, Error **errp)
+{
+    g_assert_not_reached();
+}
+
+int kvmppc_svm_off(Error **errp)
+{
+    g_assert_not_reached();
+}

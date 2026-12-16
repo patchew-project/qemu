@@ -13,7 +13,7 @@
 #include "qapi/error.h"
 #include "qom/object_interfaces.h"
 #include "system/kvm.h"
-#include "migration/blocker.h"
+#include "kvm_ppc.h"
 #include "system/confidential-guest-support.h"
 
 #define TYPE_PEF_GUEST "pef-guest"
@@ -38,58 +38,6 @@ struct PefGuestClass {
 struct PefGuest {
     ConfidentialGuestSupport parent_obj;
 };
-
-static int kvmppc_svm_init(ConfidentialGuestSupport *cgs, Error **errp)
-{
-#ifdef CONFIG_KVM
-    static Error *pef_mig_blocker;
-
-    if (!kvm_check_extension(kvm_state, KVM_CAP_PPC_SECURE_GUEST)) {
-        error_setg(errp,
-                   "KVM implementation does not support Secure VMs (is an ultravisor running?)");
-        return -1;
-    } else {
-        int ret = kvm_vm_enable_cap(kvm_state, KVM_CAP_PPC_SECURE_GUEST, 0, 1);
-
-        if (ret < 0) {
-            error_setg(errp,
-                       "Error enabling PEF with KVM");
-            return -1;
-        }
-    }
-
-    /* add migration blocker */
-    error_setg(&pef_mig_blocker, "PEF: Migration is not implemented");
-    /* NB: This can fail if --only-migratable is used */
-    migrate_add_blocker(&pef_mig_blocker, &error_fatal);
-
-    cgs->ready = true;
-
-    return 0;
-#else
-    g_assert_not_reached();
-#endif
-}
-
-/*
- * Don't set error if KVM_PPC_SVM_OFF ioctl is invoked on kernels
- * that don't support this ioctl.
- */
-static int kvmppc_svm_off(Error **errp)
-{
-#ifdef CONFIG_KVM
-    int rc;
-
-    rc = kvm_vm_ioctl(KVM_STATE(current_accel()), KVM_PPC_SVM_OFF);
-    if (rc && rc != -ENOTTY) {
-        error_setg_errno(errp, -rc, "KVM_PPC_SVM_OFF ioctl failed");
-        return rc;
-    }
-    return 0;
-#else
-    g_assert_not_reached();
-#endif
-}
 
 static int pef_kvm_init(ConfidentialGuestSupport *cgs, Error **errp)
 {

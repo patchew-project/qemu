@@ -48,6 +48,8 @@
 #include "qemu/mmap-alloc.h"
 #include "elf.h"
 #include "system/kvm_int.h"
+#include "migration/blocker.h"
+#include "system/confidential-guest-support.h"
 #include "system/kvm.h"
 #include "accel/accel-cpu-target.h"
 
@@ -3125,4 +3127,48 @@ void kvmppc_icbi_range(PowerPCCPU *cpu, uint8_t *addr, int len)
     for (p = addr; p < addr + len; p += cpu->env.icache_line_size) {
         asm volatile("icbi 0,%0" : : "r"(p));
     }
+}
+
+int kvmppc_svm_init(ConfidentialGuestSupport *cgs, Error **errp)
+{
+    static Error *pef_mig_blocker;
+
+    if (!kvm_check_extension(kvm_state, KVM_CAP_PPC_SECURE_GUEST)) {
+        error_setg(errp,
+                   "KVM implementation does not support Secure VMs (is an ultravisor running?)");
+        return -1;
+    } else {
+        int ret = kvm_vm_enable_cap(kvm_state, KVM_CAP_PPC_SECURE_GUEST, 0, 1);
+
+        if (ret < 0) {
+            error_setg(errp,
+                       "Error enabling PEF with KVM");
+            return -1;
+        }
+    }
+
+    /* add migration blocker */
+    error_setg(&pef_mig_blocker, "PEF: Migration is not implemented");
+    /* NB: This can fail if --only-migratable is used */
+    migrate_add_blocker(&pef_mig_blocker, &error_fatal);
+
+    cgs->ready = true;
+
+    return 0;
+}
+
+/*
+ * Don't set error if KVM_PPC_SVM_OFF ioctl is invoked on kernels
+ * that don't support this ioctl.
+ */
+int kvmppc_svm_off(Error **errp)
+{
+    int rc;
+
+    rc = kvm_vm_ioctl(KVM_STATE(current_accel()), KVM_PPC_SVM_OFF);
+    if (rc && rc != -ENOTTY) {
+        error_setg_errno(errp, -rc, "KVM_PPC_SVM_OFF ioctl failed");
+        return rc;
+    }
+    return 0;
 }
