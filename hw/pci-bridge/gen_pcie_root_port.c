@@ -33,6 +33,8 @@ OBJECT_DECLARE_SIMPLE_TYPE(GenPCIERootPort, GEN_PCIE_ROOT_PORT)
 struct GenPCIERootPort {
     /*< private >*/
     PCIESlot parent_obj;
+    bool     rme_da; /* Arm-specific RME Device Assignment support */
+
     /*< public >*/
 
     /* additional resources to reserve */
@@ -64,6 +66,36 @@ static void gen_rp_interrupts_uninit(PCIDevice *d)
     msix_uninit_exclusive_bar(d);
 }
 
+static uint32_t add_rme_dvsec_capability(PCIDevice *device, uint32_t offset)
+{
+    /*
+     * dvsec rme-da
+     * https://developer.arm.com/documentation/den0129/latest/
+     * Arm RME System Architecture
+     * 0x0000 RMEDA_ECH See B3.2.6.2.1 RME-DA Extended Capability Header
+     * 0x0004 RMEDA_HEAD1 See B3.2.6.2.2 RME-DA DVSEC Header 1
+     * 0x0008 RMEDA_HEAD2 See B3.2.6.2.3 RME-DA DVSEC Header 2
+     * 0x000C RMEDA_CTL1 See B3.2.6.2.4 RME-DA Control register 1
+     * 0x0010 RMEDA_CTL2 See B3.2.6.2.5 RME-DA Control register 2
+     */
+    const uint32_t ARM_PCI_VID = 0x13b5;
+    const uint32_t RME_DA_DVSEC_ID = 0xFF01;
+
+    pcie_add_dvsec_capability(device, offset, PCI_RME_DVSEC_SIZE, ARM_PCI_VID,
+                              PCI_RME_DVSEC_VER, RME_DA_DVSEC_ID);
+    pci_set_long(device->config + offset + 0xC, 1); /* TDISP Enabled */
+    pci_set_long(device->config + offset + 0x10, 0); /* Stream unlocked */
+    device->wmask[offset + 0xC] = 0xff;
+    device->wmask[offset + 0xC + 1] = 0xff;
+    device->wmask[offset + 0xC + 2] = 0xff;
+    device->wmask[offset + 0xC + 3] = 0xff;
+    device->wmask[offset + 0x10] = 0xff;
+    device->wmask[offset + 0x10 + 1] = 0xff;
+    device->wmask[offset + 0x10 + 2] = 0xff;
+    device->wmask[offset + 0x10 + 3] = 0xff;
+    return offset + PCI_RME_DVSEC_SIZE;
+}
+
 static void gen_rp_realize(DeviceState *dev, Error **errp)
 {
     PCIDevice *d = PCI_DEVICE(dev);
@@ -71,6 +103,7 @@ static void gen_rp_realize(DeviceState *dev, Error **errp)
     GenPCIERootPort *grp = GEN_PCIE_ROOT_PORT(d);
     PCIERootPortClass *rpc = PCIE_ROOT_PORT_GET_CLASS(d);
     Error *local_err = NULL;
+    uint32_t next_cap_offset;
 
     rpc->parent_realize(dev, &local_err);
     if (local_err) {
@@ -99,6 +132,20 @@ static void gen_rp_realize(DeviceState *dev, Error **errp)
                                      PCI_COMMAND_IO);
         d->wmask[PCI_IO_BASE] = 0;
         d->wmask[PCI_IO_LIMIT] = 0;
+    }
+
+    /*
+     * d->exp.acs_cap was set during parent_realize, so was not available
+     * at the start of the function.
+     */
+    next_cap_offset = d->exp.acs_cap + PCI_ACS_SIZEOF;
+
+    /*
+     * The final value of next_cap_offset is unused here, but will be used
+     * in a future patch for more capabilties.
+     */
+    if (grp->rme_da) {
+        next_cap_offset = add_rme_dvsec_capability(d, next_cap_offset);
     }
 }
 
@@ -133,6 +180,8 @@ static const Property gen_rp_props[] = {
                                 speed, PCIE_LINK_SPEED_64),
     DEFINE_PROP_PCIE_LINK_WIDTH("width", PCIESlot,
                                 width, PCIE_LINK_WIDTH_32),
+    DEFINE_PROP_BOOL("x-rme-da", GenPCIERootPort,
+                     rme_da, false),
 };
 
 static void gen_rp_dev_class_init(ObjectClass *klass, const void *data)
