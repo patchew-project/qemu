@@ -34,6 +34,8 @@ struct GenPCIERootPort {
     /*< private >*/
     PCIESlot parent_obj;
     bool     rme_da; /* Arm-specific RME Device Assignment support */
+    bool     ide_cap; /* Integrity & Data Encryption capability */
+    bool     tee_cap; /* Trusted Execution Environments capability */
 
     /*< public >*/
 
@@ -140,12 +142,23 @@ static void gen_rp_realize(DeviceState *dev, Error **errp)
      */
     next_cap_offset = d->exp.acs_cap + PCI_ACS_SIZEOF;
 
-    /*
-     * The final value of next_cap_offset is unused here, but will be used
-     * in a future patch for more capabilties.
-     */
     if (grp->rme_da) {
         next_cap_offset = add_rme_dvsec_capability(d, next_cap_offset);
+    }
+
+    if (grp->ide_cap) {
+        pcie_ide_init(d, next_cap_offset);
+
+        /* Unused value, but may be useful for the next capability */
+        next_cap_offset += PCI_IDE_SIZEOF;
+    }
+
+    if (grp->tee_cap) {
+        /*
+         * Set up TEE (in the PCI config space, not an extended
+         * capability)
+         */
+        pcie_cap_tee_init(d);
     }
 }
 
@@ -182,6 +195,10 @@ static const Property gen_rp_props[] = {
                                 width, PCIE_LINK_WIDTH_32),
     DEFINE_PROP_BOOL("x-rme-da", GenPCIERootPort,
                      rme_da, false),
+    DEFINE_PROP_BOOL("x-ide-cap", GenPCIERootPort,
+                     ide_cap, false),
+    DEFINE_PROP_BOOL("x-tee-cap", GenPCIERootPort,
+                     tee_cap, false),
 };
 
 static void gen_rp_dev_class_init(ObjectClass *klass, const void *data)
