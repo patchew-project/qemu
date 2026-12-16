@@ -492,10 +492,7 @@ void cxl_component_create_dvsec(CXLComponentState *cxl,
     assert((rev & ~0xf) == 0);
 
     /* Create the DVSEC in the MCFG space */
-    pcie_add_capability(pdev, PCI_EXT_CAP_ID_DVSEC, 1, offset, length);
-    pci_set_long(pdev->config + offset + PCIE_DVSEC_HEADER1_OFFSET,
-                 (length << 20) | (rev << 16) | CXL_VENDOR_ID);
-    pci_set_word(pdev->config + offset + PCIE_DVSEC_ID_OFFSET, type);
+    pcie_add_dvsec_capability(pdev, offset, length, CXL_VENDOR_ID, rev, type);
     memcpy(pdev->config + offset + sizeof(DVSECHeader),
            body + sizeof(DVSECHeader),
            length - sizeof(DVSECHeader));
