@@ -719,11 +719,11 @@ static const VMStateDescription vmstate_reservation = {
     .minimum_version_id = 1,
     .needed = reservation_needed,
     .fields = (const VMStateField[]) {
-        VMSTATE_UINTTL(env.reserve_addr, PowerPCCPU),
-        VMSTATE_UINTTL(env.reserve_length, PowerPCCPU),
-        VMSTATE_UINTTL(env.reserve_val, PowerPCCPU),
+        VMSTATE_TL(env.reserve_addr, PowerPCCPU),
+        VMSTATE_TL(env.reserve_length, PowerPCCPU),
+        VMSTATE_TL(env.reserve_val, PowerPCCPU),
 #if defined(TARGET_PPC64)
-        VMSTATE_UINTTL(env.reserve_val2, PowerPCCPU),
+        VMSTATE_TL(env.reserve_val2, PowerPCCPU),
 #endif
         VMSTATE_END_OF_LIST()
     }

@@ -1290,10 +1290,10 @@ struct CPUArchState {
     uint64_t ov32;
     uint64_t ca32;
 
-    target_ulong reserve_addr;   /* Reservation address */
-    target_ulong reserve_length; /* Reservation larx op size (bytes) */
-    target_ulong reserve_val;    /* Reservation value */
-    target_ulong reserve_val2;
+    uint64_t reserve_addr;   /* Reservation address */
+    uint64_t reserve_length; /* Reservation larx op size (bytes) */
+    uint64_t reserve_val;    /* Reservation value */
+    uint64_t reserve_val2;
 
     /* These are used in supervisor mode only */
     target_ulong msr;      /* machine state register */

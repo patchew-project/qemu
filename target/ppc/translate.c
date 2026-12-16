@@ -155,18 +155,17 @@ void ppc_translate_init(void)
                                   PPC_TL_OFFSET(ca32), "CA32");
 
     cpu_reserve = tcg_global_mem_new(tcg_env,
-                                     offsetof(CPUPPCState, reserve_addr),
+                                     PPC_TL_OFFSET(reserve_addr),
                                      "reserve_addr");
     cpu_reserve_length = tcg_global_mem_new(tcg_env,
-                                            offsetof(CPUPPCState,
-                                                     reserve_length),
+                                            PPC_TL_OFFSET(reserve_length),
                                             "reserve_length");
     cpu_reserve_val = tcg_global_mem_new(tcg_env,
-                                         offsetof(CPUPPCState, reserve_val),
+                                         PPC_TL_OFFSET(reserve_val),
                                          "reserve_val");
 #if defined(TARGET_PPC64)
     cpu_reserve_val2 = tcg_global_mem_new(tcg_env,
-                                          offsetof(CPUPPCState, reserve_val2),
+                                          PPC_TL_OFFSET(reserve_val2),
                                           "reserve_val2");
 #endif
 
