@@ -1176,6 +1176,25 @@ void pcie_add_capability(PCIDevice *dev,
 }
 
 /*
+ * Add a DVSEC capability. As per pcie_add_capability, the caller must
+ * ensure (dvsec_length, size) does not overlap any other capability or extend
+ * past the extended configuration space.
+ */
+void pcie_add_dvsec_capability(PCIDevice *device, uint32_t offset,
+                               uint16_t dvsec_length, uint16_t dvsec_vendor_id,
+                               uint8_t dvsec_revision, uint16_t dvsec_id)
+{
+    pcie_add_capability(device, PCI_EXT_CAP_ID_DVSEC, 1, offset, dvsec_length);
+
+    assert((dvsec_length & ~0xfff) == 0);
+    assert((dvsec_revision & ~0xf) == 0);
+
+    pci_set_long(device->config + offset + PCIE_DVSEC_HEADER1_OFFSET,
+                 dvsec_length << 20 | dvsec_revision << 16 | dvsec_vendor_id);
+    pci_set_word(device->config + offset + PCIE_DVSEC_ID_OFFSET, dvsec_id);
+}
+
+/*
  * Sync the PCIe Link Status negotiated speed and width of a bridge with the
  * downstream device.  If downstream device is not present, re-write with the
  * Link Capability fields.  If downstream device reports invalid width or
