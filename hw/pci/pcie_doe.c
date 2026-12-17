@@ -214,7 +214,7 @@ static void pcie_doe_prepare_rsp(DOECap *doe_cap)
     int p;
     bool (*handle_request)(DOECap *) = NULL;
 
-    if (doe_cap->status.error) {
+    if (doe_cap->status.error || doe_cap->status.ready) {
         return;
     }
 
