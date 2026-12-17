@@ -1461,6 +1461,9 @@
 #     The optional members of InetSocketAddress and UnixSocketAddress
 #     are not supported, except for numeric.
 #
+#     A relative path of type unix is made absolute against the
+#     working directory of QEMU when the rule is added or removed.
+#
 # @guest: the guest address and port to forward to.  The host must
 #     be a numeric IPv4 address, or empty for the first address
 #     handed out by the built-in DHCP server.  The port must be
