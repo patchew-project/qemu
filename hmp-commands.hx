@@ -1392,15 +1392,15 @@ ERST
     {
         .name       = "hostfwd_remove",
         .args_type  = "arg1:s,arg2:s?",
-        .params     = "[netdev_id] [tcp|udp]:[hostaddr]:hostport",
-        .help       = "remove host-to-guest TCP or UDP redirection",
+        .params     = "[netdev_id] [tcp|udp|unix]:[[hostaddr]:hostport|hostpath]",
+        .help       = "remove host-to-guest TCP, UDP or UNIX redirection",
         .cmd        = hmp_hostfwd_remove,
     },
 
 #endif
 SRST
 ``hostfwd_remove``
-  Remove host-to-guest TCP or UDP redirection.
+  Remove host-to-guest TCP, UDP or UNIX redirection.
 ERST
 
     {

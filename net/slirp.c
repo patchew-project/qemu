@@ -1270,7 +1270,6 @@ static SlirpState *slirp_lookup(MonitorHMP *hmp, const char *id)
 
 void hmp_hostfwd_remove(MonitorHMP *hmp, const QDict *qdict)
 {
-    /* TODO: support removing unix fwd */
     g_autoptr(SocketAddress) host = g_new0(SocketAddress, 1);
     NetdevUserHostFwdProtocol protocol;
     struct in_addr addr;
@@ -1300,26 +1299,41 @@ void hmp_hostfwd_remove(MonitorHMP *hmp, const QDict *qdict)
 
     if (!strcmp(buf, "tcp") || buf[0] == '\0') {
         protocol = NETDEV_USER_HOST_FWD_PROTOCOL_TCP;
+        host->type = SOCKET_ADDRESS_TYPE_INET;
     } else if (!strcmp(buf, "udp")) {
         protocol = NETDEV_USER_HOST_FWD_PROTOCOL_UDP;
+        host->type = SOCKET_ADDRESS_TYPE_INET;
+    }
+#if !defined(WIN32) && SLIRP_CHECK_VERSION(4, 7, 0)
+    else if (!strcmp(buf, "unix")) {
+        protocol = NETDEV_USER_HOST_FWD_PROTOCOL_TCP;
+        host->type = SOCKET_ADDRESS_TYPE_UNIX;
+    }
+#endif
+    else {
+        goto fail_syntax;
+    }
+
+    if (host->type == SOCKET_ADDRESS_TYPE_UNIX) {
+        if (p[0] == '\0') {
+            goto fail_syntax;
+        }
+        host->u.q_unix.path = g_strdup(p);
     } else {
-        goto fail_syntax;
-    }
-    host->type = SOCKET_ADDRESS_TYPE_INET;
+        if (get_str_sep(buf, sizeof(buf), &p, ':') < 0) {
+            goto fail_syntax;
+        }
+        if (buf[0] != '\0' && !inet_aton(buf, &addr)) {
+            goto fail_syntax;
+        }
+        host->u.inet.host = g_strdup(buf);
 
-    if (get_str_sep(buf, sizeof(buf), &p, ':') < 0) {
-        goto fail_syntax;
+        if (qemu_strtoi(p, NULL, 10, &host_port) ||
+            host_port < 0 || host_port > 65535) {
+            goto fail_syntax;
+        }
+        host->u.inet.port = g_strdup_printf("%d", host_port);
     }
-    if (buf[0] != '\0' && !inet_aton(buf, &addr)) {
-        goto fail_syntax;
-    }
-    host->u.inet.host = g_strdup(buf);
-
-    if (qemu_strtoi(p, NULL, 10, &host_port) ||
-        host_port < 0 || host_port > 65535) {
-        goto fail_syntax;
-    }
-    host->u.inet.port = g_strdup_printf("%d", host_port);
 
     err = slirp_remove_hostfwd_rule(s, protocol, host, NULL);
 
