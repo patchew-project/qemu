@@ -47,6 +47,50 @@ static inline void *probe_read(CPUArchState *env, vaddr addr, int size,
 }
 
 /**
+ * probe_access_check:
+ * @env: CPUArchState
+ * @addr: guest virtual address of the start of the access
+ * @size: size of the access in bytes, which may cross pages
+ * @access_type: MMU_DATA_LOAD or MMU_DATA_STORE
+ * @mmu_idx: MMU index to use for the lookup
+ * @retaddr: return address for unwinding
+ *
+ * Check that an access of @size bytes at @addr would succeed, raising
+ * the same exception as the access itself would if it would not.
+ * This includes any architectural side effects of filling the TLB
+ * for @access_type, and triggering any watchpoints covering the
+ * range.
+ *
+ * Use this when an instruction must fault before changing any state,
+ * or must fault like a store without storing, e.g. a failed
+ * store-conditional. Any later access must still go through the
+ * normal load/store paths (cpu_ld/st*, or a TCG qemu_ld/st), which
+ * repeat the lookup and handle MMIO, clean RAM and code pages
+ * themselves.
+ *
+ * Unlike probe_access, this never returns a host address, and for
+ * MMU_DATA_STORE it does not mark the page dirty or invalidate any
+ * translated code: nothing has been written yet. If the caller means
+ * to write through a host address, use probe_access or
+ * probe_access_flags within a STORE_GUARD instead.
+ */
+void probe_access_check(CPUArchState *env, vaddr addr, int size,
+                        MMUAccessType access_type, int mmu_idx,
+                        uintptr_t retaddr);
+
+static inline void probe_write_check(CPUArchState *env, vaddr addr, int size,
+                                     int mmu_idx, uintptr_t retaddr)
+{
+    probe_access_check(env, addr, size, MMU_DATA_STORE, mmu_idx, retaddr);
+}
+
+static inline void probe_read_check(CPUArchState *env, vaddr addr, int size,
+                                    int mmu_idx, uintptr_t retaddr)
+{
+    probe_access_check(env, addr, size, MMU_DATA_LOAD, mmu_idx, retaddr);
+}
+
+/**
  * probe_access_flags:
  * @env: CPUArchState
  * @addr: guest virtual address to look up

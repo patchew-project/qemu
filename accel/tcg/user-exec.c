@@ -814,6 +814,25 @@ void *probe_access(CPUArchState *env, vaddr addr, int size,
     return size ? g2h_vaddr(env_cpu(env), addr) : NULL;
 }
 
+void probe_access_check(CPUArchState *env, vaddr addr, int size,
+                        MMUAccessType access_type, int mmu_idx,
+                        uintptr_t ra)
+{
+    tcg_debug_assert(access_type != MMU_INST_FETCH);
+    tcg_debug_assert(size >= 0);
+
+    while (true) {
+        int len = MIN(size, -(addr | TARGET_PAGE_MASK));
+
+        probe_access_internal(env, addr, len, access_type, false, ra);
+        size -= len;
+        if (size <= 0) {
+            break;
+        }
+        addr += len;
+    }
+}
+
 void *tlb_vaddr_to_host(CPUArchState *env, vaddr addr,
                         MMUAccessType access_type, int mmu_idx)
 {

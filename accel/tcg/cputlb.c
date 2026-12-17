@@ -1475,6 +1475,41 @@ void *probe_access(CPUArchState *env, vaddr addr, int size,
     return host;
 }
 
+void probe_access_check(CPUArchState *env, vaddr addr, int size,
+                        MMUAccessType access_type, int mmu_idx,
+                        uintptr_t retaddr)
+{
+    CPUState *cpu = env_cpu(env);
+    int wp_access = (access_type == MMU_DATA_STORE
+                     ? BP_MEM_WRITE : BP_MEM_READ);
+
+    tcg_debug_assert(access_type != MMU_INST_FETCH);
+    tcg_debug_assert(size >= 0);
+
+    while (true) {
+        int len = MIN(size, -(addr | TARGET_PAGE_MASK));
+        CPUTLBEntryFull *full;
+        void *host;
+        int flags;
+
+        flags = probe_access_internal(cpu, addr, len, access_type, mmu_idx,
+                                      false, &host, &full, retaddr, false);
+
+        /* Nothing is written, so TLB_NOTDIRTY needs no handling. */
+        if (len && (flags & TLB_WATCHPOINT)) {
+            cpu_check_watchpoint(cpu, addr, len, full->attrs,
+                                 wp_access, retaddr);
+        }
+
+        size -= len;
+        if (size <= 0) {
+            break;
+        }
+        addr = cpu->cc->tcg_ops->pointer_wrap(cpu, mmu_idx,
+                                              addr + len, addr);
+    }
+}
+
 void *tlb_vaddr_to_host(CPUArchState *env, vaddr addr,
                         MMUAccessType access_type, int mmu_idx)
 {
