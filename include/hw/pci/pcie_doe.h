@@ -122,6 +122,6 @@ void pcie_doe_write_config(DOECap *doe_cap, uint32_t addr,
                            uint32_t val, int size);
 uint32_t pcie_doe_build_protocol(DOEProtocol *p);
 void *pcie_doe_get_write_mbox_ptr(DOECap *doe_cap);
-void pcie_doe_set_rsp(DOECap *doe_cap, void *rsp);
+bool pcie_doe_set_rsp(DOECap *doe_cap, void *rsp);
 uint32_t pcie_doe_get_obj_len(void *obj);
 #endif /* PCIE_DOE_H */
