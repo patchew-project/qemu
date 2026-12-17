@@ -5730,15 +5730,19 @@ ERST
 #endif
 
 DEF("msg", HAS_ARG, QEMU_OPTION_msg,
-    "-msg [timestamp=on|off][,guest-name=on|off]\n"
+    "-msg [timestamp=on|off][,guest-name=on|off][format=FORMATSTR]\n"
     "                control error message format\n"
     "                timestamp=on enables timestamps (default: off)\n"
     "                guest-name=on enables guest name prefix but only if\n"
-    "                              -name guest option is set (default: off)\n",
+    "                              -name guest option is set (default: off)\n"
+    "                format=FORMATSTR configure the message format string\n"
+    "                              for logs and errors\n",
     QEMU_ARCH_ALL)
 SRST
-``-msg [timestamp=on|off][,guest-name=on|off]``
+``-msg [timestamp=on|off][,guest-name=on|off][,format=FORMATSTR]``
     Control error message format.
+
+    The simple historical options are:
 
     ``timestamp=on|off``
         Prefix messages with a timestamp. Default is off.
@@ -5746,6 +5750,75 @@ SRST
     ``guest-name=on|off``
         Prefix messages with guest name but only if -name guest option is set
         otherwise the option is ignored. Default is off.
+
+    These are mutually exclusive with use of the more flexible
+    format string option:
+
+    ``format=FORMATSTR``
+        Prefix log and error messages with a string constructed from FMTSTR.
+
+    A ``FORMATSTR`` string is a concatenation of any of the following:
+
+    ``literal-text``
+        Any literal text string, except '{', '}' and '\' must be
+        escaped with a leading '\'. A comma must also be escaped
+        from the option parsing by doubling it up.
+
+    ``{variable}``
+        One of the named data items listed below.
+
+    ``{?{variable}FORMATSTR}``
+        A conditional output testing whether a variable is
+        set, and outputting ``FORMATSTR`` if true.
+
+    ``{!{variable}FORMATSTR}``
+        A conditional output testing whether a variable is
+        unset, and outputting ``FORMATSTR`` if true.
+
+    Valid variable names are:
+
+    ``timestamp``
+        The ISO 8601 formatted current time in UTC.
+
+    ``progname``
+        The current program name.
+
+    ``thread``
+        The current thread name.
+
+    ``tid``
+        The thread ID.
+
+    ``pid``
+        The process ID.
+
+    ``location``
+        The current input location.
+
+    ``progloc``
+        The current program name and input location combined,
+        with whitespace separator only if the location reflects
+        a command line argument.
+
+    ``guestname``
+        The current guest mame.
+
+    ``level``
+        The message severity level.
+
+    ``levelalt``
+        The message severity level, but empty for error or debug.
+
+    The default built-in format, when FORMATSTR is not
+    specified, is:
+
+    ``"{progloc}{?{progloc}: }{levelalt}{?{levelalt}: }"``
+
+    If ``timestamp=on`` and ``guest-name=on`` were given, they
+    would be equivalent to also adding the following to the
+    default built-in format:
+
+    ``"{timestamp} {guestname} "``
 ERST
 
 DEF("dump-vmstate", HAS_ARG, QEMU_OPTION_dump_vmstate,
