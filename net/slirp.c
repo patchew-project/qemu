@@ -1163,6 +1163,19 @@ NetdevUserHostFwdInfoList *qmp_query_netdev_user_hostfwd(const char *id,
     return g_steal_pointer(&head);
 }
 
+NetdevUserHostFwd *qmp_netdev_user_hostfwd_add(const char *id,
+                                               NetdevUserHostFwd *hostfwd,
+                                               Error **errp)
+{
+    SlirpState *s = slirp_find(id, errp);
+
+    if (!s || slirp_add_hostfwd_rule(s, hostfwd, errp) < 0) {
+        return NULL;
+    }
+    /* slirp_add_hostfwd_rule() appends the rule as added */
+    return QAPI_CLONE(NetdevUserHostFwd, g_slist_last(s->hostfwds)->data);
+}
+
 #ifdef CONFIG_HMP
 static bool slirp_hostfwd_host_equal(NetdevUserHostFwdProtocol protocol_a,
                                      SocketAddress *a,
