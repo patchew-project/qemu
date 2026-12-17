@@ -33,7 +33,7 @@ test-error-report: info: test info*\
 }
 
 static void
-test_error_report_loc(void)
+test_error_report_loc_file(void)
 {
     if (g_test_subprocess()) {
         loc_set_file("some-file.c", 7717);
@@ -47,6 +47,28 @@ test_error_report_loc(void)
     g_test_trap_assert_passed();
     g_test_trap_assert_stderr("\
 test-error-report:some-file.c:7717: test error1*\
+test-error-report: test error2*\
+");
+}
+
+static void
+test_error_report_loc_cmdline(void)
+{
+    const char *const argv[] = {
+        "test-error-report", "-device", "crm114"
+    };
+    if (g_test_subprocess()) {
+        loc_set_cmdline((char **)argv, 1, 2);
+        error_report("%s", "test error1");
+        loc_set_none();
+        error_report("%s", "test error2");
+        return;
+    }
+
+    g_test_trap_subprocess(NULL, 0, 0);
+    g_test_trap_assert_passed();
+    g_test_trap_assert_stderr("\
+test-error-report: -device crm114: test error1*\
 test-error-report: test error2*\
 ");
 }
@@ -112,7 +134,8 @@ main(int argc, char *argv[])
     error_init("test-error-report");
 
     g_test_add_func("/error-report/simple", test_error_report_simple);
-    g_test_add_func("/error-report/loc", test_error_report_loc);
+    g_test_add_func("/error-report/loc/file", test_error_report_loc_file);
+    g_test_add_func("/error-report/loc/cmdline", test_error_report_loc_cmdline);
     g_test_add_func("/error-report/glog", test_error_report_glog);
     g_test_add_func("/error-report/once", test_error_report_once);
     g_test_add_func("/error-report/timestamp", test_error_report_timestamp);
