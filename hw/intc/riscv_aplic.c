@@ -763,6 +763,13 @@ static void riscv_aplic_write(void *opaque, hwaddr addr, uint64_t value,
             value &= (APLIC_SOURCECFG_D | APLIC_SOURCECFG_CHILDIDX_MASK);
         } else {
             value &= (APLIC_SOURCECFG_D | APLIC_SOURCECFG_SM_MASK);
+            /*
+             * Writing reserved SM 2 and 3 when sourcecfg.D = 0 causes
+             * sourcecfg[i].SM to fallback to inactive (SM = 0)
+             */
+            if (value == 2 || value == 3) {
+                value = 0;
+            }
         }
         aplic->sourcecfg[irq] = value;
         if ((aplic->sourcecfg[irq] & APLIC_SOURCECFG_D) ||
