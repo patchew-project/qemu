@@ -23,6 +23,11 @@ imx2_wdt_write(const char *qom_path, uint32_t addr, uint16_t data) "%s: [0x%" PR
 imx2_wdt_interrupt(const char *qom_path) "%s"
 imx2_wdt_expired(const char *qom_path) "%s"
 
+# imx_lpwdog.c
+imx_lpwdt_msg(const char *func)    "%s"
+imx_lpwdt_read(uint64_t addr, uint32_t value) "addr 0x%"PRIx64" value 0x%"PRIx32
+imx_lpwdt_write(uint64_t addr, uint64_t value) "addr 0x%"PRIx64" value 0x%"PRIx64
+
 # spapr_watchdog.c
 spapr_watchdog_start(uint64_t flags, uint64_t num, uint64_t timeout) "Flags 0x%" PRIx64 " num=%" PRId64 " %" PRIu64 "ms"
 spapr_watchdog_stop(uint64_t num, uint64_t ret) "num=%" PRIu64 " ret=%" PRId64
