@@ -1105,6 +1105,65 @@ static int slirp_add_hostfwd_rule(SlirpState *s, NetdevUserHostFwd *fwd,
     return 0;
 }
 
+static bool slirp_hostfwd_host_equal(NetdevUserHostFwdProtocol protocol_a,
+                                     SocketAddress *a,
+                                     NetdevUserHostFwdProtocol protocol_b,
+                                     SocketAddress *b)
+{
+    SlirpHostFwdAddr addr_a, addr_b;
+    socklen_t len_a, len_b;
+
+    if (protocol_a != protocol_b ||
+        slirp_hostfwd_host_to_sockaddr(protocol_a, a, &addr_a, &len_a,
+                                       NULL) < 0 ||
+        slirp_hostfwd_host_to_sockaddr(protocol_b, b, &addr_b, &len_b,
+                                       NULL) < 0) {
+        return false;
+    }
+    return len_a == len_b && !memcmp(&addr_a, &addr_b, len_a);
+}
+
+static int slirp_remove_hostfwd_rule(SlirpState *s,
+                                     NetdevUserHostFwdProtocol protocol,
+                                     SocketAddress *host, Error **errp)
+{
+    SlirpHostFwdAddr host_addr;
+    socklen_t host_addr_size;
+    GSList *entry;
+    int err;
+
+    if (slirp_hostfwd_host_to_sockaddr(protocol, host, &host_addr,
+                                       &host_addr_size, errp) < 0) {
+        return -1;
+    }
+
+#if SLIRP_CHECK_VERSION(4, 5, 0)
+    err = slirp_remove_hostxfwd(s->slirp, &host_addr.sa, host_addr_size,
+            protocol == NETDEV_USER_HOST_FWD_PROTOCOL_UDP ?
+            SLIRP_HOSTFWD_UDP : 0);
+#else
+    err = slirp_remove_hostfwd(s->slirp,
+            protocol == NETDEV_USER_HOST_FWD_PROTOCOL_UDP,
+            host_addr.in.sin_addr, ntohs(host_addr.in.sin_port));
+#endif
+    if (err) {
+        error_setg(errp, "host forwarding rule not found");
+        return -1;
+    }
+
+    for (entry = s->hostfwds; entry; entry = entry->next) {
+        NetdevUserHostFwd *fwd = entry->data;
+
+        if (slirp_hostfwd_host_equal(fwd->protocol, fwd->host,
+                                     protocol, host)) {
+            s->hostfwds = g_slist_delete_link(s->hostfwds, entry);
+            qapi_free_NetdevUserHostFwd(fwd);
+            break;
+        }
+    }
+    return 0;
+}
+
 static int slirp_hostfwd(SlirpState *s, const char *redir_str, Error **errp)
 {
     g_autoptr(NetdevUserHostFwd) fwd = slirp_parse_hostfwd(redir_str, errp);
@@ -1176,66 +1235,18 @@ NetdevUserHostFwd *qmp_netdev_user_hostfwd_add(const char *id,
     return QAPI_CLONE(NetdevUserHostFwd, g_slist_last(s->hostfwds)->data);
 }
 
+void qmp_netdev_user_hostfwd_remove(const char *id, bool has_protocol,
+                                    NetdevUserHostFwdProtocol protocol,
+                                    SocketAddress *host, Error **errp)
+{
+    SlirpState *s = slirp_find(id, errp);
+
+    if (s) {
+        slirp_remove_hostfwd_rule(s, protocol, host, errp);
+    }
+}
+
 #ifdef CONFIG_HMP
-static bool slirp_hostfwd_host_equal(NetdevUserHostFwdProtocol protocol_a,
-                                     SocketAddress *a,
-                                     NetdevUserHostFwdProtocol protocol_b,
-                                     SocketAddress *b)
-{
-    SlirpHostFwdAddr addr_a, addr_b;
-    socklen_t len_a, len_b;
-
-    if (protocol_a != protocol_b ||
-        slirp_hostfwd_host_to_sockaddr(protocol_a, a, &addr_a, &len_a,
-                                       NULL) < 0 ||
-        slirp_hostfwd_host_to_sockaddr(protocol_b, b, &addr_b, &len_b,
-                                       NULL) < 0) {
-        return false;
-    }
-    return len_a == len_b && !memcmp(&addr_a, &addr_b, len_a);
-}
-
-static int slirp_remove_hostfwd_rule(SlirpState *s,
-                                     NetdevUserHostFwdProtocol protocol,
-                                     SocketAddress *host, Error **errp)
-{
-    SlirpHostFwdAddr host_addr;
-    socklen_t host_addr_size;
-    GSList *entry;
-    int err;
-
-    if (slirp_hostfwd_host_to_sockaddr(protocol, host, &host_addr,
-                                       &host_addr_size, errp) < 0) {
-        return -1;
-    }
-
-#if SLIRP_CHECK_VERSION(4, 5, 0)
-    err = slirp_remove_hostxfwd(s->slirp, &host_addr.sa, host_addr_size,
-            protocol == NETDEV_USER_HOST_FWD_PROTOCOL_UDP ?
-            SLIRP_HOSTFWD_UDP : 0);
-#else
-    err = slirp_remove_hostfwd(s->slirp,
-            protocol == NETDEV_USER_HOST_FWD_PROTOCOL_UDP,
-            host_addr.in.sin_addr, ntohs(host_addr.in.sin_port));
-#endif
-    if (err) {
-        error_setg(errp, "host forwarding rule not found");
-        return -1;
-    }
-
-    for (entry = s->hostfwds; entry; entry = entry->next) {
-        NetdevUserHostFwd *fwd = entry->data;
-
-        if (slirp_hostfwd_host_equal(fwd->protocol, fwd->host,
-                                     protocol, host)) {
-            s->hostfwds = g_slist_delete_link(s->hostfwds, entry);
-            qapi_free_NetdevUserHostFwd(fwd);
-            break;
-        }
-    }
-    return 0;
-}
-
 static SlirpState *slirp_lookup(MonitorHMP *hmp, const char *id)
 {
     Error *err = NULL;

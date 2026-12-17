@@ -1570,3 +1570,37 @@
   'data': { 'id': 'str', 'hostfwd': 'NetdevUserHostFwd' },
   'returns': 'NetdevUserHostFwd',
   'if': 'CONFIG_SLIRP' }
+
+##
+# @netdev-user-hostfwd-remove:
+#     Remove a host forwarding rule from a user mode network backend.
+#     This is the structured equivalent of the "hostfwd_remove" HMP
+#     command.
+#
+# @id: the netdev id of the backend
+#
+# @protocol: the protocol of the rule to remove.  Default is tcp.
+#
+# @host: the host address of the rule to remove.  It has to match the
+#     host address reported by @query-netdev-user-hostfwd.
+#
+# Errors:
+#     - If @id is not the netdev id of a user mode network backend
+#     - If there is no rule with this protocol and host address
+#
+# Since: 12.0
+#
+# .. qmp-example::
+#
+#     -> { "execute": "netdev-user-hostfwd-remove",
+#          "arguments": { "id": "net0",
+#                         "host": { "type": "inet",
+#                                   "host": "127.0.0.1",
+#                                   "port": "2222" } } }
+#     <- { "return": {} }
+##
+{ 'command': 'netdev-user-hostfwd-remove',
+  'data': { 'id': 'str',
+            '*protocol': 'NetdevUserHostFwdProtocol',
+            'host': 'SocketAddress' },
+  'if': 'CONFIG_SLIRP' }
