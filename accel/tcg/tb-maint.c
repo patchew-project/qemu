@@ -351,6 +351,8 @@ static void assert_no_held_pages(void)
         abort();
     }
 }
+#else
+static inline void assert_no_held_pages(void) { /* do nothing */ }
 #endif
 
 void store_guard_lock(const char *file, int line)
@@ -452,9 +454,29 @@ static void page_unlock(PageDesc *pd)
     page_unlock__debug(pd);
 }
 
+/*
+ * Protect a code page before we read any code from it. Otherwise a
+ * store to a page with no TBs takes the fast path while we translate
+ * and is never seen. Once the page is protected stores go through
+ * notdirty_write, which waits on the page lock we hold.
+ */
+static void tb_protect_for_translate(PageDesc *pd, tb_page_addr_t paddr)
+{
+    assert_page_locked(pd);
+    if (!pd->first_tb) {
+        tlb_protect_code(paddr & TARGET_PAGE_MASK);
+    }
+}
+
 void tb_lock_page0(tb_page_addr_t paddr)
 {
-    page_lock(page_find_alloc(paddr >> TARGET_PAGE_BITS, true));
+    PageDesc *pd;
+
+    /* We never translate within a store */
+    assert_no_held_pages();
+    pd = page_find_alloc(paddr >> TARGET_PAGE_BITS, true);
+    page_lock(pd);
+    tb_protect_for_translate(pd, paddr);
 }
 
 void tb_lock_page1(tb_page_addr_t paddr0, tb_page_addr_t paddr1)
@@ -472,11 +494,13 @@ void tb_lock_page1(tb_page_addr_t paddr0, tb_page_addr_t paddr1)
     if (pindex0 < pindex1) {
         /* Correct locking order, we may block. */
         page_lock(pd1);
+        tb_protect_for_translate(pd1, paddr1);
         return;
     }
 
     /* Incorrect locking order, we cannot block lest we deadlock. */
     if (!page_trylock(pd1)) {
+        tb_protect_for_translate(pd1, paddr1);
         return;
     }
 
@@ -488,6 +512,9 @@ void tb_lock_page1(tb_page_addr_t paddr0, tb_page_addr_t paddr1)
     page_unlock(pd0);
     page_lock(pd1);
     page_lock(pd0);
+    /* a store may have unprotected page0 while it was unlocked */
+    tb_protect_for_translate(pd0, paddr0);
+    tb_protect_for_translate(pd1, paddr1);
     siglongjmp(tcg_ctx->jmp_trans, -3);
 }
 
@@ -784,22 +811,10 @@ static void tb_remove_all(void)
  */
 static void tb_page_add(PageDesc *p, TranslationBlock *tb, unsigned int n)
 {
-    bool page_already_protected;
-
     assert_page_locked(p);
 
     tb->page_next[n] = p->first_tb;
-    page_already_protected = p->first_tb != 0;
     p->first_tb = (uintptr_t)tb | n;
-
-    /*
-     * If some code is already present, then the pages are already
-     * protected. So we handle the case where only the first TB is
-     * allocated in a physical page.
-     */
-    if (!page_already_protected) {
-        tlb_protect_code(tb->page_addr[n] & TARGET_PAGE_MASK);
-    }
 }
 
 static void tb_record(TranslationBlock *tb)
