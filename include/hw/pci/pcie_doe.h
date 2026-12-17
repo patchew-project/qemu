@@ -115,7 +115,6 @@ struct DOECap {
 
 void pcie_doe_init(PCIDevice *pdev, DOECap *doe_cap, uint16_t offset,
                    DOEProtocol *protocols, bool intr, uint16_t vec);
-void pcie_doe_fini(DOECap *doe_cap);
 bool pcie_doe_read_config(DOECap *doe_cap, uint32_t addr, int size,
                           uint32_t *buf);
 void pcie_doe_write_config(DOECap *doe_cap, uint32_t addr,
