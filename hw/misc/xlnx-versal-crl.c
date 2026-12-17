@@ -65,6 +65,7 @@ static DeviceState **versal_decode_periph_rst(XlnxVersalCRLBase *s,
 
     switch (addr) {
     case A_RST_CPU_R5:
+        *count = ARRAY_SIZE(xvc->cfg.rpu);
         return xvc->cfg.rpu;
 
     case A_RST_ADMA:
@@ -101,6 +102,7 @@ static DeviceState **versal2_decode_periph_rst(XlnxVersalCRLBase *s,
     case A_VERSAL2_RST_RPU_A ... A_VERSAL2_RST_RPU_E:
         idx = (addr - A_VERSAL2_RST_RPU_A) / sizeof(uint32_t);
         idx *= 2; /* two RPUs per RST_RPU_x registers */
+        *count = 2;
         return xvc->cfg.rpu + idx;
 
     case A_VERSAL2_RST_ADMA:
@@ -143,7 +145,7 @@ static uint64_t crl_rst_cpu_prew(RegisterInfo *reg, uint64_t val64)
 
     dev = xvcbc->decode_periph_rst(s, reg->access->addr, &count);
 
-    for (i = 0; i < 2; i++) {
+    for (i = 0; i < count; i++) {
         bool prev, new;
         uint64_t aff;
 
