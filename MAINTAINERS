@@ -979,6 +979,24 @@ F: docs/system/arm/imx8m.rst
 F: tests/functional/aarch64/test_imx8mp_evk.py
 F: tests/qtest/rs5c372-test.c
 
+MCIMX95-EVK / i.MX95
+M: Radu Pascale <radu.pascale@nxp.com>
+R: Simona Toaca <simona.toaca@nxp.com>
+L: qemu-arm@nongnu.org
+S: Maintained
+F: docs/system/arm/imx95-evk.rst
+F: hw/arm/imx95-evk.c
+F: hw/arm/fsl-imx95.c
+F: hw/char/imx_lpuart.c
+F: hw/misc/imx95_*.c
+F: hw/misc/imx_mu.c
+F: hw/watchdog/imx_lpwdog.c
+F: include/hw/arm/fsl-imx95.h
+F: include/hw/char/imx_lpuart.h
+F: include/hw/misc/imx95_*.h
+F: include/hw/misc/imx_mu.h
+F: include/hw/watchdog/imx_lpwdog.h
+
 MPS2 / MPS3
 M: Peter Maydell <peter.maydell@linaro.org>
 L: qemu-arm@nongnu.org
