@@ -51,6 +51,9 @@ config VIRTIO_SERIAL
 config IMX_SERIAL
     bool
 
+config IMX_LPUART
+    bool
+
 config MAX78000_UART
     bool
 
