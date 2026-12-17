@@ -306,6 +306,7 @@ enum {
     PTM_SET_BUFFERSIZE     = _IOWR('P', 16, ptm_setbuffersize),
     PTM_GET_INFO           = _IOWR('P', 17, ptm_getinfo),
     PTM_LOCK_STORAGE       = _IOWR('P', 18, ptm_lockstorage),
+    PTM_PING               = _IOR('P', 0x14, ptm_res),
 };
 #endif
 
@@ -339,6 +340,7 @@ enum {
     CMD_SET_BUFFERSIZE,       /* 0x11 */
     CMD_GET_INFO,             /* 0x12 */
     CMD_LOCK_STORAGE,         /* 0x13 */
+    CMD_PING,                 /* 0x14 */
 };
 
 #endif /* _TPM_IOCTL_H_ */

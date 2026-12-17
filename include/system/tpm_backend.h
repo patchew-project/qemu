@@ -80,6 +80,8 @@ struct TPMBackendClass {
     TpmTypeOptions *(*get_tpm_options)(TPMBackend *t);
 
     void (*handle_request)(TPMBackend *s, TPMBackendCmd *cmd, Error **errp);
+
+    int (*ping)(TPMBackend *tb, int timeout_ms, Error **errp);
 };
 
 /**
@@ -210,6 +212,8 @@ void tpm_backend_finish_sync(TPMBackend *s);
 TPMInfo *tpm_backend_query_tpm(TPMBackend *s);
 
 TPMBackend *qemu_find_tpm_be(const char *id);
+
+int tpm_backend_ping(TPMBackend *tb, int timeout_ms, Error **errp);
 
 #endif /* CONFIG_TPM */
 

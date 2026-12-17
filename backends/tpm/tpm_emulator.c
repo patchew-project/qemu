@@ -45,11 +45,16 @@
 #include "chardev/char-fe.h"
 #include "trace.h"
 #include "qom/object.h"
+#include <poll.h>
+#include "chardev/char-socket.h"
 
 #define TYPE_TPM_EMULATOR "tpm-emulator"
 OBJECT_DECLARE_SIMPLE_TYPE(TPMEmulator, TPM_EMULATOR)
 
 #define TPM_EMULATOR_IMPLEMENTS_ALL_CAPS(S, cap) (((S)->caps & (cap)) == (cap))
+
+#define TPM_EMULATOR_PING_INTERVAL_MS 5000
+#define TPM_EMULATOR_PING_TIMEOUT_MS  1000
 
 /* data structures */
 
@@ -85,6 +90,11 @@ struct TPMEmulator {
 
     bool relock_storage;
     VMChangeStateEntry *vmstate;
+
+    QEMUTimer *ping_timer;
+    bool ping_timer_enabled;
+
+    bool pending_stale_ping;
 };
 
 struct tpm_error {
@@ -122,6 +132,39 @@ static const char *tpm_emulator_strerror(uint32_t tpm_result)
     return "";
 }
 
+static void tpm_emulator_drain_stale_ping(TPMEmulator *tpm_emu)
+{
+    SocketChardev *s;
+    QIOChannelSocket *sioc;
+    struct pollfd drain_pfd;
+
+    if (!tpm_emu->pending_stale_ping || !tpm_emu->ctrl_chr.chr) {
+        return;
+    }
+
+    s = (SocketChardev *)object_dynamic_cast(
+        OBJECT(tpm_emu->ctrl_chr.chr), TYPE_CHARDEV_SOCKET);
+    if (!s || !s->ioc) {
+        return;
+    }
+
+    sioc = QIO_CHANNEL_SOCKET(s->ioc);
+    if (!sioc || sioc->fd < 0) {
+        return;
+    }
+
+    drain_pfd.fd = sioc->fd;
+    drain_pfd.events = POLLIN;
+    if (poll(&drain_pfd, 1, 0) > 0 && (drain_pfd.revents & POLLIN)) {
+        ptm_res stale_res;
+        if (qemu_chr_fe_read_all(&tpm_emu->ctrl_chr,
+                                 (uint8_t *)&stale_res,
+                                 sizeof(stale_res)) == sizeof(stale_res)) {
+            tpm_emu->pending_stale_ping = false;
+        }
+    }
+}
+
 static int tpm_emulator_ctrlcmd(TPMEmulator *tpm, unsigned long cmd, void *msg,
                                 size_t msg_len_in, size_t msg_len_out_err,
                                 size_t msg_len_out_total)
@@ -133,6 +176,7 @@ static int tpm_emulator_ctrlcmd(TPMEmulator *tpm, unsigned long cmd, void *msg,
 
     WITH_QEMU_LOCK_GUARD(&tpm->mutex) {
         g_autofree uint8_t *buf = g_malloc(n);
+        tpm_emulator_drain_stale_ping(tpm);
 
         memcpy(buf, &cmd_no, sizeof(cmd_no));
         memcpy(buf + sizeof(cmd_no), msg, msg_len_in);
@@ -260,6 +304,136 @@ static int tpm_emulator_set_locality(TPMEmulator *tpm_emu, uint8_t locty_number,
     }
 
     tpm_emu->cur_locty_number = locty_number;
+
+    return 0;
+}
+
+static int tpm_emulator_ping(TPMBackend *tb, int timeout_ms, Error **errp);
+
+static void tpm_emulator_ping_timer_cb(void *opaque)
+{
+    TPMEmulator *tpm_emu = TPM_EMULATOR(opaque);
+    TPMBackend *tb = TPM_BACKEND(tpm_emu);
+    Error *local_err = NULL;
+
+    if (!tpm_emu->ping_timer_enabled) {
+        return;
+    }
+
+    if (tpm_emulator_ping(tb, TPM_EMULATOR_PING_TIMEOUT_MS, &local_err) < 0) {
+        error_report_err(local_err);
+    }
+
+    if (tpm_emu->ping_timer && tpm_emu->ping_timer_enabled) {
+        timer_mod(tpm_emu->ping_timer,
+                  qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) +
+                  TPM_EMULATOR_PING_INTERVAL_MS);
+    }
+}
+
+static void tpm_emulator_ping_timer_start(TPMEmulator *tpm_emu)
+{
+    if (!tpm_emu->ping_timer) {
+        tpm_emu->ping_timer = timer_new_ms(QEMU_CLOCK_VIRTUAL,
+                                           tpm_emulator_ping_timer_cb,
+                                           tpm_emu);
+    }
+    tpm_emu->ping_timer_enabled = true;
+    timer_mod(tpm_emu->ping_timer,
+              qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) +
+              TPM_EMULATOR_PING_INTERVAL_MS);
+}
+
+static void tpm_emulator_ping_timer_stop(TPMEmulator *tpm_emu)
+{
+    tpm_emu->ping_timer_enabled = false;
+    if (tpm_emu->ping_timer) {
+        timer_del(tpm_emu->ping_timer);
+    }
+}
+
+static int tpm_emulator_ping(TPMBackend *tb, int timeout_ms, Error **errp)
+{
+    TPMEmulator *tpm_emu = TPM_EMULATOR(tb);
+    uint32_t cmd = cpu_to_be32(CMD_PING);
+    ptm_res res = 0;
+    struct pollfd pfd;
+    int fd, ret;
+
+    if (!tpm_emu->ctrl_chr.chr) {
+        error_setg(errp, "swtpm control chardev is not initialized");
+        return -1;
+    }
+
+    /* Serialize with PTM_SET_LOCALITY / PTM_CANCEL_TPM_CMD on ctrl_chr */
+    QEMU_LOCK_GUARD(&tpm_emu->mutex);
+
+    SocketChardev *s = (SocketChardev *)object_dynamic_cast(
+        OBJECT(tpm_emu->ctrl_chr.chr), TYPE_CHARDEV_SOCKET);
+    if (!s || !s->ioc) {
+        error_setg(errp, "tpm-emulator: control chardev is not a socket");
+        return -1;
+    }
+
+    QIOChannelSocket *sioc = QIO_CHANNEL_SOCKET(s->ioc);
+    if (!sioc || sioc->fd < 0) {
+        error_setg(errp, "tpm-emulator: control socket is disconnected");
+        return -1;
+    }
+    fd = sioc->fd;
+
+    tpm_emulator_drain_stale_ping(tpm_emu);
+
+    if (qemu_chr_fe_write_all(&tpm_emu->ctrl_chr,
+                              (uint8_t *)&cmd, sizeof(cmd)) != sizeof(cmd)) {
+        error_setg(errp, "Failed to write PTM_PING to swtpm: %s",
+                   strerror(errno));
+        return -1;
+    }
+
+    memset(&pfd, 0, sizeof(pfd));
+    pfd.fd = fd;
+    pfd.events = POLLIN;
+
+    do {
+        ret = poll(&pfd, 1, timeout_ms);
+    } while (ret < 0 && errno == EINTR);
+
+    if (ret == 0) {
+        tpm_emu->pending_stale_ping = true;
+        error_setg(errp, "PTM_PING timed out after %d ms (swtpm hung)",
+                   timeout_ms);
+        return -1;
+    }
+    if (ret < 0) {
+        error_setg(errp, "tpm-emulator: CMD_PING poll failed: %s",
+                   strerror(errno));
+        return -1;
+    }
+    if (pfd.revents & (POLLERR | POLLNVAL)) {
+        error_setg(errp, "tpm-emulator: CMD_PING socket error (revents=0x%x)",
+                   pfd.revents);
+        return -1;
+    }
+    if (!(pfd.revents & POLLIN)) {
+        error_setg(errp, "tpm-emulator: CMD_PING unexpected revents=0x%x",
+                   pfd.revents);
+        return -1;
+    }
+
+    if (qemu_chr_fe_read_all(&tpm_emu->ctrl_chr,
+                             (uint8_t *)&res, sizeof(res)) != sizeof(res)) {
+        error_setg(errp, "tpm-emulator: failed to read CMD_PING response");
+        return -1;
+    }
+
+    tpm_emu->pending_stale_ping = false;
+
+    if (be32_to_cpu(res) != 0) {
+        error_setg(errp, "swtpm returned error for PTM_PING: 0x%x",
+                   be32_to_cpu(res));
+        return -1;
+    }
 
     return 0;
 }
@@ -709,6 +883,7 @@ static int tpm_emulator_handle_device_opts(TPMEmulator *tpm_emu, QemuOpts *opts)
         goto err;
     }
 
+    tpm_emulator_ping_timer_start(tpm_emu);
     return tpm_emulator_block_migration(tpm_emu);
 
 err:
@@ -1072,6 +1247,9 @@ static void tpm_emulator_inst_finalize(Object *obj)
     TPMEmulator *tpm_emu = TPM_EMULATOR(obj);
     TPMBlobBuffers *state_blobs = &tpm_emu->state_blobs;
 
+    tpm_emulator_ping_timer_stop(tpm_emu);
+    g_clear_pointer(&tpm_emu->ping_timer, timer_free);
+
     tpm_emulator_shutdown(tpm_emu);
 
     object_unref(OBJECT(tpm_emu->data_ioc));
@@ -1107,6 +1285,7 @@ static void tpm_emulator_class_init(ObjectClass *klass, const void *data)
     tbc->get_tpm_version = tpm_emulator_get_tpm_version;
     tbc->get_buffer_size = tpm_emulator_get_buffer_size;
     tbc->get_tpm_options = tpm_emulator_get_tpm_options;
+    tbc->ping = tpm_emulator_ping;
 
     tbc->handle_request = tpm_emulator_handle_request;
 }

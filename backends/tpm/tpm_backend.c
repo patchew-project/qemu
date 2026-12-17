@@ -174,6 +174,18 @@ TPMInfo *tpm_backend_query_tpm(TPMBackend *s)
     return info;
 }
 
+int tpm_backend_ping(TPMBackend *tb, int timeout_ms, Error **errp)
+{
+    TPMBackendClass *k = TPM_BACKEND_GET_CLASS(tb);
+
+    if (!k->ping) {
+        error_setg(errp, "TPM backend '%s' does not support health ping",
+                   tb->id);
+        return -1;
+    }
+    return k->ping(tb, timeout_ms, errp);
+}
+
 static void tpm_backend_instance_finalize(Object *obj)
 {
     TPMBackend *s = TPM_BACKEND(obj);
