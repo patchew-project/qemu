@@ -703,7 +703,12 @@ static CXLRetCode cmd_get_physical_port_state(const struct cxl_cmd *cmd,
         /* TODO: Track down if we can get the rest of the info */
         port->ltssm_state = 0x7;
         port->first_lane_num = 0;
-        port->link_state = perst ? CXL_PORT_LINK_STATE_FLAG_PERST_ASSERTED : 0;
+        {
+            /* perst is always set for a DSP or USP; read its state locked */
+            QEMU_LOCK_GUARD(&perst->lock);
+            port->link_state = cxl_perst_asserted(perst) ?
+                               CXL_PORT_LINK_STATE_FLAG_PERST_ASSERTED : 0;
+        }
     }
 
     pl_size = sizeof(*out) + sizeof(*out->ports) * in->num_ports;
