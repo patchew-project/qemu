@@ -90,6 +90,8 @@ struct {
     /* global number of generated multifd packets */
     uint64_t packet_num;
     int exiting;
+    /* Set atomically when any receive thread exits, including normal EOF. */
+    bool thread_exit;
     /* multifd ops */
     const MultiFDMethods *ops;
 } *multifd_recv_state;
@@ -1172,14 +1174,14 @@ void multifd_recv_cleanup(void)
     multifd_recv_cleanup_state();
 }
 
-void multifd_recv_sync_main(void)
+int multifd_recv_sync_main(void)
 {
     int thread_count = migrate_multifd_channels();
     bool file_based = !multifd_use_packets();
     int i;
 
     if (!migrate_multifd()) {
-        return;
+        return 0;
     }
 
     /*
@@ -1207,6 +1209,16 @@ void multifd_recv_sync_main(void)
     for (i = 0; i < thread_count; i++) {
         trace_multifd_recv_sync_main_wait(i);
         qemu_sem_wait(&multifd_recv_state->sem_sync);
+
+        /* A notification can also come from an exiting thread. */
+        if (qatomic_read(&multifd_recv_state->thread_exit)) {
+            error_report("multifd: receive thread exited before "
+                         "synchronization completed");
+            return -EIO;
+        }
+        if (multifd_recv_should_exit()) {
+            return -EIO;
+        }
     }
 
     if (file_based) {
@@ -1214,11 +1226,13 @@ void multifd_recv_sync_main(void)
          * For file-based loading is done in one iteration. We're
          * done.
          */
-        return;
+        return 0;
     }
 
     /*
-     * Sync done. Release the channels for the next iteration.
+     * Sync done. Release the channels for the next iteration. Do not check
+     * thread_exit after this point: a released channel may see a normal
+     * EOF after the final SYNC.
      */
     for (i = 0; i < thread_count; i++) {
         MultiFDRecvParams *p = &multifd_recv_state->params[i];
@@ -1232,6 +1246,8 @@ void multifd_recv_sync_main(void)
         qemu_sem_post(&p->sem_sync);
     }
     trace_multifd_recv_sync_main(multifd_recv_state->packet_num);
+
+    return 0;
 }
 
 static int multifd_device_state_recv(MultiFDRecvParams *p, Error **errp)
@@ -1448,6 +1464,10 @@ static void *multifd_recv_thread(void *opaque)
     if (local_err) {
         multifd_recv_terminate_threads(local_err);
     }
+
+    /* Wake the main thread if it is waiting for this channel to sync. */
+    qatomic_set(&multifd_recv_state->thread_exit, true);
+    qemu_sem_post(&multifd_recv_state->sem_sync);
 
     rcu_unregister_thread();
     trace_multifd_recv_thread_end(p->id, p->packets_recved);
