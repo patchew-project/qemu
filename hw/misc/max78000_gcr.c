@@ -162,9 +162,6 @@ static void max78000_gcr_write(void *opaque, hwaddr addr,
         if (val & TRNG_RESET) {
             device_cold_reset(s->trng);
         }
-        if (val & AES_RESET) {
-            device_cold_reset(s->aes);
-        }
         /* TODO: As other devices are implemented, add them here */
         break;
 
@@ -212,6 +209,9 @@ static void max78000_gcr_write(void *opaque, hwaddr addr,
         break;
 
     case RST1:
+        if (val & AES_RESET) {
+            device_cold_reset(s->aes);
+        }
         /* TODO: As other devices are implemented, add them here */
         s->rst1 = val;
         break;
