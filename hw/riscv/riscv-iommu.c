@@ -641,43 +641,37 @@ static void riscv_iommu_report_fault(RISCVIOMMUState *s,
     riscv_iommu_fault(s, &ev);
 }
 
-/* Redirect MSI write for given GPA. */
-static MemTxResult riscv_iommu_msi_write(RISCVIOMMUState *s,
-    RISCVIOMMUContext *ctx, uint64_t gpa, uint64_t data,
-    unsigned size, MemTxAttrs attrs)
+/* Fetch and validate an MSI PTE, leaving fault reporting to the caller. */
+static MemTxResult riscv_iommu_msi_pte_fetch(RISCVIOMMUState *s,
+    RISCVIOMMUContext *ctx, uint64_t gpa, uint64_t pte[2], int *cause)
 {
     MemTxResult res;
     dma_addr_t addr;
     uint64_t intn;
     size_t offset;
-    uint32_t n190;
-    uint64_t pte[2];
-    int fault_type = RISCV_IOMMU_FQ_TTYPE_UADDR_WR;
-    int cause;
 
     /* Interrupt File Number */
     intn = riscv_iommu_pext_u64(PPN_DOWN(gpa), ctx->msi_addr_mask);
-    offset = intn * sizeof(pte);
+    offset = intn * 2 * sizeof(*pte);
 
     /* fetch MSI PTE */
     addr = PPN_PHYS(get_field(ctx->msiptp, RISCV_IOMMU_DC_MSIPTP_PPN));
     if (addr & offset) {
         /* Interrupt file number out of range */
-        res = MEMTX_ACCESS_ERROR;
-        cause = RISCV_IOMMU_FQ_CAUSE_MSI_LOAD_FAULT;
-        goto err;
+        *cause = RISCV_IOMMU_FQ_CAUSE_MSI_LOAD_FAULT;
+        return MEMTX_ACCESS_ERROR;
     }
 
     addr |= offset;
-    res = dma_memory_read(s->target_as, addr, &pte, sizeof(pte),
-            MEMTXATTRS_UNSPECIFIED);
+    res = dma_memory_read(s->target_as, addr, pte, 2 * sizeof(*pte),
+                          MEMTXATTRS_UNSPECIFIED);
     if (res != MEMTX_OK) {
         if (res == MEMTX_DECODE_ERROR) {
-            cause = RISCV_IOMMU_FQ_CAUSE_MSI_PT_CORRUPTED;
+            *cause = RISCV_IOMMU_FQ_CAUSE_MSI_PT_CORRUPTED;
         } else {
-            cause = RISCV_IOMMU_FQ_CAUSE_MSI_LOAD_FAULT;
+            *cause = RISCV_IOMMU_FQ_CAUSE_MSI_LOAD_FAULT;
         }
-        goto err;
+        return res;
     }
 
     le64_to_cpus(&pte[0]);
@@ -690,9 +684,8 @@ static MemTxResult riscv_iommu_msi_write(RISCVIOMMUState *s,
          * defined.". We'll abort with cause = 262 for this
          * case too.
          */
-        res = MEMTX_ACCESS_ERROR;
-        cause = RISCV_IOMMU_FQ_CAUSE_MSI_INVALID;
-        goto err;
+        *cause = RISCV_IOMMU_FQ_CAUSE_MSI_INVALID;
+        return MEMTX_ACCESS_ERROR;
     }
 
     switch (get_field(pte[0], RISCV_IOMMU_MSI_PTE_M)) {
@@ -713,11 +706,40 @@ static MemTxResult riscv_iommu_msi_write(RISCVIOMMUState *s,
          * In other words, bits 62:54 and 9:3 of pte[0] are reserved.
          */
         if (pte[0] & (GENMASK_ULL(62, 54) | GENMASK_ULL(9, 3))) {
-            res = MEMTX_DECODE_ERROR;
-            cause = RISCV_IOMMU_FQ_CAUSE_MSI_MISCONFIGURED;
-            goto err;
+            *cause = RISCV_IOMMU_FQ_CAUSE_MSI_MISCONFIGURED;
+            return MEMTX_DECODE_ERROR;
         }
+        break;
+    case RISCV_IOMMU_MSI_PTE_M_MRIF:
+        break;
+    default:
+        *cause = RISCV_IOMMU_FQ_CAUSE_MSI_MISCONFIGURED;
+        return MEMTX_ACCESS_ERROR;
+    }
 
+    return MEMTX_OK;
+}
+
+/* Redirect MSI write for given GPA. */
+static MemTxResult riscv_iommu_msi_write(RISCVIOMMUState *s,
+    RISCVIOMMUContext *ctx, uint64_t gpa, uint64_t data,
+    unsigned size, MemTxAttrs attrs)
+{
+    MemTxResult res;
+    dma_addr_t addr;
+    uint64_t intn;
+    uint32_t n190;
+    uint64_t pte[2];
+    int fault_type = RISCV_IOMMU_FQ_TTYPE_UADDR_WR;
+    int cause;
+
+    res = riscv_iommu_msi_pte_fetch(s, ctx, gpa, pte, &cause);
+    if (res != MEMTX_OK) {
+        goto err;
+    }
+
+    if (get_field(pte[0], RISCV_IOMMU_MSI_PTE_M) ==
+        RISCV_IOMMU_MSI_PTE_M_BASIC) {
         /* MSI Pass-through mode */
         addr = PPN_PHYS(get_field(pte[0], RISCV_IOMMU_MSI_PTE_PPN));
 
@@ -732,13 +754,6 @@ static MemTxResult riscv_iommu_msi_write(RISCVIOMMUState *s,
         }
 
         return MEMTX_OK;
-    case RISCV_IOMMU_MSI_PTE_M_MRIF:
-        /* MRIF mode, continue. */
-        break;
-    default:
-        res = MEMTX_ACCESS_ERROR;
-        cause = RISCV_IOMMU_FQ_CAUSE_MSI_MISCONFIGURED;
-        goto err;
     }
 
     /*
