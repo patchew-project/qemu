@@ -3514,7 +3514,6 @@ run = configure_file(input: 'run.in',
                      configuration: run_config)
 run_command('chmod', 'a+x', run, check: true)
 
-hxtool = find_program('scripts/hxtool')
 shaderinclude = find_program('scripts/shaderinclude.py')
 qapi_gen = find_program('scripts/qapi-gen.py')
 qapi_gen_depends = [ meson.current_source_dir() / 'scripts/qapi/__init__.py',
@@ -3588,7 +3587,8 @@ foreach d : hx_headers
                 input: files(d[0]),
                 output: d[1],
                 capture: true,
-                command: [hxtool, '-h', '@INPUT0@'])
+                command: [python, files('scripts/hx-to-header.py'),
+                          '-h', '@INPUT0@'])
 endforeach
 genh += hxdep
 
