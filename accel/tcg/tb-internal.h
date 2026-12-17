@@ -47,6 +47,15 @@ void tb_unlock_pages(TranslationBlock *);
 #ifdef CONFIG_SOFTMMU
 void tb_invalidate_phys_range_fast(CPUState *cpu, ram_addr_t ram_addr,
                                    unsigned size, uintptr_t retaddr);
+
+/**
+ * tb_cleanup_page_locks() - perform page lock clean-up
+ *
+ * This should only be called when we exit the run-loop via a long
+ * jump and the normal unlocking isn't done.
+ */
+void tb_cleanup_page_locks(void);
+
 #endif /* CONFIG_SOFTMMU */
 
 bool tb_invalidate_phys_page_unwind(CPUState *cpu, tb_page_addr_t addr,

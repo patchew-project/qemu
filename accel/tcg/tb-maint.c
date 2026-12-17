@@ -1237,4 +1237,18 @@ void tb_invalidate_phys_range_fast(CPUState *cpu, ram_addr_t start,
     }
 }
 
+/*
+ * In system mode we have one tcg_ctx per thread and this is only
+ * called from a vCPU run loop that has longjmp'ed out.
+ */
+
+void tb_cleanup_page_locks(void)
+{
+    if (tcg_ctx->gen_tb) {
+        tb_unlock_pages(tcg_ctx->gen_tb);
+        tcg_ctx->gen_tb = NULL;
+    }
+    assert_no_pages_locked();
+}
+
 #endif /* CONFIG_USER_ONLY */
