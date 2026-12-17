@@ -2889,6 +2889,7 @@ M: Patrick Leis <venture@google.com>
 S: Maintained
 F: hw/i2c/i2c_mux_pca954x.c
 F: include/hw/i2c/i2c_mux_pca954x.h
+F: tests/qtest/pca9544-test.c
 
 pcf8574
 S: Orphan

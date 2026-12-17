@@ -37,6 +37,10 @@
 #define PCA9548_CHANNEL_COUNT 8
 #define PCA9545_CHANNEL_COUNT 4
 #define PCA9546_CHANNEL_COUNT 4
+#define PCA9544_CHANNEL_COUNT 4
+
+#define PCA9544A_CONTROL_WRITABLE 0x07
+#define PCA9544A_CONTROL_ENABLE 0x4
 
 /*
  * struct Pca954xState - The pca954x state object.
@@ -65,12 +69,15 @@ typedef struct Pca954xState {
  * @nchans: The number of i2c channels this device has.
  * @has_irq: Whether the part implements interrupt logic.
  * @parent_event: Hook for our parent event handler.
+ * @is_mux: Whether it is a mux or switch device.
  */
 typedef struct Pca954xClass {
     SMBusDeviceClass parent;
 
     uint8_t nchans;
     bool has_irq;
+
+    bool is_mux;
 
     int (*parent_event)(I2CSlave *s, enum i2c_event event);
 } Pca954xClass;
@@ -116,17 +123,27 @@ static bool pca954x_match(I2CSlave *candidate, uint8_t address,
     return broadcast;
 }
 
-static void pca954x_enable_channel(Pca954xState *s, uint8_t enable_mask)
+static void pca954x_enable_channel(Pca954xState *s, uint8_t control)
 {
     Pca954xClass *mc = PCA954X_GET_CLASS(s);
     int i;
 
+    if (mc->is_mux) {
+        uint8_t selected = control & (mc->nchans - 1);
+        bool enabled = control & PCA9544A_CONTROL_ENABLE;
+
+        for (i = 0; i < mc->nchans; i++) {
+            s->enabled[i] = enabled && i == selected;
+        }
+        return;
+    }
+
     /*
-     * For each channel, check if their bit is set in enable_mask and if yes,
+     * For each channel, check if their bit is set in control and if yes,
      * enable it, otherwise disable, hide it.
      */
     for (i = 0; i < mc->nchans; i++) {
-        s->enabled[i] = enable_mask & (1 << i);
+        s->enabled[i] = control & (1 << i);
     }
 }
 
@@ -134,7 +151,17 @@ static void pca954x_write(Pca954xState *s, uint8_t data)
 {
     Pca954xClass *c = PCA954X_GET_CLASS(s);
 
-    s->control = c->has_irq ? data & ((1 << c->nchans) - 1) : data;
+    uint8_t data_writable = data;
+
+    if (c->is_mux) {
+        data_writable = data & PCA9544A_CONTROL_WRITABLE;
+    }
+
+    if (c->has_irq) {
+        data_writable &= ((1 << c->nchans) - 1);
+    }
+
+    s->control = data_writable;
 
     trace_pca954x_write_bytes(data);
 }
@@ -209,6 +236,7 @@ static void pca954x_enter_reset(Object *obj, ResetType type)
     Pca954xState *s = PCA954X(obj);
     /* Reset will disable all channels. */
     pca954x_write(s, 0);
+
     s->int_status = 0;
     qemu_set_irq(s->int_out, 1); /* INT released */
 
@@ -222,6 +250,14 @@ I2CBus *pca954x_i2c_get_bus(I2CSlave *mux, uint8_t channel)
 
     g_assert(channel < pc->nchans);
     return pca954x->bus[channel];
+}
+
+static void pca9544_class_init(ObjectClass *klass, const void *data)
+{
+    Pca954xClass *s = PCA954X_CLASS(klass);
+    s->nchans = PCA9544_CHANNEL_COUNT;
+    s->has_irq = true;
+    s->is_mux = true;
 }
 
 static void pca9545_class_init(ObjectClass *klass, const void *data)
@@ -339,6 +375,11 @@ static const TypeInfo pca954x_info[] = {
         .class_size    = sizeof(Pca954xClass),
         .class_init    = pca954x_class_init,
         .abstract      = true,
+    },
+    {
+        .name          = TYPE_PCA9544,
+        .parent        = TYPE_PCA954X,
+        .class_init    = pca9544_class_init,
     },
     {
         .name          = TYPE_PCA9545,
