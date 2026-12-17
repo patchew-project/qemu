@@ -76,16 +76,14 @@ static gint cmp_access_count(gconstpointer a, gconstpointer b, gpointer d)
 static void plugin_exit(void *p)
 {
     g_autoptr(GString) report = g_string_new("Addr, RCPUs, Reads, WCPUs, Writes\n");
+    GList *counts, *sorted_counts, *it;
     int i;
-    GList *counts;
 
     counts = g_hash_table_get_values(pages);
-    if (counts && g_list_next(counts)) {
-        GList *it;
+    sorted_counts = g_list_sort_with_data(counts, cmp_access_count, NULL);
 
-        it = g_list_sort_with_data(counts, cmp_access_count, NULL);
-
-        for (i = 0; i < limit && it->next; i++, it = it->next) {
+    if (sorted_counts) {
+        for (i = 0, it = sorted_counts; i < limit && it; i++, it = it->next) {
             PageCounters *rec = (PageCounters *) it->data;
             g_string_append_printf(report,
                                    "0x%016"PRIx64", 0x%04x, %"PRId64
@@ -94,7 +92,7 @@ static void plugin_exit(void *p)
                                    rec->cpu_read, rec->reads,
                                    rec->cpu_write, rec->writes);
         }
-        g_list_free(it);
+        g_list_free(sorted_counts);
     }
 
     qemu_plugin_outs(report->str);
