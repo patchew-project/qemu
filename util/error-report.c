@@ -176,36 +176,52 @@ void loc_set_file(const char *fname, int lno)
 }
 
 /*
+ * Return the current location formatted as a string
+ */
+char *loc_as_string(const char *sep)
+{
+    GString *str = g_string_new("");
+    int i;
+    const char *const *argp;
+
+    switch (cur_loc->kind) {
+    case LOC_CMDLINE:
+        argp = cur_loc->ptr;
+        for (i = 0; i < cur_loc->num; i++) {
+            g_string_append_printf(str, "%s%s", sep, argp[i]);
+            sep = " ";
+        }
+        break;
+    case LOC_FILE:
+        g_string_append_printf(str, "%s", (const char *)cur_loc->ptr);
+        if (cur_loc->num) {
+            g_string_append_printf(str, ":%d", cur_loc->num);
+        }
+        break;
+    default:
+        break;
+    }
+
+    return g_string_free(str, FALSE);
+}
+
+/*
  * Print current location to current HMP monitor if we have one, else
  * to stderr.
  */
 static void print_loc(MonitorHMP *hmp)
 {
+    g_autofree const char *loc = NULL;
     const char *sep = "";
-    int i;
-    const char *const *argp;
 
     if (!hmp && g_get_prgname()) {
         fprintf(stderr, "%s:", g_get_prgname());
         sep = " ";
     }
-    switch (cur_loc->kind) {
-    case LOC_CMDLINE:
-        argp = cur_loc->ptr;
-        for (i = 0; i < cur_loc->num; i++) {
-            error_printf_hmp(hmp, "%s%s", sep, argp[i]);
-            sep = " ";
-        }
-        error_printf_hmp(hmp, ": ");
-        break;
-    case LOC_FILE:
-        error_printf_hmp(hmp, "%s:", (const char *)cur_loc->ptr);
-        if (cur_loc->num) {
-            error_printf_hmp(hmp, "%d:", cur_loc->num);
-        }
-        error_printf_hmp(hmp, " ");
-        break;
-    default:
+    loc = loc_as_string(sep);
+    if (loc && *loc) {
+        error_printf_hmp(hmp, "%s: ", loc);
+    } else {
         error_printf_hmp(hmp, "%s", sep);
     }
 }
