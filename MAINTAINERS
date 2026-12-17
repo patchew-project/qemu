@@ -2547,7 +2547,7 @@ F: docs/specs/iommu-testdev.rst
 
 vhost
 M: Michael S. Tsirkin <mst@redhat.com>
-R: Stefano Garzarella <sgarzare@redhat.com>
+R: Stefano Garzarella <sgarzare@osdev.it>
 S: Supported
 F: hw/*/*vhost*
 F: docs/system/devices/virtio/vhost-user*
@@ -2563,7 +2563,7 @@ F: tests/functional/x86_64/test_vhost_user_bridge.py
 
 vhost-user protocol
 M: Michael S. Tsirkin <mst@redhat.com>
-R: Stefano Garzarella <sgarzare@redhat.com>
+R: Stefano Garzarella <sgarzare@osdev.it>
 L: vhost-user@lists.linux.dev
 S: Supported
 F: docs/interop/vhost-user*
@@ -4211,7 +4211,7 @@ F: tests/uefi-test-tools/
 
 IGVM Firmware
 M: Gerd Hoffmann <kraxel@redhat.com>
-M: Stefano Garzarella <sgarzare@redhat.com>
+M: Stefano Garzarella <sgarzare@osdev.it>
 M: Ani Sinha <anisinha@redhat.com>
 S: Maintained
 F: backends/igvm*.c
@@ -4529,7 +4529,7 @@ F: block/win32-aio.c
 
 Linux io_uring
 M: Stefan Hajnoczi <stefanha@redhat.com>
-R: Stefano Garzarella <sgarzare@redhat.com>
+R: Stefano Garzarella <sgarzare@osdev.it>
 L: qemu-block@nongnu.org
 S: Maintained
 F: block/io_uring.c
