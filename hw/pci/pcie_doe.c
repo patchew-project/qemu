@@ -73,9 +73,7 @@ static bool pcie_doe_discovery(DOECap *doe_cap)
         rsp.next_index = index + 1;
     }
 
-    pcie_doe_set_rsp(doe_cap, &rsp);
-
-    return true;
+    return pcie_doe_set_rsp(doe_cap, &rsp);
 }
 
 static void pcie_doe_reset_write_mbox(DOECap *st)
@@ -146,12 +144,18 @@ void *pcie_doe_get_write_mbox_ptr(DOECap *doe_cap)
  * This might be called in self-defined handle_request() if a DOE response is
  * required in the corresponding protocol
  */
-void pcie_doe_set_rsp(DOECap *doe_cap, void *rsp)
+bool pcie_doe_set_rsp(DOECap *doe_cap, void *rsp)
 {
     uint32_t len = pcie_doe_get_obj_len(rsp);
 
+    if (doe_cap->read_mbox_len + len > PCI_DOE_DW_SIZE_MAX) {
+        return false;
+    }
+
     memcpy(doe_cap->read_mbox + doe_cap->read_mbox_len, rsp, len * DWORD_BYTE);
     doe_cap->read_mbox_len += len;
+
+    return true;
 }
 
 uint32_t pcie_doe_get_obj_len(void *obj)
