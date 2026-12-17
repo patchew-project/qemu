@@ -310,6 +310,16 @@ imx95_ccm_oscpll_write(uint32_t idx, const char *reg, uint64_t value) "oscpll[%u
 imx95_ccm_lpcg_read(uint32_t idx, const char *reg, uint64_t value) "lpcg[%u][%s] = 0x%"PRIx64
 imx95_ccm_lpcg_write(uint32_t idx, const char *reg, uint64_t value) "lpcg[%u][%s] <- 0x%"PRIx64
 
+# imx95_src.c
+imx95_src_read_gpr(uint64_t offset, uint32_t value) "gpr 0x%"PRIx64" value 0x%"PRIx32
+imx95_src_write_gpr(uint64_t offset, uint32_t value) "gpr 0x%"PRIx64" value 0x%"PRIx32
+imx95_src_read(int pd, uint64_t offset, uint32_t value) "pd %d reg 0x%"PRIx64" value 0x%"PRIx32
+imx95_src_write_pd(int pd, uint64_t offset, uint32_t value) "pd %d reg 0x%"PRIx64" value 0x%"PRIx32
+imx95_src_mem_read(int mem, uint64_t offset, uint32_t value) "mem %d reg 0x%"PRIx64" value 0x%"PRIx32
+imx95_src_mem_write(int mem, uint64_t offset, uint32_t value) "mem %d reg 0x%"PRIx64" value 0x%"PRIx32
+imx95_src_pwr_dom(int pd, const char *pwr) "Power Domain %d, %s"
+imx95_src_pwr_cpu(int cpu, const char *pwr, uint64_t addr) "CPU %d, %s (addr 0x%"PRIx64")"
+
 # iotkit-sysinfo.c
 iotkit_sysinfo_read(uint64_t offset, uint64_t data, unsigned size) "IoTKit SysInfo read: offset 0x%" PRIx64 " data 0x%" PRIx64 " size %u"
 iotkit_sysinfo_write(uint64_t offset, uint64_t data, unsigned size) "IoTKit SysInfo write: offset 0x%" PRIx64 " data 0x%" PRIx64 " size %u"
