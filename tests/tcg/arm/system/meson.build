@@ -51,6 +51,10 @@ tests += {
                '-T', files('test-armv6m-undef.ld')],
     'qemu_args': ['-M', 'microbit', qemu_base_args],
   },
+  'smc-cross-modify.c': {
+    'cflags': cflags,
+    'qemu_args': ['-smp', '4', qemu_def_args],
+  },
   'semiconsole.c': {
     'cflags': cflags,
     'qemu_args': ['-serial', 'none', '-chardev', 'stdio,mux=on,id=stdio0',

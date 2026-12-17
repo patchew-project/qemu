@@ -36,6 +36,15 @@ foreach t: tcg_tests['multiarch-softmmu']['tests']
   endforeach
 endforeach
 
+tests += {
+  'smc-cross-modify.c': {
+    'cflags': cflags,
+    'qemu_args': ['-smp', '4', qemu_def_args],
+    # _exit() can't report a status, so look for the failure instead
+    'wrapper': [prog_run_and_check_forbidden_output, 'FAIL'],
+  },
+}
+
 if 'qemu-system-loongarch64' in emulators
   tcg_tests += {
     'loongarch64-softmmu': {

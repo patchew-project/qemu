@@ -46,6 +46,10 @@ endforeach
 
 tests += {
   'mvc-smc.c': {'cflags': [cflags], 'qemu_args': qemu_args},
+  'smc-cross-modify.c': {
+    'cflags': [cflags],
+    'qemu_args': ['-smp', '4', qemu_args],
+  },
 }
 
 setup_asm = {'cflags': [asmflags], 'qemu_args': qemu_args}

@@ -39,6 +39,15 @@ tests += {
   },
 }
 
+minilib_dir = meson.current_source_dir() / '..' / '..' / 'minilib'
+tests += {
+  'smc-cross-modify.c': {
+    'cflags': cflags + ['-O2', '-I', minilib_dir,
+                        files(minilib_dir / 'printf.c')[0]],
+    'qemu_args': ['-smp', '4', qemu_args],
+  }
+}
+
 tests += {
   'test-rv128-mstatus.S': {
     'cflags': cflags,

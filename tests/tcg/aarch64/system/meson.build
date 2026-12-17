@@ -52,6 +52,10 @@ tests += {
   },
   'rme_gdi.c': {'cflags': cflags, 'qemu_args': qemu_def_args},
   'semiheap.c': {'cflags': cflags, 'qemu_args': qemu_def_args},
+  'smc-cross-modify.c': {
+    'cflags': cflags,
+    'qemu_args': ['-smp', '4', qemu_def_args],
+  },
   'semiconsole.c': {
     'cflags': cflags,
     'qemu_args': ['-serial', 'none', '-chardev', 'stdio,mux=on,id=stdio0',
