@@ -1295,6 +1295,10 @@ static bool victim_tlb_hit(CPUState *cpu, size_t mmu_idx, size_t index,
     return false;
 }
 
+/*
+ * Within a STORE_GUARD, any code pages invalidated here stay locked
+ * until the guard exits, see tb_invalidate_phys_range_fast.
+ */
 static void notdirty_write(CPUState *cpu, vaddr mem_vaddr, unsigned size,
                            CPUTLBEntryFull *full, uintptr_t retaddr)
 {
@@ -1767,6 +1771,9 @@ static void *atomic_mmu_lookup(CPUState *cpu, vaddr addr, MemOpIdx oi,
     bool did_tlb_fill = false;
 
     tcg_debug_assert(mmu_idx < NB_MMU_MODES);
+
+    /* Hold any code pages until the RMW is done, see ATOMIC_MMU_CLEANUP */
+    store_guard_lock(__FILE__, __LINE__);
 
     /* Adjust the given return address.  */
     retaddr -= GETPC_ADJ;
@@ -2649,6 +2656,7 @@ static void do_st_8(CPUState *cpu, MMULookupPageData *p, uint64_t val,
 static void do_st1_mmu(CPUState *cpu, vaddr addr, uint8_t val,
                        MemOpIdx oi, uintptr_t ra)
 {
+    STORE_GUARD();
     MMULookupLocals l;
     bool crosspage;
 
@@ -2662,6 +2670,7 @@ static void do_st1_mmu(CPUState *cpu, vaddr addr, uint8_t val,
 static void do_st2_mmu(CPUState *cpu, vaddr addr, uint16_t val,
                        MemOpIdx oi, uintptr_t ra)
 {
+    STORE_GUARD();
     MMULookupLocals l;
     bool crosspage;
     uint8_t a, b;
@@ -2685,6 +2694,7 @@ static void do_st2_mmu(CPUState *cpu, vaddr addr, uint16_t val,
 static void do_st4_mmu(CPUState *cpu, vaddr addr, uint32_t val,
                        MemOpIdx oi, uintptr_t ra)
 {
+    STORE_GUARD();
     MMULookupLocals l;
     bool crosspage;
 
@@ -2706,6 +2716,7 @@ static void do_st4_mmu(CPUState *cpu, vaddr addr, uint32_t val,
 static void do_st8_mmu(CPUState *cpu, vaddr addr, uint64_t val,
                        MemOpIdx oi, uintptr_t ra)
 {
+    STORE_GUARD();
     MMULookupLocals l;
     bool crosspage;
 
@@ -2727,6 +2738,7 @@ static void do_st8_mmu(CPUState *cpu, vaddr addr, uint64_t val,
 static void do_st16_mmu(CPUState *cpu, vaddr addr, Int128 val,
                         MemOpIdx oi, uintptr_t ra)
 {
+    STORE_GUARD();
     MMULookupLocals l;
     bool crosspage;
     uint64_t a, b;
@@ -2792,7 +2804,7 @@ static void do_st16_mmu(CPUState *cpu, vaddr addr, Int128 val,
 #define ATOMIC_NAME(X) \
     glue(glue(glue(cpu_atomic_ ## X, SUFFIX), END), _mmu)
 
-#define ATOMIC_MMU_CLEANUP
+#define ATOMIC_MMU_CLEANUP store_guard_unlock()
 
 #include "atomic_common.c.inc"
 

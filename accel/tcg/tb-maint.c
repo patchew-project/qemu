@@ -321,6 +321,50 @@ typedef int PageForEachNext;
 #define PAGE_FOR_EACH_TB(start, last, pagedesc, tb, n) \
     TB_FOR_EACH_TAGGED((pagedesc)->first_tb, tb, n, page_next)
 
+/*
+ * STORE_GUARD state, see include/exec/cputlb.h.
+ *
+ * Code pages invalidated by a store within a guard are held locked
+ * until the outermost guard exits, so no new translation can be made
+ * from them before the store has landed. Translation protects a page
+ * before reading it, so every store to a page we have translated from
+ * comes through here. Guards nest like rcu_read_lock().
+ */
+typedef struct StoreGuardState {
+    unsigned depth;
+    struct page_collection *held;
+#ifdef CONFIG_DEBUG_TCG
+    /* outermost guard */
+    const char *file;
+    int line;
+#endif
+} StoreGuardState;
+
+static __thread StoreGuardState store_guard;
+
+#ifdef CONFIG_DEBUG_TCG
+static void assert_no_held_pages(void)
+{
+    if (unlikely(store_guard.held)) {
+        error_report("code pages still held by STORE_GUARD @ %s:%d (depth %u)",
+                     store_guard.file, store_guard.line, store_guard.depth);
+        abort();
+    }
+}
+#endif
+
+void store_guard_lock(const char *file, int line)
+{
+    if (store_guard.depth++ > 0) {
+        return;
+    }
+#ifdef CONFIG_DEBUG_TCG
+    assert_no_held_pages();
+    store_guard.file = file;
+    store_guard.line = line;
+#endif
+}
+
 #ifdef CONFIG_DEBUG_TCG
 
 static __thread GHashTable *ht_pages_locked_debug;
@@ -372,6 +416,8 @@ static void do_assert_page_locked(const PageDesc *pd,
 
 void assert_no_pages_locked(void)
 {
+    assert_no_held_pages();
+
     ht_pages_locked_debug_init();
     g_assert(g_hash_table_size(ht_pages_locked_debug) == 0);
 }
@@ -629,10 +675,11 @@ static void page_collection_reset_and_relock(struct page_collection *set)
     q_tree_foreach(set->tree, page_entry_lock, NULL);
 }
 
-static struct page_collection *page_collection_lock(tb_page_addr_t start,
+static struct page_collection *page_collection_lock(struct page_collection *current,
+                                                    tb_page_addr_t start,
                                                     tb_page_addr_t last)
 {
-    struct page_collection *set = alloc_page_collection();
+    struct page_collection *set = current ? current : alloc_page_collection();
     tb_page_addr_t index;
     PageDesc *pd;
 
@@ -671,6 +718,30 @@ static void page_collection_unlock(struct page_collection *set)
     /* entries are unlocked and freed via page_entry_destroy */
     q_tree_destroy(set->tree);
     g_free(set);
+}
+
+static void store_guard_release(void)
+{
+    if (store_guard.held) {
+        page_collection_unlock(store_guard.held);
+        store_guard.held = NULL;
+    }
+}
+
+void store_guard_unlock(void)
+{
+    assert(store_guard.depth != 0);
+    if (--store_guard.depth > 0) {
+        return;
+    }
+    store_guard_release();
+}
+
+/* We longjmp'ed out of any guards, skipping their cleanup */
+static void store_guard_reset(void)
+{
+    store_guard.depth = 0;
+    store_guard_release();
 }
 
 /* Set to NULL all the 'first_tb' fields in all PageDescs. */
@@ -1177,7 +1248,10 @@ tb_invalidate_phys_page_range__locked(CPUState *cpu,
     }
 
     if (unlikely(current_tb_modified)) {
-        page_collection_unlock(pages);
+        /* held pages are released by cpu_exec_longjmp_cleanup */
+        if (pages != store_guard.held) {
+            page_collection_unlock(pages);
+        }
         /* Force execution of one insn next time.  */
         cpu->cflags_next_tb = 1 | CF_NOIRQ | curr_cflags(cpu);
         cpu_loop_exit_noexc(cpu);
@@ -1196,8 +1270,13 @@ void tb_invalidate_phys_range(CPUState *cpu, tb_page_addr_t start,
 {
     struct page_collection *pages;
     tb_page_addr_t index, index_last;
+    bool held = store_guard.held;
 
-    pages = page_collection_lock(start, last);
+    /*
+     * Callers here have already completed their write, so there is
+     * nothing to hold unless we are within a store holding pages.
+     */
+    pages = page_collection_lock(store_guard.held, start, last);
 
     index_last = last >> TARGET_PAGE_BITS;
     for (index = start >> TARGET_PAGE_BITS; index <= index_last; index++) {
@@ -1214,13 +1293,18 @@ void tb_invalidate_phys_range(CPUState *cpu, tb_page_addr_t start,
         tb_invalidate_phys_page_range__locked(cpu, pages, pd,
                                               page_start, page_last, 0);
     }
-    page_collection_unlock(pages);
+    if (!held) {
+        page_collection_unlock(pages);
+    }
 }
 
 /*
  * len must be <= 8 and start must be a multiple of len.
  * Called via softmmu_template.h when code areas are written to with
  * iothread mutex not held.
+ *
+ * Within a STORE_GUARD the pages are held until the guard exits,
+ * otherwise the store is assumed to have no window to protect.
  */
 void tb_invalidate_phys_range_fast(CPUState *cpu, ram_addr_t start,
                                    unsigned len, uintptr_t ra)
@@ -1229,11 +1313,22 @@ void tb_invalidate_phys_range_fast(CPUState *cpu, ram_addr_t start,
 
     if (p) {
         ram_addr_t last = start + len - 1;
-        struct page_collection *pages = page_collection_lock(start, last);
+        struct page_collection *pages;
+
+        if (store_guard.depth) {
+            store_guard.held = page_collection_lock(store_guard.held,
+                                                    start, last);
+            pages = store_guard.held;
+        } else {
+            pages = page_collection_lock(NULL, start, last);
+        }
 
         tb_invalidate_phys_page_range__locked(cpu, pages, p,
                                               start, last, ra);
-        page_collection_unlock(pages);
+
+        if (pages != store_guard.held) {
+            page_collection_unlock(pages);
+        }
     }
 }
 
@@ -1248,6 +1343,9 @@ void tb_cleanup_page_locks(void)
         tb_unlock_pages(tcg_ctx->gen_tb);
         tcg_ctx->gen_tb = NULL;
     }
+
+    store_guard_reset();
+
     assert_no_pages_locked();
 }
 

@@ -33,6 +33,57 @@ void tlb_reset_dirty_range_all(ram_addr_t start, ram_addr_t length);
 #endif
 
 /**
+ * STORE_GUARD:
+ *
+ * Mark the scope of a helper which stores to guest memory, whether via
+ * cpu_st*, atomics, or through a host address from a probe for
+ * MMU_DATA_STORE. Any code pages invalidated by those stores stay
+ * locked against new translations until the guard goes out of scope,
+ * so a stale TB can't be generated before the stores have landed.
+ *
+ * Guards nest like rcu_read_lock(); only the outermost releases. A
+ * longjmp out of the scope releases the pages in
+ * cpu_exec_longjmp_cleanup.
+ *
+ * Use STORE_GUARD() for the rest of the enclosing scope, or
+ * WITH_STORE_GUARD() { ... } for a block.
+ */
+#ifdef CONFIG_USER_ONLY
+static inline void store_guard_lock(const char *file, int line) { }
+static inline void store_guard_unlock(void) { }
+#else
+void store_guard_lock(const char *file, int line);
+void store_guard_unlock(void);
+#endif
+
+typedef void StoreGuardAuto;
+static inline StoreGuardAuto *store_guard_auto_lock(const char *file, int line)
+{
+    store_guard_lock(file, line);
+    /* Anything non-NULL causes the cleanup function to be called */
+    return (void *)(uintptr_t)0x1;
+}
+
+static inline void store_guard_auto_unlock(StoreGuardAuto *g)
+{
+    store_guard_unlock();
+}
+
+G_DEFINE_AUTOPTR_CLEANUP_FUNC(StoreGuardAuto, store_guard_auto_unlock)
+
+#define WITH_STORE_GUARD() \
+    WITH_STORE_GUARD_(glue(_store_guard_auto, __COUNTER__))
+
+#define WITH_STORE_GUARD_(var)                                          \
+    for (g_autoptr(StoreGuardAuto) var =                                \
+             store_guard_auto_lock(__FILE__, __LINE__);                 \
+         (var); store_guard_auto_unlock(var), (var) = NULL)
+
+#define STORE_GUARD()                                                   \
+    g_autoptr(StoreGuardAuto) glue(_store_guard_auto, __COUNTER__)      \
+        __attribute__((unused)) = store_guard_auto_lock(__FILE__, __LINE__)
+
+/**
  * tlb_set_page_full:
  * @cpu: CPU context
  * @mmu_idx: mmu index of the tlb to modify

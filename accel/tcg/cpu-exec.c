@@ -442,6 +442,8 @@ cpu_tb_exec(CPUState *cpu, TranslationBlock *itb, int *tb_exit)
     ret = tcg_qemu_tb_exec(cpu_env(cpu), tb_ptr);
     cpu->neg.can_do_io = true;
     qemu_plugin_disable_mem_helpers(cpu);
+    /* Exiting with STORE_GUARD held pages would be a bug */
+    assert_no_pages_locked();
     /*
      * TODO: Delay swapping back to the read-write region of the TB
      * until we actually need to modify the TB.  The read-only copy,
@@ -526,6 +528,7 @@ static void cpu_exec_longjmp_cleanup(CPUState *cpu)
     /*
      * For softmmu we need to release any page locks held for:
      *  - a tlb_fill fault during translation
+     *  - an unreleased store guard due to exception
      */
     tb_cleanup_page_locks();
 #endif
