@@ -300,6 +300,16 @@ imx31_ccm_write(const char *reg, uint32_t value) "reg[%s] <= 0x%" PRIx32
 imx95_analog_pll_read(int pll, uint64_t reg, uint32_t value)   "pll %d reg 0x%"PRIx64" value 0x%"PRIx32
 imx95_analog_pll_write(int pll, uint64_t reg, uint32_t value)  "pll %d reg 0x%"PRIx64" value 0x%"PRIx32
 
+# imx95_ccm.c
+imx95_ccm_clk_root_read(uint32_t idx, const char *reg, uint64_t value) "clk_root[%u][%s] = 0x%"PRIx64
+imx95_ccm_clk_root_write(uint32_t idx, const char *reg, uint64_t value) "clk_root[%u][%s] <- 0x%"PRIx64
+imx95_ccm_gpr_read(const char *type, uint32_t idx, const char *reg, uint64_t value) "GPR_%s%u%s = 0x%"PRIx64
+imx95_ccm_gpr_write(const char *type, uint32_t idx, const char *reg, uint64_t value) "GPR_%s%u%s <- 0x%"PRIx64
+imx95_ccm_oscpll_read(uint32_t idx, const char *reg, uint64_t value) "oscpll[%u][%s] = 0x%"PRIx64
+imx95_ccm_oscpll_write(uint32_t idx, const char *reg, uint64_t value) "oscpll[%u][%s] <- 0x%"PRIx64
+imx95_ccm_lpcg_read(uint32_t idx, const char *reg, uint64_t value) "lpcg[%u][%s] = 0x%"PRIx64
+imx95_ccm_lpcg_write(uint32_t idx, const char *reg, uint64_t value) "lpcg[%u][%s] <- 0x%"PRIx64
+
 # iotkit-sysinfo.c
 iotkit_sysinfo_read(uint64_t offset, uint64_t data, unsigned size) "IoTKit SysInfo read: offset 0x%" PRIx64 " data 0x%" PRIx64 " size %u"
 iotkit_sysinfo_write(uint64_t offset, uint64_t data, unsigned size) "IoTKit SysInfo write: offset 0x%" PRIx64 " data 0x%" PRIx64 " size %u"
