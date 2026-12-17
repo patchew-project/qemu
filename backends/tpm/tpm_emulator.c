@@ -47,6 +47,7 @@
 #include "qom/object.h"
 #include <poll.h>
 #include "chardev/char-socket.h"
+#include "qapi/qapi-events-tpm.h"
 
 #define TYPE_TPM_EMULATOR "tpm-emulator"
 OBJECT_DECLARE_SIMPLE_TYPE(TPMEmulator, TPM_EMULATOR)
@@ -94,6 +95,7 @@ struct TPMEmulator {
     QEMUTimer *ping_timer;
     bool ping_timer_enabled;
 
+    bool is_healthy;
     bool pending_stale_ping;
 };
 
@@ -315,13 +317,24 @@ static void tpm_emulator_ping_timer_cb(void *opaque)
     TPMEmulator *tpm_emu = TPM_EMULATOR(opaque);
     TPMBackend *tb = TPM_BACKEND(tpm_emu);
     Error *local_err = NULL;
+    int ret;
 
     if (!tpm_emu->ping_timer_enabled) {
         return;
     }
 
-    if (tpm_emulator_ping(tb, TPM_EMULATOR_PING_TIMEOUT_MS, &local_err) < 0) {
+    ret = tpm_emulator_ping(tb, TPM_EMULATOR_PING_TIMEOUT_MS, &local_err);
+    if (ret < 0) {
+        if (tpm_emu->is_healthy) {
+            tpm_emu->is_healthy = false;
+            qapi_event_send_tpm_health_changed(
+                tb->id, false, error_get_pretty(local_err));
+        }
         error_report_err(local_err);
+    } else if (!tpm_emu->is_healthy) {
+        tpm_emu->is_healthy = true;
+        qapi_event_send_tpm_health_changed(
+            tb->id, true, "swtpm responded to PTM_PING");
     }
 
     if (tpm_emu->ping_timer && tpm_emu->ping_timer_enabled) {
@@ -883,6 +896,7 @@ static int tpm_emulator_handle_device_opts(TPMEmulator *tpm_emu, QemuOpts *opts)
         goto err;
     }
 
+    tpm_emu->is_healthy = true;
     tpm_emulator_ping_timer_start(tpm_emu);
     return tpm_emulator_block_migration(tpm_emu);
 

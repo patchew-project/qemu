@@ -177,3 +177,58 @@
 ##
 { 'command': 'query-tpm', 'returns': ['TPMInfo'],
   'if': 'CONFIG_TPM' }
+
+##
+# @TPMHealthInfo:
+#
+# Health status of a TPM backend.
+#
+# @id: The TPM backend ID (e.g., "tpm0").
+#
+# @healthy: True if the TPM backend responded within timeout.
+#
+# @latency-ms: Round-trip ping time in milliseconds (when healthy).
+#
+# @error: Error description if @healthy is false.
+#
+# Since: 11.3
+##
+{ 'struct': 'TPMHealthInfo',
+  'data': { 'id': 'str',
+            'healthy': 'bool',
+            '*latency-ms': 'int',
+            '*error': 'str' },
+  'if': 'CONFIG_TPM' }
+
+##
+# @query-tpm-health:
+#
+# Actively ping all configured TPM backends and return health.
+#
+# @timeout-ms: Optional timeout in milliseconds (default: 1000).
+#
+# Returns: A list of @TPMHealthInfo objects.
+#
+# Since: 11.3
+##
+{ 'command': 'query-tpm-health',
+  'data': { '*timeout-ms': 'int' },
+  'returns': ['TPMHealthInfo'],
+  'if': 'CONFIG_TPM' }
+
+##
+# @TPM_HEALTH_CHANGED:
+#
+# Emitted when a TPM backend changes health state.
+#
+# @id: The TPM backend ID.
+#
+# @healthy: Current health state (false on timeout, true on recovery).
+#
+# @reason: Diagnostic message explaining the state transition.
+#
+# Since: 11.3
+##
+{ 'event': 'TPM_HEALTH_CHANGED',
+  'data': { 'id': 'str', 'healthy': 'bool', 'reason': 'str' },
+  'if': 'CONFIG_TPM' }

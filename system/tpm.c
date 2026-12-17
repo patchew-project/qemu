@@ -13,6 +13,7 @@
  */
 
 #include "qemu/osdep.h"
+#include "qemu/timer.h"
 
 #include "qapi/error.h"
 #include "qapi/qapi-commands-tpm.h"
@@ -207,6 +208,42 @@ TPMInfoList *qmp_query_tpm(Error **errp)
         QAPI_LIST_APPEND(tail, tpm_backend_query_tpm(drv));
     }
 
+    return head;
+}
+
+TPMHealthInfoList *qmp_query_tpm_health(bool has_timeout_ms,
+                                        int64_t timeout_ms,
+                                        Error **errp)
+{
+    TPMBackend *drv;
+    TPMHealthInfoList *head = NULL, **tail = &head;
+    int timeout = has_timeout_ms ? (int)timeout_ms : 1000;
+
+    if (timeout <= 0) {
+        error_setg(errp, "timeout-ms must be greater than 0");
+        return NULL;
+    }
+
+    QLIST_FOREACH(drv, &tpm_backends, list) {
+        Error *local_err = NULL;
+        TPMHealthInfo *info = g_new0(TPMHealthInfo, 1);
+        int64_t start_ns = qemu_clock_get_ns(QEMU_CLOCK_REALTIME);
+
+        info->id = g_strdup(drv->id);
+        if (tpm_backend_ping(drv, timeout, &local_err) == 0) {
+            int64_t elapsed_ns =
+                qemu_clock_get_ns(QEMU_CLOCK_REALTIME) - start_ns;
+            info->healthy = true;
+            info->has_latency_ms = true;
+            info->latency_ms = elapsed_ns / 1000000;
+        } else {
+            info->healthy = false;
+            info->error = g_strdup(error_get_pretty(local_err));
+            error_free(local_err);
+        }
+
+        QAPI_LIST_APPEND(tail, info);
+    }
     return head;
 }
 
