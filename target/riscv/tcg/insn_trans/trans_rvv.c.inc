@@ -1318,7 +1318,8 @@ static inline bool
 do_opivv_gvec(DisasContext *s, arg_rmrr *a, GVecGen3Fn *gvec_fn,
               gen_helper_gvec_4_ptr *fn)
 {
-    if (a->vm && s->vl_eq_vlmax && !(s->vta && s->lmul < 0)) {
+    if (a->vm && s->vl_eq_vlmax && s->vstart_eq_zero &&
+        !(s->vta && s->lmul < 0)) {
         gvec_fn(s->sew, vreg_ofs(s, a->rd),
                 vreg_ofs(s, a->rs2), vreg_ofs(s, a->rs1),
                 MAXSZ(s), MAXSZ(s));
@@ -1403,7 +1404,8 @@ static inline bool
 do_opivx_gvec(DisasContext *s, arg_rmrr *a, GVecGen2sFn *gvec_fn,
               gen_helper_opivx *fn)
 {
-    if (a->vm && s->vl_eq_vlmax && !(s->vta && s->lmul < 0)) {
+    if (a->vm && s->vl_eq_vlmax && s->vstart_eq_zero &&
+        !(s->vta && s->lmul < 0)) {
         TCGv_i64 src1 = tcg_temp_new_i64();
 
         tcg_gen_ext_tl_i64(src1, get_gpr(s, a->rs1, EXT_SIGN));
@@ -1554,7 +1556,8 @@ static inline bool
 do_opivi_gvec(DisasContext *s, arg_rmrr *a, GVecGen2iFn *gvec_fn,
               gen_helper_opivx *fn, imm_mode_t imm_mode)
 {
-    if (a->vm && s->vl_eq_vlmax && !(s->vta && s->lmul < 0)) {
+    if (a->vm && s->vl_eq_vlmax && s->vstart_eq_zero &&
+        !(s->vta && s->lmul < 0)) {
         gvec_fn(s->sew, vreg_ofs(s, a->rd), vreg_ofs(s, a->rs2),
                 extract_imm(s, a->rs1, imm_mode), MAXSZ(s), MAXSZ(s));
         finalize_rvv_inst(s);
@@ -1899,7 +1902,8 @@ static inline bool
 do_opivx_gvec_shift(DisasContext *s, arg_rmrr *a, GVecGen2sFn32 *gvec_fn,
                     gen_helper_opivx *fn)
 {
-    if (a->vm && s->vl_eq_vlmax && !(s->vta && s->lmul < 0)) {
+    if (a->vm && s->vl_eq_vlmax && s->vstart_eq_zero &&
+        !(s->vta && s->lmul < 0)) {
         TCGv_i32 src1 = tcg_temp_new_i32();
 
         tcg_gen_trunc_tl_i32(src1, get_gpr(s, a->rs1, EXT_NONE));
@@ -2150,7 +2154,7 @@ static bool trans_vmv_v_v(DisasContext *s, arg_vmv_v_v *a)
         vext_check_isa_ill(s) &&
         /* vmv.v.v has rs2 = 0 and vm = 1 */
         vext_check_sss(s, a->rd, a->rs1, 0, 1)) {
-        if (s->vl_eq_vlmax && !(s->vta && s->lmul < 0)) {
+        if (s->vl_eq_vlmax && s->vstart_eq_zero && !(s->vta && s->lmul < 0)) {
             tcg_gen_gvec_mov(s->sew, vreg_ofs(s, a->rd),
                              vreg_ofs(s, a->rs1),
                              MAXSZ(s), MAXSZ(s));
@@ -2184,7 +2188,7 @@ static bool trans_vmv_v_x(DisasContext *s, arg_vmv_v_x *a)
 
         s1 = get_gpr(s, a->rs1, EXT_SIGN);
 
-        if (s->vl_eq_vlmax && !(s->vta && s->lmul < 0)) {
+        if (s->vl_eq_vlmax && s->vstart_eq_zero && !(s->vta && s->lmul < 0)) {
             if (get_xl(s) == MXL_RV32 && s->sew == MO_64) {
                 TCGv_i64 s1_i64 = tcg_temp_new_i64();
                 tcg_gen_ext_tl_i64(s1_i64, s1);
@@ -2225,7 +2229,7 @@ static bool trans_vmv_v_i(DisasContext *s, arg_vmv_v_i *a)
         /* vmv.v.i has rs2 = 0 and vm = 1 */
         vext_check_ss(s, a->rd, 0, 1)) {
         int64_t simm = sextract64(a->rs1, 0, 5);
-        if (s->vl_eq_vlmax && !(s->vta && s->lmul < 0)) {
+        if (s->vl_eq_vlmax && s->vstart_eq_zero && !(s->vta && s->lmul < 0)) {
             tcg_gen_gvec_dup_imm(s->sew, vreg_ofs(s, a->rd),
                                  MAXSZ(s), MAXSZ(s), simm);
         } else {
@@ -2927,7 +2931,7 @@ static bool trans_vfmv_v_f(DisasContext *s, arg_vfmv_v_f *a)
 
         TCGv_i64 t1;
 
-        if (s->vl_eq_vlmax && !(s->vta && s->lmul < 0)) {
+        if (s->vl_eq_vlmax && s->vstart_eq_zero && !(s->vta && s->lmul < 0)) {
             t1 = tcg_temp_new_i64();
             /* NaN-box f[rs1] */
             do_nanbox(s, t1, cpu_fpr[a->rs1]);
@@ -3888,7 +3892,8 @@ static bool trans_vrgather_vx(DisasContext *s, arg_rmrr *a)
         return false;
     }
 
-    if (a->vm && s->vl_eq_vlmax && !(s->vta && s->lmul < 0)) {
+    if (a->vm && s->vl_eq_vlmax && s->vstart_eq_zero &&
+        !(s->vta && s->lmul < 0)) {
         int vlmax = vext_get_vlmax(s->cfg_ptr->vlenb, s->sew, s->lmul);
         TCGv_i64 dest = tcg_temp_new_i64();
 
@@ -3918,7 +3923,8 @@ static bool trans_vrgather_vi(DisasContext *s, arg_rmrr *a)
         return false;
     }
 
-    if (a->vm && s->vl_eq_vlmax && !(s->vta && s->lmul < 0)) {
+    if (a->vm && s->vl_eq_vlmax && s->vstart_eq_zero &&
+        !(s->vta && s->lmul < 0)) {
         int vlmax = vext_get_vlmax(s->cfg_ptr->vlenb, s->sew, s->lmul);
         if (a->rs1 >= vlmax) {
             tcg_gen_gvec_dup_imm(MO_64, vreg_ofs(s, a->rd),
