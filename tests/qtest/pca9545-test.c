@@ -55,6 +55,16 @@ static void test_channel_select(void *obj, void *data, QGuestAllocator *alloc)
     g_assert_cmphex(pca9545_get(dev), ==, 0x00);
 }
 
+static void test_last_byte_wins(void *obj, void *data, QGuestAllocator *alloc)
+{
+    QI2CDevice *dev = (QI2CDevice *)obj;
+
+    uint8_t buf[] = { 0x04, 0x05, 0x07 };
+
+    qi2c_send(dev, buf, sizeof(buf));
+    g_assert_cmphex(pca9545_get(dev), ==, 0x07);
+}
+
 /*
  * The interrupt status is reported in the upper nibble (INT3..INT0) and is
  * latched regardless of which channels are selected (PCA9545A Table 5).
@@ -110,6 +120,7 @@ static void pca9545_register_nodes(void)
     qos_node_consumes("pca9545", "i2c-bus", &opts);
 
     qos_add_test("channel-select", "pca9545", test_channel_select, NULL);
+    qos_add_test("last-byte-wins", "pca9545", test_last_byte_wins, NULL);
     qos_add_test("interrupt-status", "pca9545", test_interrupt_status, NULL);
     qos_add_test("interrupt-output", "pca9545", test_interrupt_output, NULL);
 }

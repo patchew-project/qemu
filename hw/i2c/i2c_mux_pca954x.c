@@ -64,12 +64,15 @@ typedef struct Pca954xState {
  * struct Pca954xClass - The pca954x class object.
  * @nchans: The number of i2c channels this device has.
  * @has_irq: Whether the part implements interrupt logic.
+ * @parent_event: Hook for our parent event handler.
  */
 typedef struct Pca954xClass {
     SMBusDeviceClass parent;
 
     uint8_t nchans;
     bool has_irq;
+
+    int (*parent_event)(I2CSlave *s, enum i2c_event event);
 } Pca954xClass;
 
 #define TYPE_PCA954X "pca954x"
@@ -123,11 +126,7 @@ static void pca954x_enable_channel(Pca954xState *s, uint8_t enable_mask)
      * enable it, otherwise disable, hide it.
      */
     for (i = 0; i < mc->nchans; i++) {
-        if (enable_mask & (1 << i)) {
-            s->enabled[i] = true;
-        } else {
-            s->enabled[i] = false;
-        }
+        s->enabled[i] = enable_mask & (1 << i);
     }
 }
 
@@ -136,7 +135,6 @@ static void pca954x_write(Pca954xState *s, uint8_t data)
     Pca954xClass *c = PCA954X_GET_CLASS(s);
 
     s->control = c->has_irq ? data & ((1 << c->nchans) - 1) : data;
-    pca954x_enable_channel(s, s->control);
 
     trace_pca954x_write_bytes(data);
 }
@@ -150,17 +148,7 @@ static int pca954x_write_data(SMBusDevice *d, uint8_t *buf, uint8_t len)
         return -1;
     }
 
-    /*
-     * len should be 1, because they write one byte to enable/disable channels.
-     */
-    if (len > 1) {
-        qemu_log_mask(LOG_GUEST_ERROR,
-            "%s: extra data after channel selection mask\n",
-            __func__);
-        return -1;
-    }
-
-    pca954x_write(s, buf[0]);
+    pca954x_write(s, buf[len - 1]);
     return 0;
 }
 
@@ -199,6 +187,23 @@ static void pca954x_irq_handler(void *opaque, int n, int level)
     qemu_set_irq(s->int_out, s->int_status == 0);
 }
 
+static int pca954x_event(I2CSlave *s, enum i2c_event event)
+{
+    Pca954xState *state = PCA954X(s);
+    Pca954xClass *mc = PCA954X_GET_CLASS(state);
+
+    int res = mc->parent_event(s, event);
+
+    /*
+     * When a channel is selected, it will become active after
+     * a STOP condition has been placed on the I2C-bus.
+     */
+    if (event == I2C_FINISH) {
+        pca954x_enable_channel(state, state->control);
+    }
+    return res;
+}
+
 static void pca954x_enter_reset(Object *obj, ResetType type)
 {
     Pca954xState *s = PCA954X(obj);
@@ -206,6 +211,8 @@ static void pca954x_enter_reset(Object *obj, ResetType type)
     pca954x_write(s, 0);
     s->int_status = 0;
     qemu_set_irq(s->int_out, 1); /* INT released */
+
+    pca954x_enable_channel(s, s->control);
 }
 
 I2CBus *pca954x_i2c_get_bus(I2CSlave *mux, uint8_t channel)
@@ -303,8 +310,13 @@ static void pca954x_class_init(ObjectClass *klass, const void *data)
     ResettableClass *rc = RESETTABLE_CLASS(klass);
     DeviceClass *dc = DEVICE_CLASS(klass);
     SMBusDeviceClass *k = SMBUS_DEVICE_CLASS(klass);
+    Pca954xClass *s = PCA954X_CLASS(klass);
+
+    /* hook our parent event handler */
+    s->parent_event = sc->event;
 
     sc->match_and_add = pca954x_match;
+    sc->event = pca954x_event;
 
     rc->phases.enter = pca954x_enter_reset;
 
