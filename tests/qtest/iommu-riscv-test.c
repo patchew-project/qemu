@@ -1,8 +1,8 @@
 /*
- * QTest testcase for RISC-V IOMMU with iommu-testdev
+ * QTest cases for the RISC-V IOMMU
  *
- * This QTest file is used to test the RISC-V IOMMU with iommu-testdev so that
- * we can test RISC-V IOMMU without any guest kernel or firmware.
+ * Use iommu-testdev and EDU to test translation without guest firmware or a
+ * guest kernel.
  *
  * Copyright (c) 2026 Chao Liu <chao.liu.zevorn@gmail.com>
  *
@@ -10,6 +10,7 @@
  */
 
 #include "qemu/osdep.h"
+#include "qemu/timer.h"
 #include "libqos/generic-pcihost.h"
 #include "hw/pci/pci_regs.h"
 #include "hw/misc/iommu-testdev.h"
@@ -24,6 +25,16 @@
 #define DBG_SUPERPAGE_SIZE      0x200000ull
 #define DBG_TRANSLATED_PA       0x90000000ull
 #define DBG_NESTED_GPA          0x200000ull
+
+/* EDU PCI identification and DMA registers. */
+#define EDU_VENDOR_ID          0x1234
+#define EDU_DEVICE_ID          0x11e8
+#define EDU_DMA_SRC            0x80
+#define EDU_DMA_DST            0x88
+#define EDU_DMA_COUNT          0x90
+#define EDU_DMA_CMD            0x98
+#define EDU_DMA_START          1
+#define EDU_DMA_BUFFER         0x40000
 
 /* RISC-V virt machine PCI configuration */
 #define RISCV_GPEX_PIO_BASE        0x3000000
@@ -157,15 +168,15 @@ static QPCIDevice *find_riscv_iommu_pci(QGenericPCIBus *gbus,
     return iommu_dev;
 }
 
-static QPCIDevice *find_iommu_testdev(QGenericPCIBus *gbus, QPCIBar *bar)
+static QPCIDevice *find_test_device(QGenericPCIBus *gbus, QPCIBar *bar,
+                                   uint16_t vendor, uint16_t device)
 {
     QPCIDevice *dev = NULL;
 
-    g_test_message("Searching for iommu-testdev (vendor=0x%04x, device=0x%04x)",
-                   IOMMU_TESTDEV_VENDOR_ID, IOMMU_TESTDEV_DEVICE_ID);
+    g_test_message("Searching for PCI device (vendor=0x%04x, device=0x%04x)",
+                   vendor, device);
 
-    qpci_device_foreach(&gbus->bus, IOMMU_TESTDEV_VENDOR_ID,
-                        IOMMU_TESTDEV_DEVICE_ID, save_fn, &dev);
+    qpci_device_foreach(&gbus->bus, vendor, device, save_fn, &dev);
     g_assert(dev);
 
     qpci_device_enable(dev);
@@ -175,17 +186,18 @@ static QPCIDevice *find_iommu_testdev(QGenericPCIBus *gbus, QPCIBar *bar)
     return dev;
 }
 
-static bool riscv_iommu_test_setup(RiscvIommuTestState *state)
+static bool riscv_iommu_test_setup_device(RiscvIommuTestState *state,
+                                        const char *device,
+                                        uint16_t vendor, uint16_t devid)
 {
     if (!qtest_has_machine("virt")) {
         g_test_skip("virt machine not available");
         return false;
     }
 
-    state->qts = qtest_init("-machine virt,acpi=off "
-                            "-cpu max -smp 1 -m 512 -net none "
-                            "-device riscv-iommu-pci "
-                            "-device iommu-testdev");
+    state->qts = qtest_initf("-machine virt,acpi=off "
+                             "-cpu max -smp 1 -m 512 -net none "
+                             "-device riscv-iommu-pci -device %s", device);
 
     qpci_init_generic(&state->gbus, state->qts, NULL, false);
     riscv_config_qpci_bus(&state->gbus);
@@ -193,10 +205,18 @@ static bool riscv_iommu_test_setup(RiscvIommuTestState *state)
     state->iommu_dev = find_riscv_iommu_pci(&state->gbus, &state->iommu_base);
     g_assert(state->iommu_dev);
 
-    state->testdev = find_iommu_testdev(&state->gbus, &state->testdev_bar);
+    state->testdev = find_test_device(&state->gbus, &state->testdev_bar,
+                                     vendor, devid);
     g_assert(state->testdev);
 
     return true;
+}
+
+static bool riscv_iommu_test_setup(RiscvIommuTestState *state)
+{
+    return riscv_iommu_test_setup_device(state, "iommu-testdev",
+                                        IOMMU_TESTDEV_VENDOR_ID,
+                                        IOMMU_TESTDEV_DEVICE_ID);
 }
 
 static void riscv_iommu_test_teardown(RiscvIommuTestState *state)
@@ -357,7 +377,7 @@ static void riscv_iommu_dbg_map_leaf(QTestState *qts, uint64_t l1_pa,
 }
 
 static uint64_t riscv_iommu_dbg_translate(RiscvIommuTestState *state,
-                                         uint64_t iova)
+                                         uint64_t iova, bool nw)
 {
     uint64_t request;
 
@@ -365,6 +385,9 @@ static uint64_t riscv_iommu_dbg_translate(RiscvIommuTestState *state,
                  state->iommu_base + RISCV_IOMMU_REG_TR_REQ_IOVA, iova);
     request = ((uint64_t)state->testdev->devfn << 40) |
               RISCV_IOMMU_TR_REQ_CTL_GO_BUSY;
+    if (nw) {
+        request |= RISCV_IOMMU_TR_REQ_CTL_NW;
+    }
     qtest_writeq(state->qts,
                  state->iommu_base + RISCV_IOMMU_REG_TR_REQ_CTL, request);
 
@@ -435,20 +458,186 @@ static void test_riscv_iommu_dbg(gconstpointer data)
      * choice to report the effective range returned by an uncached walk.
      * No DMA precedes these requests, and debug requests do not fill the IOTLB.
      */
-    response = riscv_iommu_dbg_translate(&state, iova);
+    response = riscv_iommu_dbg_translate(&state, iova, false);
     g_assert_cmphex(response, ==, cfg->expected_response);
 
     if (page_size > DBG_PAGE_SIZE) {
         /* Check both ends as well as the interior of the reported range. */
         iova &= ~(page_size - 1);
-        response = riscv_iommu_dbg_translate(&state, iova);
+        response = riscv_iommu_dbg_translate(&state, iova, false);
         g_assert_cmphex(response, ==, cfg->expected_response);
         response = riscv_iommu_dbg_translate(&state,
-                                            iova + page_size - DBG_PAGE_SIZE);
+                                            iova + page_size - DBG_PAGE_SIZE,
+                                            false);
         g_assert_cmphex(response, ==, cfg->expected_response);
     }
 
     riscv_iommu_test_teardown(&state);
+}
+
+static void riscv_iommu_warm_iotlb(RiscvIommuTestState *state, uint64_t iova)
+{
+    QPCIDevice *edu = state->testdev;
+    QPCIBar bar = state->testdev_bar;
+    QTestState *qts = state->qts;
+    uint64_t base = state->iommu_base;
+    uint64_t urq_counter = base + RISCV_IOMMU_REG_IOHPMCTR(0);
+    uint64_t miss_counter = base + RISCV_IOMMU_REG_IOHPMCTR(1);
+
+    qtest_writeq(qts, base + RISCV_IOMMU_REG_IOHPMEVT(0),
+                 RISCV_IOMMU_HPMEVENT_URQ);
+    qtest_writeq(qts, base + RISCV_IOMMU_REG_IOHPMEVT(1),
+                 RISCV_IOMMU_HPMEVENT_TLB_MISS);
+    g_assert_cmpuint(qtest_readq(qts, urq_counter), ==, 0);
+    g_assert_cmpuint(qtest_readq(qts, miss_counter), ==, 0);
+    qpci_io_writeq(edu, bar, EDU_DMA_SRC, iova);
+    qpci_io_writeq(edu, bar, EDU_DMA_DST, EDU_DMA_BUFFER);
+    qpci_io_writeq(edu, bar, EDU_DMA_COUNT, DMA_LEN);
+
+    /* Both reads reach the IOMMU, and only the first misses the IOTLB. */
+    for (unsigned i = 0; i < 2; i++) {
+        qpci_io_writeq(edu, bar, EDU_DMA_CMD, EDU_DMA_START);
+        qtest_clock_step(qts, 100 * SCALE_MS);
+        g_assert_cmphex(qpci_io_readq(edu, bar, EDU_DMA_CMD), ==, 0);
+        g_assert_cmpuint(qtest_readq(qts, urq_counter), ==, i + 1);
+        g_assert_cmpuint(qtest_readq(qts, miss_counter), ==, 1);
+    }
+}
+
+static void riscv_iommu_dbg_msi_map(QTestState *qts, QRIOMMUTransMode mode,
+                                    uint64_t iova, uint64_t gpa)
+{
+    uint64_t g_root = QRIOMMU_SPACE_OFFS + QRIOMMU_G_IOHGATP;
+    uint64_t g_l1 = g_root + 4 * DBG_PAGE_SIZE;
+    uint64_t dma_spa = DBG_TRANSLATED_PA + DBG_SUPERPAGE_SIZE;
+
+    /* Keep the next-level table outside the 16 KiB Sv39x4 root. */
+    qtest_memset(qts, g_root, 0, 4 * DBG_PAGE_SIZE);
+    qtest_memset(qts, g_l1, 0, DBG_PAGE_SIZE);
+    qtest_writeq(qts, g_root, ((g_l1 >> 12) << 10) | BIT_ULL(0));
+
+    /* Ordinary DMA reads can populate the IOTLB through the G-stage leaf. */
+    riscv_iommu_dbg_map_leaf(qts, g_l1, 0, gpa, dma_spa, DBG_SUPERPAGE_SIZE);
+
+    if (mode == QRIOMMU_TM_NESTED) {
+        uint64_t s_root = QRIOMMU_SPACE_OFFS + QRIOMMU_IOHGATP;
+        uint64_t s_l1 = QRIOMMU_SPACE_OFFS + QRIOMMU_L0_PTE_VAL;
+        uint64_t s_pte = s_root + (((iova >> 30) & 0x1ff) * sizeof(uint64_t));
+
+        /* Let the IOMMU fetch the S-stage tables through the G-stage. */
+        riscv_iommu_dbg_map_leaf(qts, g_l1, 0, 0, QRIOMMU_SPACE_OFFS,
+                                 DBG_SUPERPAGE_SIZE);
+        qtest_memset(qts, s_root, 0, DBG_PAGE_SIZE);
+        qtest_memset(qts, s_l1, 0, DBG_PAGE_SIZE);
+        qtest_writeq(qts, s_pte, ((QRIOMMU_L0_PTE_VAL >> 12) << 10) |
+                     BIT_ULL(0));
+        riscv_iommu_dbg_map_leaf(qts, s_l1, 0, iova, gpa,
+                                 DBG_SUPERPAGE_SIZE);
+    }
+}
+
+static void run_riscv_iommu_dbg_msi(QRIOMMUTransMode mode, bool warm_iotlb)
+{
+    RiscvIommuTestState state = { 0 };
+    const uint64_t msi_pt = DBG_TRANSLATED_PA + DBG_PAGE_SIZE;
+    const uint64_t mrif = msi_pt + DBG_PAGE_SIZE;
+    const uint64_t notice = mrif + DBG_PAGE_SIZE;
+    const uint64_t fq = QRIOMMU_SPACE_OFFS + QRIOMMU_FQ_BASE_ADDR;
+    const uint64_t gpa = DBG_NESTED_GPA;
+    const uint32_t basic_sentinel = 0x12345678;
+    uint64_t iova = mode == QRIOMMU_TM_G_STAGE_ONLY ?
+                    gpa : QRIOMMU_IOVA & ~(DBG_SUPERPAGE_SIZE - 1);
+    uint64_t dc, cap, msiptp, pte, fqt;
+    uint8_t mrif_before[512] = { 0 };
+    uint8_t mrif_after[sizeof(mrif_before)];
+    QTestState *qts;
+
+    if (warm_iotlb) {
+        if (!qtest_has_device("edu")) {
+            g_test_skip("EDU device not available");
+            return;
+        }
+        if (!riscv_iommu_test_setup_device(&state,
+                                          "edu,dma_mask=0xffffffffffffffff",
+                                          EDU_VENDOR_ID, EDU_DEVICE_ID)) {
+            return;
+        }
+    } else if (!riscv_iommu_test_setup(&state)) {
+        return;
+    }
+
+    qts = state.qts;
+    fqt = state.iommu_base + RISCV_IOMMU_REG_FQT;
+    cap = riscv_iommu_check(qts, state.iommu_base, mode);
+    g_assert(cap & RISCV_IOMMU_CAP_MSI_MRIF);
+    qriommu_build_translation(qts, mode, state.testdev->devfn);
+    riscv_iommu_dbg_msi_map(qts, mode, iova, gpa);
+
+    /* GPA bit 12 selects either a Basic or an MRIF interrupt file. */
+    dc = QRIOMMU_SPACE_OFFS + QRIOMMU_DC_BASE +
+         state.testdev->devfn * sizeof(struct riscv_iommu_dc);
+    msiptp = ((uint64_t)RISCV_IOMMU_DC_MSIPTP_MODE_FLAT << 60) |
+             (msi_pt >> 12);
+    qtest_writeq(qts, dc + offsetof(struct riscv_iommu_dc, msiptp), msiptp);
+    qtest_writeq(qts, dc + offsetof(struct riscv_iommu_dc, msi_addr_mask), 1);
+    qtest_writeq(qts, dc + offsetof(struct riscv_iommu_dc, msi_addr_pattern),
+                 gpa >> 12);
+
+    pte = ((DBG_TRANSLATED_PA >> 12) << 10) |
+          (RISCV_IOMMU_MSI_PTE_M_BASIC << 1) | RISCV_IOMMU_MSI_PTE_V;
+    qtest_writeq(qts, msi_pt, pte);
+    pte = ((mrif >> 9) << 7) |
+          (RISCV_IOMMU_MSI_PTE_M_MRIF << 1) | RISCV_IOMMU_MSI_PTE_V;
+    qtest_writeq(qts, msi_pt + 16, pte);
+    qtest_writeq(qts, msi_pt + 24, ((notice >> 12) << 10) | 1);
+    qtest_memwrite(qts, mrif, mrif_before, sizeof(mrif_before));
+    qtest_writel(qts, DBG_TRANSLATED_PA, basic_sentinel);
+    qtest_writel(qts, notice, 0);
+    qriommu_program_regs(qts, state.iommu_base);
+
+    if (warm_iotlb) {
+        g_assert(cap & RISCV_IOMMU_CAP_HPM);
+        riscv_iommu_warm_iotlb(&state, iova + DBG_PAGE_SIZE);
+        g_assert_cmpuint(qtest_readl(qts, fqt), ==, 0);
+    }
+
+    for (unsigned nw = 0; nw < 2; nw++) {
+        struct riscv_iommu_fq_record record;
+        uint64_t rec = fq + nw * QRIOMMU_FQ_ENTRY_SIZE;
+        uint64_t response;
+
+        response = riscv_iommu_dbg_translate(&state, iova + DBG_PAGE_SIZE, nw);
+        g_assert(response & RISCV_IOMMU_TR_RESPONSE_FAULT);
+        /* The PPN is unspecified on failure. Read CAUSE from the queue. */
+        g_assert_cmpuint(qtest_readl(qts, fqt), ==, nw + 1);
+        /* The model currently writes fault records in host byte order. */
+        qtest_memread(qts, rec, &record, sizeof(record));
+        g_assert_cmpuint(record.hdr & RISCV_IOMMU_FQ_HDR_CAUSE, ==,
+                         RISCV_IOMMU_FQ_CAUSE_TTYPE_BLOCKED);
+        g_assert_cmphex(record.hdr & RISCV_IOMMU_FQ_HDR_DID, ==,
+                         (uint64_t)state.testdev->devfn << 40);
+        g_assert_cmphex(record.iotval, ==, iova + DBG_PAGE_SIZE);
+
+        response = riscv_iommu_dbg_translate(&state, iova, nw);
+        g_assert_cmphex(response, ==, (DBG_TRANSLATED_PA >> 12) << 10);
+        g_assert_cmpuint(qtest_readl(qts, fqt), ==, nw + 1);
+    }
+    qtest_memread(qts, mrif, mrif_after, sizeof(mrif_after));
+    g_assert_cmpmem(mrif_after, sizeof(mrif_after),
+                    mrif_before, sizeof(mrif_before));
+    g_assert_cmphex(qtest_readl(qts, DBG_TRANSLATED_PA), ==, basic_sentinel);
+    g_assert_cmphex(qtest_readl(qts, notice), ==, 0);
+    riscv_iommu_test_teardown(&state);
+}
+
+static void test_riscv_iommu_dbg_msi(gconstpointer data)
+{
+    run_riscv_iommu_dbg_msi(GPOINTER_TO_UINT(data), false);
+}
+
+static void test_riscv_iommu_dbg_msi_cached(void)
+{
+    run_riscv_iommu_dbg_msi(QRIOMMU_TM_NESTED, true);
 }
 
 int main(int argc, char **argv)
@@ -462,6 +651,14 @@ int main(int argc, char **argv)
                    test_riscv_iommu_g_stage_only);
     qtest_add_func("/iommu-testdev/translation/ns-nested",
                    test_riscv_iommu_nested);
+    qtest_add_data_func("/iommu-testdev/debug/msi-g-stage",
+                        GUINT_TO_POINTER(QRIOMMU_TM_G_STAGE_ONLY),
+                        test_riscv_iommu_dbg_msi);
+    qtest_add_data_func("/iommu-testdev/debug/msi-nested",
+                        GUINT_TO_POINTER(QRIOMMU_TM_NESTED),
+                        test_riscv_iommu_dbg_msi);
+    qtest_add_func("/edu/debug/msi-nested-cached",
+                   test_riscv_iommu_dbg_msi_cached);
     for (unsigned i = 0; i < G_N_ELEMENTS(debug_tests); i++) {
         g_autofree char *path = g_strdup_printf("/iommu-testdev/debug/%s",
                                                debug_tests[i].name);

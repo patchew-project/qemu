@@ -276,10 +276,11 @@ static hwaddr riscv_iommu_napot_page_mask(hwaddr ppn, hwaddr addr, hwaddr *out)
  * @s        : IOMMU Device State
  * @ctx      : Translation context for device id and process address space id.
  * @iotlb    : translation data: physical address and access mode.
+ * @debug    : register-based debug translation request.
  * @return   : success or fault cause code.
  */
 static int riscv_iommu_spa_fetch(RISCVIOMMUState *s, RISCVIOMMUContext *ctx,
-    IOMMUTLBEntry *iotlb)
+    IOMMUTLBEntry *iotlb, bool debug)
 {
     IOMMUAccessFlags trans_perm = IOMMU_NONE;
     dma_addr_t addr, base;
@@ -314,17 +315,10 @@ static int riscv_iommu_spa_fetch(RISCVIOMMUState *s, RISCVIOMMUContext *ctx,
     en_g = gatp != RISCV_IOMMU_DC_IOHGATP_MODE_BARE;
 
     /*
-     * Early check for MSI address match when IOVA == GPA.
-     * Note that the (!en_s) condition means that the MSI
-     * page table may only be used when guest pages are
-     * mapped using the g-stage page table, whether single-
-     * or two-stage paging is enabled. It's unavoidable though,
-     * because the spec mandates that we do a first-stage
-     * translation before we check the MSI page table, which
-     * means we can't do an early MSI check unless we have
-     * strictly !en_s.
+     * When first-stage translation is Bare, the IOVA is already the GPA.
+     * Otherwise check for an MSI match after the first-stage walk.
      */
-    if (!en_s && (req_perm & IOMMU_WO) &&
+    if (!en_s && (debug || (req_perm & IOMMU_WO)) &&
         riscv_iommu_msi_check(s, ctx, iotlb->iova)) {
         iotlb->target_as = &s->trap_as;
         iotlb->translated_addr = iotlb->iova;
@@ -553,9 +547,9 @@ static int riscv_iommu_spa_fetch(RISCVIOMMUState *s, RISCVIOMMUContext *ctx,
             iotlb->translated_addr = base;
 
             /* Check MSI GPA address match */
-            if (pass == S_STAGE && (req_perm & IOMMU_WO) &&
+            if (pass == S_STAGE && (debug || (req_perm & IOMMU_WO)) &&
                 riscv_iommu_msi_check(s, ctx, base)) {
-                /* Trap MSI writes and return GPA address. */
+                /* Return the GPA for MSI writes and debug requests. */
                 iotlb->target_as = &s->trap_as;
                 iotlb->addr_mask = ~TARGET_PAGE_MASK;
                 return 0;
@@ -718,6 +712,30 @@ static MemTxResult riscv_iommu_msi_pte_fetch(RISCVIOMMUState *s,
     }
 
     return MEMTX_OK;
+}
+
+/* Resolve a virtual interrupt file for a register-based debug request. */
+static int riscv_iommu_msi_debug(RISCVIOMMUState *s,
+                                 RISCVIOMMUContext *ctx, IOMMUTLBEntry *iotlb)
+{
+    uint64_t gpa = iotlb->translated_addr;
+    uint64_t pte[2];
+    int cause;
+
+    if (riscv_iommu_msi_pte_fetch(s, ctx, gpa, pte, &cause) != MEMTX_OK) {
+        return cause;
+    }
+
+    if (get_field(pte[0], RISCV_IOMMU_MSI_PTE_M) ==
+        RISCV_IOMMU_MSI_PTE_M_MRIF) {
+        return RISCV_IOMMU_FQ_CAUSE_TTYPE_BLOCKED;
+    }
+
+    iotlb->target_as = s->target_as;
+    iotlb->translated_addr =
+        PPN_PHYS(get_field(pte[0], RISCV_IOMMU_MSI_PTE_PPN)) |
+        (gpa & ~TARGET_PAGE_MASK);
+    return 0;
 }
 
 /* Redirect MSI write for given GPA. */
@@ -1746,11 +1764,12 @@ static RISCVIOMMUTransTag riscv_iommu_get_transtag(RISCVIOMMUContext *ctx)
 }
 
 static int riscv_iommu_translate(RISCVIOMMUState *s, RISCVIOMMUContext *ctx,
-    IOMMUTLBEntry *iotlb, bool enable_cache)
+    IOMMUTLBEntry *iotlb, bool debug)
 {
     RISCVIOMMUTransTag transtag = riscv_iommu_get_transtag(ctx);
     RISCVIOMMUEntry *iot;
     IOMMUAccessFlags perm = IOMMU_NONE;
+    bool enable_cache = !debug && s->iot_limit > 0;
     bool enable_pid;
     bool enable_pri;
     hwaddr phys = 0;
@@ -1773,13 +1792,20 @@ static int riscv_iommu_translate(RISCVIOMMUState *s, RISCVIOMMUContext *ctx,
         }
     }
 
-    qemu_mutex_lock(&s->iot_lock);
-    iot = riscv_iommu_iot_lookup(ctx, s->iot_cache, iotlb->iova, transtag);
-    if (iot) {
-        perm = iot->perm;
-        phys = iot->phys;
+    /*
+     * Cached DMA translations lack the GPA needed to identify a virtual
+     * interrupt file. Walk again for debug requests with MSI translation.
+     */
+    if (!debug || get_field(ctx->msiptp, RISCV_IOMMU_DC_MSIPTP_MODE) !=
+                  RISCV_IOMMU_DC_MSIPTP_MODE_FLAT) {
+        qemu_mutex_lock(&s->iot_lock);
+        iot = riscv_iommu_iot_lookup(ctx, s->iot_cache, iotlb->iova, transtag);
+        if (iot) {
+            perm = iot->perm;
+            phys = iot->phys;
+        }
+        qemu_mutex_unlock(&s->iot_lock);
     }
-    qemu_mutex_unlock(&s->iot_lock);
     if (perm != IOMMU_NONE) {
         iotlb->translated_addr = PPN_PHYS(phys);
         iotlb->addr_mask = ~TARGET_PAGE_MASK;
@@ -1791,10 +1817,14 @@ static int riscv_iommu_translate(RISCVIOMMUState *s, RISCVIOMMUContext *ctx,
     riscv_iommu_hpm_incr_ctr(s, ctx, RISCV_IOMMU_HPMEVENT_TLB_MISS);
 
     /* Translate using device directory / page table information. */
-    fault = riscv_iommu_spa_fetch(s, ctx, iotlb);
+    fault = riscv_iommu_spa_fetch(s, ctx, iotlb, debug);
 
     if (!fault && iotlb->target_as == &s->trap_as) {
-        /* Do not cache trapped MSI translations */
+        /* Keep trapped MSI translations out of the IOTLB. */
+        if (debug) {
+            /* Resolve the MSI PTE without delivering an MSI. */
+            fault = riscv_iommu_msi_debug(s, ctx, iotlb);
+        }
         goto done;
     }
 
@@ -2285,7 +2315,7 @@ static void riscv_iommu_process_dbg(RISCVIOMMUState *s)
             .addr_mask = ~0,
             .target_as = NULL,
         };
-        int fault = riscv_iommu_translate(s, ctx, &iotlb, false);
+        int fault = riscv_iommu_translate(s, ctx, &iotlb, true);
         if (fault) {
             iova = RISCV_IOMMU_TR_RESPONSE_FAULT | (((uint64_t) fault) << 10);
         } else {
@@ -2945,8 +2975,7 @@ static IOMMUTLBEntry riscv_iommu_memory_region_translate(
         /* Translation disabled or invalid. */
         iotlb.addr_mask = 0;
         iotlb.perm = IOMMU_NONE;
-    } else if (riscv_iommu_translate(as->iommu, ctx, &iotlb,
-                                     as->iommu->iot_limit > 0)) {
+    } else if (riscv_iommu_translate(as->iommu, ctx, &iotlb, false)) {
         /* Translation disabled or fault reported. */
         iotlb.addr_mask = 0;
         iotlb.perm = IOMMU_NONE;
