@@ -14,6 +14,7 @@
 #define QEMU_ERROR_REPORT_H
 
 #include "qemu/location.h"
+#include "qemu/message-format.h"
 
 int error_vprintf(const char *fmt, va_list ap) G_GNUC_PRINTF(1, 0);
 int error_printf(const char *fmt, ...) G_GNUC_PRINTF(1, 2);
@@ -30,6 +31,8 @@ bool error_report_once_cond(bool *printed, const char *fmt, ...)
     G_GNUC_PRINTF(2, 3);
 bool warn_report_once_cond(bool *printed, const char *fmt, ...)
     G_GNUC_PRINTF(2, 3);
+
+void error_set_format(QMessageFormat *format);
 
 void error_init(const char *argv0);
 
@@ -58,11 +61,6 @@ void error_init(const char *argv0);
 extern bool message_with_timestamp;
 extern bool error_with_guestname;
 extern const char *error_guest_name;
-
-/*
- * Return current datetime in ISO 8601 format.
- * Caller is responsible to g_free() the returned string.
- */
-char *real_time_iso8601(void);
+extern QMessageFormat *error_format;
 
 #endif

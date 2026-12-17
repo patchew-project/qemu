@@ -102,7 +102,8 @@ static void do_write_log_timestamps(Chardev *s, const uint8_t *buf, size_t len)
 
         if (s->log_line_start) {
             if (!timestr) {
-                timestr = real_time_iso8601();
+                g_autoptr(GDateTime) dt = g_date_time_new_now_utc();
+                timestr = g_date_time_format_iso8601(dt);
             }
             do_write_log(s, (const uint8_t *)timestr, strlen(timestr));
             do_write_log(s, (const uint8_t *)" ", 1);

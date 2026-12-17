@@ -248,7 +248,7 @@ void monitor_flush(Monitor *mon)
 }
 
 /* flush at every end of line */
-int monitor_puts_locked(Monitor *mon, const char *str)
+int monitor_puts_len_locked(Monitor *mon, const char *str, size_t len)
 {
     int i;
     char c;
@@ -267,10 +267,21 @@ int monitor_puts_locked(Monitor *mon, const char *str)
     return i;
 }
 
+int monitor_puts_locked(Monitor *mon, const char *str)
+{
+    return monitor_puts_len_locked(mon, str, strlen(str));
+}
+
+int monitor_puts_len(Monitor *mon, const char *str, size_t len)
+{
+    QEMU_LOCK_GUARD(&mon->mon_lock);
+    return monitor_puts_len_locked(mon, str, len);
+}
+
 int monitor_puts(Monitor *mon, const char *str)
 {
     QEMU_LOCK_GUARD(&mon->mon_lock);
-    return monitor_puts_locked(mon, str);
+    return monitor_puts_len_locked(mon, str, strlen(str));
 }
 
 static MonitorQAPIEventConf monitor_qapi_event_conf[QAPI_EVENT__MAX] = {

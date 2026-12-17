@@ -38,9 +38,11 @@ int monitor_get_fd(Monitor *mon, const char *fdname, Error **errp);
 int monitor_fd_param(Monitor *mon, const char *fdname, Error **errp);
 
 int monitor_puts(Monitor *mon, const char *str);
+int monitor_puts_len(Monitor *mon, const char *str, size_t len);
 void monitor_flush(Monitor *mon);
 
 int monitor_puts_locked(Monitor *mon, const char *str);
+int monitor_puts_len_locked(Monitor *mon, const char *str, size_t len);
 void monitor_flush_locked(Monitor *mon);
 
 AddfdInfo *monitor_fdset_add_fd(int fd, bool has_fdset_id, int64_t fdset_id,
