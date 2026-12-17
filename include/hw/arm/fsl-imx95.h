@@ -1,0 +1,361 @@
+/*
+ * i.MX 95 SoC Definitions
+ *
+ * Copyright 2025 NXP
+ *
+ * Author: Simona Toaca, <simona.toaca@nxp.com>
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+#ifndef FSL_IMX95_H
+#define FSL_IMX95_H
+
+#include "cpu.h"
+#include "hw/cpu/cluster.h"
+#include "hw/arm/armv7m.h"
+#include "hw/core/qdev-clock.h"
+#include "hw/char/imx_lpuart.h"
+#include "hw/intc/arm_gicv3_common.h"
+#include "hw/intc/armv7m_nvic.h"
+#include "hw/misc/imx95_analog.h"
+#include "hw/misc/imx95_src.h"
+#include "hw/misc/imx95_ccm.h"
+#include "hw/misc/imx_mu.h"
+#include "hw/core/or-irq.h"
+#include "hw/sd/sdhci.h"
+#include "hw/watchdog/imx_lpwdog.h"
+#include "hw/core/sysbus.h"
+#include "qom/object.h"
+#include "qemu/units.h"
+
+#define TYPE_FSL_IMX95 "fsl-imx95"
+OBJECT_DECLARE_SIMPLE_TYPE(FslImx95State, FSL_IMX95)
+
+#define FSL_IMX95_RAM_START        0x80000000
+#define FSL_IMX95_RAM_SIZE_MAX     (8 * GiB)
+
+#define FSL_IMX95_SM_LOAD_ADDR_M33      (0x1FFC0000)
+#define FSL_IMX95_SM_LOAD_ADDR_A55      (0x201C0000)
+#define FSL_IMX95_ATF_LOAD_ADDR         (0x8A200000)
+#define FSL_IMX95_KERNEL_LOAD_ADDR      (0x90800000)
+#define FSL_IMX95_ROOTFS_ADDR           (0xC0000000)
+
+#define FSL_IMX95_M33_CODE_TCM_START    0x20180000
+#define FSL_IMX95_M33_BOOT_ROM_START    FSL_IMX95_M33_A55_MEM_OFFSET
+
+enum FslImx9Configuration {
+    FSL_IMX95_NUM_CPUS         = 6,
+    FSL_IMX95_NUM_IRQS         = 384,
+    FSL_IMX95_NUM_LPUARTS      = 8,
+    FSL_IMX95_NUM_USDHCS       = 3,
+    FSL_IMX95_NUM_LPWDTS       = 5,
+    FSL_IMX95_NUM_MUS          = 8,
+};
+
+#define FSL_IMX95_NS_S_OFFSET (0x10000000)
+
+enum ARMSecurityState {
+    NS,
+    S,
+    N_SEC_STATES
+};
+
+enum FslImx95Core {
+    M,
+    A,
+    N_CORES
+};
+
+struct FslImx95State {
+    SysBusDevice       parent_obj;
+
+    CPUClusterState    a_cluster, m_cluster;
+    ARMCPU             cpu[FSL_IMX95_NUM_CPUS];
+    ARMv7MState        m33_core;
+
+    Clock              *m_sysclk;
+    Clock              *sysclk;
+    GICv3State         gic;
+    IMX95CCMState      ccm;
+    IMXMUState         mu[FSL_IMX95_NUM_MUS];
+    IMX95AnalogState   analog;
+    IMX95SRCState      src;
+    IMXLpuartState     uart[FSL_IMX95_NUM_LPUARTS];
+    SDHCIState         usdhc[FSL_IMX95_NUM_USDHCS];
+    IMXLpWdtState      wdt[FSL_IMX95_NUM_LPWDTS];
+
+    MemoryRegion       dsi[N_SEC_STATES];
+    MemoryRegion       isi[N_SEC_STATES];
+    MemoryRegion       noc_camera[N_SEC_STATES];
+    MemoryRegion       blk_ctrl_display[N_SEC_STATES];
+    MemoryRegion       vfccu[N_SEC_STATES];
+    MemoryRegion       vfccu_fault_handler_0[N_SEC_STATES];
+    MemoryRegion       trdc_mgr1[N_SEC_STATES];
+    MemoryRegion       trdc_mc1[N_SEC_STATES];
+    MemoryRegion       sema42_2[N_SEC_STATES];
+    MemoryRegion       bbnsm[N_SEC_STATES];
+    MemoryRegion       blk_ctrl_aon_s[N_SEC_STATES];
+    MemoryRegion       gpc[N_SEC_STATES];
+    MemoryRegion       edma3_1[N_SEC_STATES], edma5_2[N_SEC_STATES];
+    MemoryRegion       ocram[N_SEC_STATES];
+    MemoryRegion       ddrc[N_SEC_STATES];
+    MemoryRegion       fuses[N_SEC_STATES];
+    MemoryRegion       blk_ctrl_wakeup[N_SEC_STATES];
+
+    MemoryRegion       m33_rom[N_CORES][N_SEC_STATES];
+    MemoryRegion       m33_code_tcm[N_CORES][N_SEC_STATES];
+    MemoryRegion       m33_sys_tcm[N_CORES][N_SEC_STATES];
+};
+
+enum FslImx9MemoryRegions {
+    FSL_IMX95_DRAM,
+    FSL_IMX95_M33_BOOT_ROM,
+    FSL_IMX95_M33_CODE_TCM,
+    FSL_IMX95_M33_SYSTEM_TCM,
+    FSL_IMX95_M7_ITCM,
+    FSL_IMX95_OCRAM,
+    FSL_IMX95_EDMA_5_2,
+    FSL_IMX95_BLKCTRL_WAKEUPMIX1,
+    FSL_IMX95_LPWDOG_3,
+    FSL_IMX95_LPWDOG_4,
+    FSL_IMX95_LPWDOG_5,
+    FSL_IMX95_LPI2C_3,
+    FSL_IMX95_LPI2C_4,
+    FSL_IMX95_LPSPI_3,
+    FSL_IMX95_LPSPI_4,
+    FSL_IMX95_LPUART_3,
+    FSL_IMX95_LPUART_4,
+    FSL_IMX95_LPUART_5,
+    FSL_IMX95_LPUART_6,
+    FSL_IMX95_LPUART_7,
+    FSL_IMX95_LPUART_8,
+    FSL_IMX95_LPI2C_5,
+    FSL_IMX95_LPI2C_6,
+    FSL_IMX95_LPI2C_7,
+    FSL_IMX95_LPI2C_8,
+    FSL_IMX95_LPSPI_5,
+    FSL_IMX95_LPSPI_6,
+    FSL_IMX95_LPSPI_7,
+    FSL_IMX95_LPSPI_8,
+    FSL_IMX95_WAKEUP_TRDC_MGR_3,
+    FSL_IMX95_USDHC_1,
+    FSL_IMX95_USDHC_2,
+    FSL_IMX95_USDHC_3,
+    FSL_IMX95_ELE_ISP_AP,
+    FSL_IMX95_GPIO2,
+    FSL_IMX95_GPIO3,
+    FSL_IMX95_GPIO4,
+    FSL_IMX95_GPIO5,
+    FSL_IMX95_NOC_MAIN,
+    FSL_IMX95_EDMA_3_1,
+    FSL_IMX95_BLKCTRL_NS_AON_1,
+    FSL_IMX95_SYS_CTR_CTRLBASE,
+    FSL_IMX95_SYS_CTR_CMPBASE,
+    FSL_IMX95_SYS_CTR_RDBASE,
+    FSL_IMX95_LPWDOG_1,
+    FSL_IMX95_LPWDOG_2,
+    FSL_IMX95_LPI2C_1,
+    FSL_IMX95_LPI2C_2,
+    FSL_IMX95_LPUART_1,
+    FSL_IMX95_LPSPI_1,
+    FSL_IMX95_LPSPI_2,
+    FSL_IMX95_LPUART_2,
+    FSL_IMX95_IOMUXC_1,
+    FSL_IMX95_M33_CACHE_CTRL,
+    FSL_IMX95_ADC_1,
+    FSL_IMX95_EIM_A,
+    FSL_IMX95_ERM_A,
+    FSL_IMX95_AON_TRDC_MGR1,
+    FSL_IMX95_AON_TRDC_MC1,
+    FSL_IMX95_LPTPM_1,
+    FSL_IMX95_LPTPM_2,
+    FSL_IMX95_LPTPM_3,
+    FSL_IMX95_LPTPM_4,
+    FSL_IMX95_LPTPM_5,
+    FSL_IMX95_LPTPM_6,
+    FSL_IMX95_VFCCU,
+    FSL_IMX95_VFCCU_FH0,
+    FSL_IMX95_MU_1_A,
+    FSL_IMX95_MU_1_B,
+    FSL_IMX95_MU_2_A,
+    FSL_IMX95_MU_2_B,
+    FSL_IMX95_MU_3_A,
+    FSL_IMX95_MU_3_B,
+    FSL_IMX95_MU_4_A,
+    FSL_IMX95_MU_4_B,
+    FSL_IMX95_MU_5_A,
+    FSL_IMX95_MU_5_B,
+    FSL_IMX95_MU_6_A,
+    FSL_IMX95_MU_6_B,
+    FSL_IMX95_MU_7_A,
+    FSL_IMX95_MU_7_B,
+    FSL_IMX95_MU_8_A,
+    FSL_IMX95_MU_8_B,
+    FSL_IMX95_SEMA42_2,
+    FSL_IMX95_WAKEUP_TRDC_MGR_2,
+    FSL_IMX95_WAKEUP_TRDC_MEM_CHECK_2,
+    FSL_IMX95_BBNSM,
+    FSL_IMX95_CCM,
+    FSL_IMX95_SRC,
+    FSL_IMX95_GPC,
+    FSL_IMX95_ANA_PLLS,
+    FSL_IMX95_BLKCTRL_S_AON_2,
+    FSL_IMX95_FUSES,
+    FSL_IMX95_V2X,
+    FSL_IMX95_GPIO1,
+    FSL_IMX95_FLEXSPI_1_RX_FIFO,
+    FSL_IMX95_FLEXSPI_1_TX_FIFO,
+    FSL_IMX95_ELE_AHB_TARGET,
+    FSL_IMX95_GIC_DIST,
+    FSL_IMX95_GIC_MSI,
+    FSL_IMX95_GIC_REDIST,
+    FSL_IMX95_AIPS4,
+    FSL_IMX95_M7_CPUWAIT,
+    FSL_IMX95_M7_LSTCU,
+    FSL_IMX95_M7_EIM,
+    FSL_IMX95_M7_ERM,
+    FSL_IMX95_M7_CMU1,
+    FSL_IMX95_M7_CMU2,
+    FSL_IMX95_M7_MCM,
+    FSL_IMX95_A55_CPUWAIT,
+    FSL_IMX95_A55_TEMPSENSE,
+    FSL_IMX95_NPU_LSTCU,
+    FSL_IMX95_NPU_EIM,
+    FSL_IMX95_NPU_ERM,
+    FSL_IMX95_NEUTRON_SRAM,
+    FSL_IMX95_NEUTRON_CTRL,
+    FSL_IMX95_BLK_CTRL_CAMERA,
+    FSL_IMX95_CAMERA_TROUT,
+    FSL_IMX95_CAMERA_TRDC_MANAGER,
+    FSL_IMX95_CAMERA_TRDC_MEM_CHECK,
+    FSL_IMX95_CAMERA_MU_1_A,
+    FSL_IMX95_CAMERA_MU_2_A,
+    FSL_IMX95_CAMERA_MU_3_A,
+    FSL_IMX95_CAMERA_MU_4_A,
+    FSL_IMX95_CAMERA_MU_5_A,
+    FSL_IMX95_CAMERA_MU_6_A,
+    FSL_IMX95_CAMERA_MU_7_A,
+    FSL_IMX95_CAMERA_MU_8_A,
+    FSL_IMX95_CAMERA_MU_9_A,
+    FSL_IMX95_DSI,
+    FSL_IMX95_ISI,
+    FSL_IMX95_NOC_CAMERA,
+    FSL_IMX95_BLK_CTRL_DISPLAY,
+    FSL_IMX95_DISPLAY_TROUT,
+    FSL_IMX95_DISPLAY_TRDC_MANAGER,
+    FSL_IMX95_DISPLAY_TRDC_MEM_CHECK,
+    FSL_IMX95_DISPLAY_IRQ_STEER,
+    FSL_IMX95_BLK_CTRL_HSIO,
+    FSL_IMX95_HSIO_TROUT,
+    FSL_IMX95_HSIO_TRDC_MANAGER,
+    FSL_IMX95_HSIO_TRDC_MEM_CHECK,
+    FSL_IMX95_USB_1_CTRL,
+    FSL_IMX95_USB_2_CTRL,
+    FSL_IMX95_PCIE_1_CTRL,
+    FSL_IMX95_PCIE_2_CTRL,
+    FSL_IMX95_PCIE_1_PHY,
+    FSL_IMX95_PCIE_2_PHY,
+    FSL_IMX95_BLK_CTRL_VPU,
+    FSL_IMX95_VPU_TROUT,
+    FSL_IMX95_VPU_TRDC_MANAGER,
+    FSL_IMX95_VPU_TRDC_MEM_CHECK,
+    FSL_IMX95_NOC_VPU,
+    FSL_IMX95_DDRC,
+    FSL_IMX95_DDRC_PERFMON,
+    FSL_IMX95_DDR_PHY,
+    FSL_IMX95_BLK_CTRL_NETC,
+    FSL_IMX95_NETC_TROUT,
+    FSL_IMX95_NETC_TRDC_MANAGER,
+    FSL_IMX95_NETC_TRDC_MEM_CHECK,
+};
+
+enum FslImx9Irqs {
+    FSL_IMX95_USDHC1_IRQ   = 86,
+    FSL_IMX95_USDHC2_IRQ   = 87,
+    FSL_IMX95_USDHC3_IRQ   = 191,
+
+    FSL_IMX95_LPUART_1_IRQ    = 19,
+    FSL_IMX95_LPUART_2_IRQ    = 20,
+    FSL_IMX95_LPUART_3_IRQ    = 64,
+    FSL_IMX95_LPUART_4_IRQ    = 65,
+    FSL_IMX95_LPUART_5_IRQ    = 66,
+    FSL_IMX95_LPUART_6_IRQ    = 67,
+    FSL_IMX95_LPUART_7_IRQ    = 68,
+    FSL_IMX95_LPUART_8_IRQ    = 69,
+
+    FSL_IMX95_LPSPI_1_IRQ   = 16,
+    FSL_IMX95_LPSPI_2_IRQ   = 17,
+    FSL_IMX95_LPSPI_3_IRQ   = 61,
+    FSL_IMX95_LPSPI_4_IRQ   = 62,
+    FSL_IMX95_LPSPI_5_IRQ   = 177,
+    FSL_IMX95_LPSPI_6_IRQ   = 178,
+    FSL_IMX95_LPSPI_7_IRQ   = 179,
+    FSL_IMX95_LPSPI_8_IRQ   = 180,
+
+    FSL_IMX95_LPI2C_1_IRQ     = 13,
+    FSL_IMX95_LPI2C_2_IRQ     = 14,
+    FSL_IMX95_LPI2C_3_IRQ     = 58,
+    FSL_IMX95_LPI2C_4_IRQ     = 59,
+    FSL_IMX95_LPI2C_5_IRQ     = 181,
+    FSL_IMX95_LPI2C_6_IRQ     = 182,
+    FSL_IMX95_LPI2C_7_IRQ     = 183,
+    FSL_IMX95_LPI2C_8_IRQ     = 184,
+
+    FSL_IMX95_USB_1_CTRL_IRQ     = 175,
+    FSL_IMX95_USB_2_CTRL_IRQ     = 176,
+    FSL_IMX95_USB1_WAKEUP_IRQ     = 173,
+    FSL_IMX95_USB2_WAKEUP_IRQ     = 174,
+
+    FSL_IMX95_GPIO1_REQ0_IRQ  = 10,
+    FSL_IMX95_GPIO1_REQ1_IRQ  = 11,
+    FSL_IMX95_GPIO2_REQ0_IRQ  = 49,
+    FSL_IMX95_GPIO2_REQ1_IRQ  = 50,
+    FSL_IMX95_GPIO3_REQ0_IRQ  = 51,
+    FSL_IMX95_GPIO3_REQ1_IRQ  = 52,
+    FSL_IMX95_GPIO4_REQ0_IRQ  = 53,
+    FSL_IMX95_GPIO4_REQ1_IRQ  = 54,
+    FSL_IMX95_GPIO5_REQ0_IRQ  = 55,
+    FSL_IMX95_GPIO5_REQ1_IRQ  = 56,
+
+    FSL_IMX95_LPWDOG_1_IRQ    = 31,
+    FSL_IMX95_LPWDOG_2_IRQ    = 32,
+    FSL_IMX95_LPWDOG_3_IRQ    = 77,
+    FSL_IMX95_LPWDOG_4_IRQ    = 78,
+    FSL_IMX95_LPWDOG_5_IRQ    = 79,
+
+    FSL_IMX95_PCI1_INTA_IRQ = 306,
+    FSL_IMX95_PCI1_INTB_IRQ = 307,
+    FSL_IMX95_PCI1_INTC_IRQ = 308,
+    FSL_IMX95_PCI1_INTD_IRQ = 309,
+    FSL_IMX95_PCI1_MSI_IRQ  = 310,
+
+    FSL_IMX95_PCI2_INTA_IRQ = 312,
+    FSL_IMX95_PCI2_INTB_IRQ = 313,
+    FSL_IMX95_PCI2_INTC_IRQ = 314,
+    FSL_IMX95_PCI2_INTD_IRQ = 315,
+    FSL_IMX95_PCI2_MSI_IRQ  = 316,
+
+    FSL_IMX95_LPTMR1_IRQ = 18,
+    FSL_IMX95_LPTMR2_IRQ = 63,
+
+    FSL_IMX95_MU_1_A_IRQ = 224,
+    FSL_IMX95_MU_2_A_IRQ = 226,
+    FSL_IMX95_MU_3_A_IRQ = 228,
+    FSL_IMX95_MU_4_A_IRQ = 230,
+    FSL_IMX95_MU_5_A_IRQ = 205,
+    FSL_IMX95_MU_6_A_IRQ = 206,
+    FSL_IMX95_MU_7_A_IRQ = 234,
+    FSL_IMX95_MU_8_A_IRQ = 235,
+
+    FSL_IMX95_MU_1_B_IRQ = 225,
+    FSL_IMX95_MU_2_B_IRQ = 227,
+    FSL_IMX95_MU_3_B_IRQ = 229,
+    FSL_IMX95_MU_4_B_IRQ = 231,
+    FSL_IMX95_MU_5_B_IRQ = 232,
+    FSL_IMX95_MU_6_B_IRQ = 233,
+    FSL_IMX95_MU_7_B_IRQ = 207,
+    FSL_IMX95_MU_8_B_IRQ = 208,
+};
+
+#endif /* FSL_IMX95_H */
