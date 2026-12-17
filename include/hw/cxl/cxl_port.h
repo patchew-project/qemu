@@ -65,6 +65,15 @@ typedef struct CXLPhyPortPerst {
 
 void cxl_init_physical_port_control(CXLPhyPortPerst *perst);
 
+/**
+ * cxl_perst_asserted() - Tell whether PERST# is asserted
+ * @perst: The port's PERST# state. Must be a valid, non-NULL pointer.
+ *
+ * The caller must hold @perst->lock, as the assert thread also updates
+ * the state.
+ *
+ * Returns: %true if PERST# is asserted or an assert is in progress.
+ */
 static inline bool cxl_perst_asserted(CXLPhyPortPerst *perst)
 {
     return perst->issued_assert_perst || perst->asrt_time < ASSERT_WAIT_TIME_MS;

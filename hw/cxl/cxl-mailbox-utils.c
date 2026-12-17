@@ -722,20 +722,26 @@ static void *bg_assertcb(void *opaque)
     CXLPhyPortPerst *perst = opaque;
 
     /* holding reset phase for 100ms */
-    while (perst->asrt_time--) {
+    for (;;) {
+        {
+            QEMU_LOCK_GUARD(&perst->lock);
+            if (!perst->asrt_time) {
+                perst->issued_assert_perst = true;
+                return NULL;
+            }
+            perst->asrt_time--;
+        }
         usleep(1000);
     }
-    perst->issued_assert_perst = true;
-    return NULL;
 }
 
 static CXLRetCode cxl_deassert_perst(Object *obj, CXLPhyPortPerst *perst)
 {
+    QEMU_LOCK_GUARD(&perst->lock);
     if (!perst->issued_assert_perst) {
         return CXL_MBOX_INTERNAL_ERROR;
     }
 
-    QEMU_LOCK_GUARD(&perst->lock);
     resettable_release_reset(obj, RESET_TYPE_COLD);
     perst->issued_assert_perst = false;
     perst->asrt_time = ASSERT_WAIT_TIME_MS;
@@ -745,11 +751,11 @@ static CXLRetCode cxl_deassert_perst(Object *obj, CXLPhyPortPerst *perst)
 
 static CXLRetCode cxl_assert_perst(Object *obj, CXLPhyPortPerst *perst)
 {
+    QEMU_LOCK_GUARD(&perst->lock);
     if (cxl_perst_asserted(perst)) {
         return CXL_MBOX_INTERNAL_ERROR;
     }
 
-    QEMU_LOCK_GUARD(&perst->lock);
     resettable_assert_reset(obj, RESET_TYPE_COLD);
     qemu_thread_create(&perst->asrt_thread, "assert_thread", bg_assertcb,
                        perst, QEMU_THREAD_DETACHED);
@@ -814,9 +820,11 @@ static CXLRetCode cmd_physical_port_control(const struct cxl_cmd *cmd,
             return CXL_MBOX_INVALID_INPUT;
         }
 
-        if (perst->issued_assert_perst ||
-            perst->asrt_time < ASSERT_WAIT_TIME_MS) {
-            return CXL_MBOX_INTERNAL_ERROR;
+        {
+            QEMU_LOCK_GUARD(&perst->lock);
+            if (cxl_perst_asserted(perst)) {
+                return CXL_MBOX_INTERNAL_ERROR;
+            }
         }
         device_cold_reset(&dev->qdev);
         return CXL_MBOX_SUCCESS;
