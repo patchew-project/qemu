@@ -95,6 +95,9 @@ config IMX_CCM
 config IMX_RNG
     bool
 
+config IMX_MU
+    bool
+
 config FSL_IMX25_CCM
     bool
     select IMX_CCM

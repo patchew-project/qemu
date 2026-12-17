@@ -320,6 +320,14 @@ imx95_src_mem_write(int mem, uint64_t offset, uint32_t value) "mem %d reg 0x%"PR
 imx95_src_pwr_dom(int pd, const char *pwr) "Power Domain %d, %s"
 imx95_src_pwr_cpu(int cpu, const char *pwr, uint64_t addr) "CPU %d, %s (addr 0x%"PRIx64")"
 
+# imx_mu.c
+imx_mu_reg_read(const char *side, uint64_t offset, uint32_t value) "side %s offset: 0x%"PRIx64" value 0x%"PRIx32
+imx_mu_reg_write(const char *side, uint64_t offset, uint64_t value) "side %s offset: 0x%"PRIx64" value 0x%"PRIx64
+imx_mu_shmem_read(uint64_t offset, uint32_t value) "offset: 0x%"PRIx64" value 0x%"PRIx32
+imx_mu_shmem_write(uint64_t offset, uint64_t value) "offset: 0x%"PRIx64" value 0x%"PRIx64
+imx_mu_irq_raise(const char *side) "Raising irq on side %s"
+imx_mu_irq_lower(const char *side) "Lowering irq on side %s"
+
 # iotkit-sysinfo.c
 iotkit_sysinfo_read(uint64_t offset, uint64_t data, unsigned size) "IoTKit SysInfo read: offset 0x%" PRIx64 " data 0x%" PRIx64 " size %u"
 iotkit_sysinfo_write(uint64_t offset, uint64_t data, unsigned size) "IoTKit SysInfo write: offset 0x%" PRIx64 " data 0x%" PRIx64 " size %u"
