@@ -25,6 +25,8 @@ OBJECT_DECLARE_TYPE(VirtIOPMEM, VirtIOPMEMClass,
 
 #define VIRTIO_PMEM_ADDR_PROP "memaddr"
 #define VIRTIO_PMEM_MEMDEV_PROP "memdev"
+#define VIRTIO_PMEM_DISCARD_PROP "discard"
+#define VIRTIO_PMEM_DISCARD_GRANULARITY_PROP "discard-granularity"
 
 struct VirtIOPMEM {
     VirtIODevice parent_obj;
@@ -33,6 +35,10 @@ struct VirtIOPMEM {
     uint64_t start;
     HostMemoryBackend *memdev;
     unsigned int inflight;
+    /* offer VIRTIO_PMEM_F_DISCARD */
+    bool discard;
+    /* alignment of discards in bytes; 0 selects the page size of the memdev */
+    uint64_t discard_granularity;
 };
 
 struct VirtIOPMEMClass {

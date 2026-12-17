@@ -65,6 +65,29 @@ risk of losing the data in case of power failure.
 With virtio pmem device, MAP_SYNC mmap flag is not supported. This provides
 a hint to application to perform fsync for write persistence.
 
+Discard
+-------
+
+With ``discard=on`` the device offers VIRTIO_PMEM_F_DISCARD. The guest can
+then ask the device to release parts of the region, and QEMU punches the
+corresponding holes in the backing file. A discarded range reads as zeroes::
+
+    -object memory-backend-file,id=mem1,share=on,mem-path=./virtio_pmem.img,size=4G
+    -device virtio-pmem-pci,memdev=mem1,id=nv1,discard=on
+
+The memory backend has to be file-backed, shared and writable, and its file
+system has to support hole punching. The option is off by default.
+
+Offsets and lengths of a discard have to be multiples of the discard
+granularity. It defaults to the page size of the memory backend and can be
+raised with ``discard-granularity``, for example for a guest that uses a
+larger page size than the host::
+
+    -device virtio-pmem-pci,memdev=mem1,id=nv1,discard=on,discard-granularity=64k
+
+``discard=on`` cannot be combined with anything that disables discarding of
+RAM, such as VFIO device assignment.
+
 Limitations
 -----------
 
