@@ -18,6 +18,7 @@
 #include "hw/core/qdev-properties-system.h"
 #include "hw/cxl/cxl.h"
 #include "hw/cxl/cxl_port.h"
+#include "migration/vmstate.h"
 #include "qapi/error.h"
 
 typedef struct CXLDownstreamPort {
@@ -230,6 +231,29 @@ static const Property cxl_dsp_props[] = {
     DEFINE_PROP_BOOL("x-256b-flit", PCIESlot, flitmode, true),
 };
 
+static const VMStateDescription vmstate_cxl_dsp = {
+    .name = "cxl-downstream-port",
+    .priority = MIG_PRI_PCI_BUS,
+    .version_id = 1,
+    .minimum_version_id = 1,
+    .post_load = pcie_cap_slot_post_load,
+    .fields = (const VMStateField[]) {
+        VMSTATE_PCI_DEVICE(parent_obj.parent_obj.parent_obj.parent_obj,
+                           CXLDownstreamPort),
+        VMSTATE_STRUCT(parent_obj.parent_obj.parent_obj.parent_obj.exp.aer_log,
+                       CXLDownstreamPort, 0, vmstate_pcie_aer_log,
+                       PCIEAERLog),
+        VMSTATE_UINT32_ARRAY(cxl_cstate.crb.cache_mem_registers,
+                             CXLDownstreamPort,
+                             CXL2_COMPONENT_CM_REGION_SIZE >> 2),
+        VMSTATE_UINT64(cxl_cstate.bi_state[CXL_BISTATE_RT].last_commit,
+                       CXLDownstreamPort),
+        VMSTATE_UINT64(cxl_cstate.bi_state[CXL_BISTATE_DECODER].last_commit,
+                       CXLDownstreamPort),
+        VMSTATE_END_OF_LIST()
+    }
+};
+
 static void cxl_dsp_class_init(ObjectClass *oc, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(oc);
@@ -245,6 +269,7 @@ static void cxl_dsp_class_init(ObjectClass *oc, const void *data)
     set_bit(DEVICE_CATEGORY_BRIDGE, dc->categories);
     dc->desc = "CXL Switch Downstream Port";
     device_class_set_legacy_reset(dc, cxl_dsp_reset);
+    dc->vmsd = &vmstate_cxl_dsp;
 }
 
 static const TypeInfo cxl_dsp_info = {

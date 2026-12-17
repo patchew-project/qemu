@@ -16,6 +16,7 @@
 #include "hw/pci/pcie.h"
 #include "hw/pci/pcie_port.h"
 #include "hw/pci-bridge/cxl_upstream_port.h"
+#include "migration/vmstate.h"
 /*
  * Null value of all Fs suggested by IEEE RA guidelines for use of
  * EU, OUI and CID
@@ -367,6 +368,26 @@ static void cxl_usp_exitfn(PCIDevice *d)
     pci_bridge_exitfn(d);
 }
 
+static const VMStateDescription vmstate_cxl_usp = {
+    .name = "cxl-upstream-port",
+    .priority = MIG_PRI_PCI_BUS,
+    .version_id = 1,
+    .minimum_version_id = 1,
+    .fields = (const VMStateField[]) {
+        VMSTATE_PCI_DEVICE(parent_obj.parent_obj.parent_obj, CXLUpstreamPort),
+        VMSTATE_STRUCT(parent_obj.parent_obj.parent_obj.exp.aer_log,
+                       CXLUpstreamPort, 0, vmstate_pcie_aer_log, PCIEAERLog),
+        VMSTATE_UINT32_ARRAY(cxl_cstate.crb.cache_mem_registers,
+                             CXLUpstreamPort,
+                             CXL2_COMPONENT_CM_REGION_SIZE >> 2),
+        VMSTATE_UINT64(cxl_cstate.bi_state[CXL_BISTATE_RT].last_commit,
+                       CXLUpstreamPort),
+        VMSTATE_UINT64(cxl_cstate.bi_state[CXL_BISTATE_DECODER].last_commit,
+                       CXLUpstreamPort),
+        VMSTATE_END_OF_LIST()
+    }
+};
+
 static const Property cxl_upstream_props[] = {
     DEFINE_PROP_UINT64("sn", CXLUpstreamPort, sn, UI64_NULL),
     DEFINE_PROP_STRING("cdat", CXLUpstreamPort, cxl_cstate.cdat.filename),
@@ -393,6 +414,7 @@ static void cxl_upstream_class_init(ObjectClass *oc, const void *data)
     dc->desc = "CXL Switch Upstream Port";
     device_class_set_legacy_reset(dc, cxl_usp_reset);
     device_class_set_props(dc, cxl_upstream_props);
+    dc->vmsd = &vmstate_cxl_usp;
 }
 
 static const TypeInfo cxl_usp_info = {
