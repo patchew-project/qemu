@@ -618,6 +618,17 @@ static struct page_collection *alloc_page_collection(void)
     return set;
 }
 
+/*
+ * Unlock and relock page in order, for when we've failed to lock a
+ * page. TODO: explain the rationale for drop all locks, and reacquire
+ * in order
+ */
+static void page_collection_reset_and_relock(struct page_collection *set)
+{
+    q_tree_foreach(set->tree, page_entry_unlock, NULL);
+    q_tree_foreach(set->tree, page_entry_lock, NULL);
+}
+
 static struct page_collection *page_collection_lock(tb_page_addr_t start,
                                                     tb_page_addr_t last)
 {
@@ -630,8 +641,6 @@ static struct page_collection *page_collection_lock(tb_page_addr_t start,
     g_assert(start <= last);
 
  retry:
-    q_tree_foreach(set->tree, page_entry_lock, NULL);
-
     for (index = start; index <= last; index++) {
         TranslationBlock *tb;
         PageForEachNext n;
@@ -641,7 +650,7 @@ static struct page_collection *page_collection_lock(tb_page_addr_t start,
             continue;
         }
         if (page_trylock_add(set, index << TARGET_PAGE_BITS)) {
-            q_tree_foreach(set->tree, page_entry_unlock, NULL);
+            page_collection_reset_and_relock(set);
             goto retry;
         }
         assert_page_locked(pd);
@@ -649,8 +658,7 @@ static struct page_collection *page_collection_lock(tb_page_addr_t start,
             if (page_trylock_add(set, tb_page_addr0(tb)) ||
                 (tb_page_addr1(tb) != -1 &&
                  page_trylock_add(set, tb_page_addr1(tb)))) {
-                /* drop all locks, and reacquire in order */
-                q_tree_foreach(set->tree, page_entry_unlock, NULL);
+                page_collection_reset_and_relock(set);
                 goto retry;
             }
         }
