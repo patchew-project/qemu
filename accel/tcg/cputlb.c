@@ -1837,10 +1837,6 @@ static void *atomic_mmu_lookup(CPUState *cpu, vaddr addr, MemOpIdx oi,
 
     hostaddr = (void *)((uintptr_t)addr + tlbe->addend);
 
-    if (unlikely(tlb_addr & TLB_NOTDIRTY)) {
-        notdirty_write(cpu, addr, size, full, retaddr);
-    }
-
     if (unlikely(tlb_addr & TLB_WATCHPOINT)) {
         int wp_flags = 0;
 
@@ -1852,6 +1848,10 @@ static void *atomic_mmu_lookup(CPUState *cpu, vaddr addr, MemOpIdx oi,
         }
         cpu_check_watchpoint(cpu, addr, size,
                              full->attrs, wp_flags, retaddr);
+    }
+
+    if (unlikely(tlb_addr & TLB_NOTDIRTY)) {
+        notdirty_write(cpu, addr, size, full, retaddr);
     }
 
     return hostaddr;
