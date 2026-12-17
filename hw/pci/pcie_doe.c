@@ -122,13 +122,6 @@ void pcie_doe_init(PCIDevice *dev, DOECap *doe_cap, uint16_t offset,
     doe_cap->protocol_num++;
 }
 
-void pcie_doe_fini(DOECap *doe_cap)
-{
-    g_free(doe_cap->read_mbox);
-    g_free(doe_cap->write_mbox);
-    g_free(doe_cap);
-}
-
 uint32_t pcie_doe_build_protocol(DOEProtocol *p)
 {
     return DATA_OBJ_BUILD_HEADER1(p->vendor_id, p->data_obj_type);
