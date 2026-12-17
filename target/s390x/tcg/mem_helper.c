@@ -2901,15 +2901,10 @@ void probe_write_access(CPUS390XState *env, uint64_t addr, uint64_t len,
 {
     const int mmu_idx = s390x_env_mmu_index(env, false);
 
+    /* all our vector stores have a length */
+    g_assert(len);
     /* test the actual access, not just any access to the page due to LAP */
-    while (len) {
-        const uint64_t pagelen = -(addr | TARGET_PAGE_MASK);
-        const uint64_t curlen = MIN(pagelen, len);
-
-        probe_write(env, addr, curlen, mmu_idx, ra);
-        addr = wrap_address(env, addr + curlen);
-        len -= curlen;
-    }
+    probe_write_check(env, addr, len, mmu_idx, ra);
 }
 
 void HELPER(probe_write_access)(CPUS390XState *env, uint64_t addr, uint64_t len)
