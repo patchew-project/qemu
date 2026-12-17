@@ -606,21 +606,28 @@ static gint tb_page_addr_cmp(gconstpointer ap, gconstpointer bp, gpointer udata)
  * intersecting TBs.
  * Locking order: acquire locks in ascending order of page index.
  */
+
+static struct page_collection *alloc_page_collection(void)
+{
+    struct page_collection *set = g_malloc(sizeof(*set));
+    set->tree = q_tree_new_full(tb_page_addr_cmp, NULL, NULL,
+                                page_entry_destroy);
+    set->max = NULL;
+    assert_no_pages_locked();
+
+    return set;
+}
+
 static struct page_collection *page_collection_lock(tb_page_addr_t start,
                                                     tb_page_addr_t last)
 {
-    struct page_collection *set = g_malloc(sizeof(*set));
+    struct page_collection *set = alloc_page_collection();
     tb_page_addr_t index;
     PageDesc *pd;
 
     start >>= TARGET_PAGE_BITS;
     last >>= TARGET_PAGE_BITS;
     g_assert(start <= last);
-
-    set->tree = q_tree_new_full(tb_page_addr_cmp, NULL, NULL,
-                                page_entry_destroy);
-    set->max = NULL;
-    assert_no_pages_locked();
 
  retry:
     q_tree_foreach(set->tree, page_entry_lock, NULL);
