@@ -576,6 +576,7 @@ static const TypeInfo pl061_info = {
     .instance_size = sizeof(PL061State),
     .instance_init = pl061_init,
     .class_init    = pl061_class_init,
+    .secure        = true
 };
 
 static const TypeInfo pl061_luminary_info = {

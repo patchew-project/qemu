@@ -325,6 +325,7 @@ static const TypeInfo pl031_info = {
     .instance_init = pl031_init,
     .instance_finalize = pl031_finalize,
     .class_init    = pl031_class_init,
+    .secure        = true,
 };
 
 static void pl031_register_types(void)

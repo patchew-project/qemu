@@ -189,6 +189,7 @@ static const TypeInfo gicv2m_info = {
     .instance_size = sizeof(ARMGICv2mState),
     .instance_init = gicv2m_init,
     .class_init    = gicv2m_class_init,
+    .secure        = true,
 };
 
 static void gicv2m_register_types(void)

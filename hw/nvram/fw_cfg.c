@@ -1312,6 +1312,7 @@ static const TypeInfo fw_cfg_mem_info = {
     .parent        = TYPE_FW_CFG,
     .instance_size = sizeof(FWCfgMemState),
     .class_init    = fw_cfg_mem_class_init,
+    .secure        = true,
 };
 
 static void fw_cfg_register_types(void)

@@ -221,6 +221,7 @@ static const TypeInfo platform_bus_info = {
     .parent        = TYPE_SYS_BUS_DEVICE,
     .instance_size = sizeof(PlatformBusDevice),
     .class_init    = platform_bus_class_init,
+    .secure        = true,
 };
 
 static void platform_bus_register_types(void)
