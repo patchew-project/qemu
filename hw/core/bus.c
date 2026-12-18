@@ -192,6 +192,10 @@ static void bus_set_realized(Object *obj, bool value, Error **errp)
     BusClass *bc = BUS_GET_CLASS(bus);
     BusChild *kid;
 
+    if (!object_class_check_security(object_get_class(obj), errp)) {
+        return;
+    }
+
     if (value && !bus->realized) {
         if (bc->realize) {
             bc->realize(bus, errp);
