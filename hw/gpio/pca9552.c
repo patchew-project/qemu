@@ -682,6 +682,9 @@ static void pca95xx_realize(DeviceState *dev, Error **errp)
     PCA95xxClass *k = PCA95XX_GET_CLASS(dev);
     PCA95xxState *s = PCA95XX(dev);
 
+    /* For now, but this can be implemented in future */
+    g_assert(k->pin_count <= 16);
+
     if (!s->description) {
         s->description = g_strdup(object_get_typename(OBJECT(dev)));
     }
