@@ -27,6 +27,9 @@
 /* UART M_CMD op codes */
 #define UART_START_TX                   0x1
 
+/* UART S_CMD op codes */
+#define UART_START_READ                 0x1
+
 #define STALE_TIMEOUT                   160
 
 /* A negative result is an errno: -EAGAIN if the backend would block */
@@ -185,6 +188,16 @@ static gboolean qup_tx_ready(void *do_not_use, GIOCondition cond, void *opaque)
     return G_SOURCE_REMOVE;
 }
 
+static void qup_rx_data_pushed(QupGeniSeRegs *r)
+{
+    if (r->geni_rx_watermark > 0 && r->rx_fifo_len >= r->geni_rx_watermark) {
+        r->geni_s_irq_status |= S_RX_FIFO_WATERMARK;
+    }
+    if (r->rx_last_byte_cnt > 0) {
+        r->geni_s_irq_status |= S_RX_FIFO_LAST;
+    }
+}
+
 static bool qup_uart_read(QupGeniSeState *s, hwaddr offset, uint32_t *value)
 {
     QupGeniUartRegs *u = &s->uart.regs;
@@ -334,6 +347,96 @@ static void qup_uart_stop(QupGeniSeState *s)
     qup_clear_tx_watch(s);
 }
 
+static void qup_uart_s_cmd(QupGeniSeState *s, uint32_t opcode)
+{
+    switch (opcode) {
+    case UART_START_READ:
+        s->regs.geni_status |= S_GENI_CMD_ACTIVE;
+        s->uart.regs.rx_enabled = true;
+        break;
+    default:
+        qemu_log_mask(LOG_UNIMP,
+                      "QUP GENI UART: Unsupported secondary command opcode 0x%"
+                      PRIx32 " - device only supports UART mode\n", opcode);
+        break;
+    }
+}
+
+static void qup_uart_rx_watermark_changed(QupGeniSeState *s)
+{
+    QupGeniSeRegs *r = &s->regs;
+
+    if (r->geni_rx_watermark > 0 && r->rx_fifo_len >= r->geni_rx_watermark) {
+        r->geni_s_irq_status |= S_RX_FIFO_WATERMARK;
+    } else {
+        r->geni_s_irq_status &= ~S_RX_FIFO_WATERMARK;
+    }
+}
+
+static void qup_uart_rx_ready(QupGeniSeState *s)
+{
+    qemu_chr_fe_accept_input(&s->uart.chr);
+}
+
+static void qup_uart_rx_popped(QupGeniSeState *s)
+{
+    QupGeniSeRegs *r = &s->regs;
+
+    if (r->rx_fifo_len < r->geni_rx_watermark) {
+        r->geni_s_irq_status &= ~S_RX_FIFO_WATERMARK;
+    }
+    if (r->rx_fifo_len == 0) {
+        r->geni_s_irq_status &= ~S_RX_FIFO_LAST;
+    }
+    qup_uart_rx_ready(s);
+}
+
+static int qup_can_receive(void *opaque)
+{
+    QupGeniSeState *s = opaque;
+    QupGeniSeRegs *r = &s->regs;
+
+    if (!s->uart.regs.rx_enabled) {
+        return 0;
+    }
+    return qup_geni_se_rx_room(r);
+}
+
+static void qup_receive(void *opaque, const uint8_t *buf, int size)
+{
+    QupGeniSeState *s = opaque;
+    QupGeniSeRegs *r = &s->regs;
+    bool pushed = false;
+    bool overflow = false;
+
+    if (!s->uart.regs.rx_enabled) {
+        return;
+    }
+
+    for (int i = 0; i < size; i++) {
+        if (!qup_geni_se_rx_push_byte(r, buf[i])) {
+            overflow = true;
+            break;
+        }
+        pushed = true;
+    }
+    if (overflow) {
+        r->geni_s_irq_status |= S_RX_FIFO_WR_ERR;
+    }
+    if (pushed) {
+        qup_rx_data_pushed(r);
+    }
+    if (pushed || overflow) {
+        qup_geni_se_update_irq(s);
+    }
+}
+
+void qup_geni_uart_realize(QupGeniSeState *s)
+{
+    qemu_chr_fe_set_handlers(&s->uart.chr, qup_can_receive, qup_receive,
+                             NULL, NULL, s, NULL, true);
+}
+
 const QupGeniSeProtocol qup_geni_uart_protocol = {
     .read = qup_uart_read,
     .write = qup_uart_write,
@@ -344,4 +447,8 @@ const QupGeniSeProtocol qup_geni_uart_protocol = {
     .tx_fifo_words = qup_uart_tx_fifo_words,
     .written = qup_update_tx_watch,
     .stop = qup_uart_stop,
+    .s_cmd = qup_uart_s_cmd,
+    .rx_popped = qup_uart_rx_popped,
+    .rx_watermark_changed = qup_uart_rx_watermark_changed,
+    .rx_ready = qup_uart_rx_ready,
 };

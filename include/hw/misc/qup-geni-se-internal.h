@@ -34,14 +34,19 @@
 #define SE_GENI_M_IRQ_CLEAR             0x618
 #define SE_GENI_M_IRQ_EN_SET            0x61c
 #define SE_GENI_M_IRQ_EN_CLEAR          0x620
+#define SE_GENI_S_CMD0                  0x630
 #define SE_GENI_S_IRQ_STATUS            0x640
 #define SE_GENI_S_IRQ_EN                0x644
 #define SE_GENI_S_IRQ_CLEAR             0x648
 #define SE_GENI_S_IRQ_EN_SET            0x64c
 #define SE_GENI_S_IRQ_EN_CLEAR          0x650
 #define SE_GENI_TX_FIFO_N               0x700
+#define SE_GENI_RX_FIFO_N               0x780
 #define SE_GENI_TX_FIFO_STATUS          0x800
+#define SE_GENI_RX_FIFO_STATUS          0x804
 #define SE_GENI_TX_WATERMARK_REG        0x80c
+#define SE_GENI_RX_WATERMARK_REG        0x810
+#define SE_GENI_RX_RFR_WATERMARK_REG    0x814
 #define SE_GENI_IOS                     0x908
 #define SE_GENI_M_GP_LENGTH             0x910
 #define SE_GENI_S_GP_LENGTH             0x914
@@ -52,6 +57,7 @@
 
 /* Status register fields */
 #define M_GENI_CMD_ACTIVE               (1U << 0)
+#define S_GENI_CMD_ACTIVE               (1U << 12)
 
 /* FW revision fields */
 #define FW_REV_PROTOCOL_SHFT            8
@@ -68,10 +74,22 @@
 #define M_CMD_DONE                      (1U << 0)
 #define M_TX_FIFO_WATERMARK             (1U << 30)
 
+/* Secondary sequencer interrupt bits */
+#define S_RX_FIFO_WR_ERR                (1U << 25)
+#define S_RX_FIFO_WATERMARK             (1U << 26)
+#define S_RX_FIFO_LAST                  (1U << 27)
+
+/* RX FIFO status fields */
+#define RX_LAST                         (1U << 31)
+#define RX_LAST_BYTE_VALID_MSK          0x70000000U
+#define RX_LAST_BYTE_VALID_SHFT         28
+#define RX_FIFO_WC_MSK                  0x01ffffffU
+
 #define BYTES_PER_FIFO_WORD             4
 #define QUP_GENI_SE_FIFO_DEPTH_WORDS    64
 #define QUP_GENI_SE_FIFO_WIDTH_BITS     32
 #define DEF_TX_WM                       2
+#define DEF_RX_WM                       2
 
 #define UART_TX_QUEUE_BYTES             (QUP_GENI_SE_FIFO_DEPTH_WORDS * \
                                          BYTES_PER_FIFO_WORD)
@@ -84,15 +102,25 @@ typedef struct QupGeniSeRegs {
     uint32_t geni_m_cmd0;
     uint32_t geni_m_irq_status;
     uint32_t geni_m_irq_en;
+    uint32_t geni_s_cmd0;
     uint32_t geni_s_irq_status;
     uint32_t geni_s_irq_en;
     uint32_t geni_tx_watermark;
+    uint32_t geni_rx_watermark;
+    uint32_t geni_rx_rfr_watermark;
     uint32_t geni_m_gp_length;
     uint32_t geni_s_gp_length;
     uint32_t geni_tx_packing_cfg0;
     uint32_t geni_tx_packing_cfg1;
     uint32_t geni_rx_packing_cfg0;
     uint32_t geni_rx_packing_cfg1;
+
+    uint32_t rx_fifo[QUP_GENI_SE_FIFO_DEPTH_WORDS];
+    uint32_t rx_fifo_len;
+    /* Valid bytes in the final RX FIFO word; 0 means the word is full */
+    uint32_t rx_last_byte_cnt;
+    /* Set once the guest observes the size of a short final word */
+    bool rx_tail_closed;
 } QupGeniSeRegs;
 
 typedef struct QupGeniUartRegs {
@@ -113,6 +141,7 @@ typedef struct QupGeniUartRegs {
     uint32_t tx_pending_len;
     uint32_t tx_remaining;
     bool tx_enabled;
+    bool rx_enabled;
 } QupGeniUartRegs;
 
 /* What the UART protocol adds to the engine */
@@ -146,6 +175,12 @@ typedef struct QupGeniSeProtocol {
     void (*written)(QupGeniSeState *s);
     /* Abandon what is in progress, keeping the configuration */
     void (*stop)(QupGeniSeState *s);
+    void (*s_cmd)(QupGeniSeState *s, uint32_t opcode);
+    /* A word was read from the RX FIFO */
+    void (*rx_popped)(QupGeniSeState *s);
+    void (*rx_watermark_changed)(QupGeniSeState *s);
+    /* There may be room to receive again */
+    void (*rx_ready)(QupGeniSeState *s);
 } QupGeniSeProtocol;
 
 struct QupGeniSeState {
@@ -159,9 +194,14 @@ struct QupGeniSeState {
 };
 
 extern const QupGeniSeProtocol qup_geni_uart_protocol;
+void qup_geni_uart_realize(QupGeniSeState *s);
 
 void qup_geni_se_update_irq(QupGeniSeState *s);
 /* End the command on the main sequencer, setting @irq */
 void qup_geni_se_m_cmd_done(QupGeniSeRegs *r, uint32_t irq);
+/* Append to the RX FIFO, returning false if there is no room */
+bool qup_geni_se_rx_push_byte(QupGeniSeRegs *r, uint8_t byte);
+/* How many more bytes the RX FIFO takes */
+size_t qup_geni_se_rx_room(const QupGeniSeRegs *r);
 
 #endif /* HW_MISC_QUP_GENI_SE_INTERNAL_H */

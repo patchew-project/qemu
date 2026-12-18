@@ -12,6 +12,7 @@
 #include "qemu/osdep.h"
 #include "qemu/log.h"
 #include "qemu/module.h"
+#include "qapi/error.h"
 #include "hw/core/irq.h"
 #include "hw/core/qdev-properties.h"
 #include "hw/core/qdev-properties-system.h"
@@ -44,6 +45,55 @@ void qup_geni_se_m_cmd_done(QupGeniSeRegs *r, uint32_t irq)
     r->geni_m_irq_status |= irq;
 }
 
+/*
+ * RX_LAST_BYTE_VALID can describe only the last FIFO word, so fill a
+ * partial word before appending another one.
+ */
+bool qup_geni_se_rx_push_byte(QupGeniSeRegs *r, uint8_t byte)
+{
+    if (r->rx_last_byte_cnt > 0 && r->rx_fifo_len > 0) {
+        if (r->rx_tail_closed) {
+            return false;
+        }
+        r->rx_fifo[r->rx_fifo_len - 1] |= (uint32_t)byte
+                                          << (r->rx_last_byte_cnt * 8);
+        r->rx_last_byte_cnt = (r->rx_last_byte_cnt + 1) % BYTES_PER_FIFO_WORD;
+        return true;
+    }
+    if (r->rx_fifo_len >= QUP_GENI_SE_FIFO_DEPTH_WORDS) {
+        return false;
+    }
+    r->rx_fifo[r->rx_fifo_len++] = byte;
+    r->rx_last_byte_cnt = 1;
+    return true;
+}
+
+size_t qup_geni_se_rx_room(const QupGeniSeRegs *r)
+{
+    if (r->rx_tail_closed) {
+        return 0;
+    }
+    return (QUP_GENI_SE_FIFO_DEPTH_WORDS - r->rx_fifo_len) *
+           BYTES_PER_FIFO_WORD +
+           (r->rx_last_byte_cnt > 0 ?
+            BYTES_PER_FIFO_WORD - r->rx_last_byte_cnt : 0);
+}
+
+/* Take the oldest word of a non-empty RX FIFO */
+static uint32_t qup_se_rx_pop(QupGeniSeRegs *r)
+{
+    uint32_t word = r->rx_fifo[0];
+
+    r->rx_fifo_len--;
+    memmove(&r->rx_fifo[0], &r->rx_fifo[1],
+            r->rx_fifo_len * sizeof(r->rx_fifo[0]));
+    if (r->rx_fifo_len == 0) {
+        r->rx_last_byte_cnt = 0;
+        r->rx_tail_closed = false;
+    }
+    return word;
+}
+
 static uint64_t qup_read(void *opaque, hwaddr offset, unsigned size)
 {
     QupGeniSeState *s = QUP_GENI_SE(opaque);
@@ -68,6 +118,12 @@ static uint64_t qup_read(void *opaque, hwaddr offset, unsigned size)
         return r->geni_m_cmd0;
     case SE_GENI_TX_WATERMARK_REG:
         return r->geni_tx_watermark;
+    case SE_GENI_S_CMD0:
+        return r->geni_s_cmd0;
+    case SE_GENI_RX_WATERMARK_REG:
+        return r->geni_rx_watermark;
+    case SE_GENI_RX_RFR_WATERMARK_REG:
+        return r->geni_rx_rfr_watermark;
     case SE_GENI_TX_PACKING_CFG0:
         return r->geni_tx_packing_cfg0;
     case SE_GENI_TX_PACKING_CFG1:
@@ -103,6 +159,26 @@ static uint64_t qup_read(void *opaque, hwaddr offset, unsigned size)
         qemu_log_mask(LOG_GUEST_ERROR,
                       "qup-geni-se: TX FIFO read not supported\n");
         return 0;
+    case SE_GENI_RX_FIFO_STATUS:
+        value = r->rx_fifo_len & RX_FIFO_WC_MSK;
+        /* Without RX_LAST, the guest treats a short word as four bytes */
+        if (r->rx_fifo_len > 0 && r->rx_last_byte_cnt > 0) {
+            r->rx_tail_closed = true;
+            value |= RX_LAST |
+                     ((r->rx_last_byte_cnt << RX_LAST_BYTE_VALID_SHFT) &
+                      RX_LAST_BYTE_VALID_MSK);
+        }
+        return value;
+    case SE_GENI_RX_FIFO_N:
+        if (r->rx_fifo_len == 0) {
+            return 0;
+        }
+        value = qup_se_rx_pop(r);
+        if (p->rx_popped) {
+            p->rx_popped(s);
+        }
+        qup_geni_se_update_irq(s);
+        return value;
     default:
         if (p->read && p->read(s, offset, &value)) {
             return value;
@@ -154,6 +230,15 @@ static bool qup_reg_write(QupGeniSeState *s, hwaddr offset, uint32_t value)
             p->latch_irqs(s);
         }
         return true;
+    case SE_GENI_RX_WATERMARK_REG:
+        r->geni_rx_watermark = value;
+        if (p->rx_watermark_changed) {
+            p->rx_watermark_changed(s);
+        }
+        return true;
+    case SE_GENI_RX_RFR_WATERMARK_REG:
+        r->geni_rx_rfr_watermark = value;
+        return false;
     case SE_GENI_TX_PACKING_CFG0:
         r->geni_tx_packing_cfg0 = value;
         return false;
@@ -201,6 +286,13 @@ static bool qup_reg_write(QupGeniSeState *s, hwaddr offset, uint32_t value)
         }
         p->tx_fifo_write(s, value);
         return true;
+    case SE_GENI_S_CMD0:
+        if (!p->s_cmd) {
+            break;
+        }
+        r->geni_s_cmd0 = value;
+        p->s_cmd(s, (value & M_OPCODE_MSK) >> M_OPCODE_SHFT);
+        return true;
     default:
         if (p->write && p->write(s, offset, value)) {
             return false;
@@ -212,6 +304,17 @@ static bool qup_reg_write(QupGeniSeState *s, hwaddr offset, uint32_t value)
                   "qup-geni-se: unimplemented write to offset 0x%"
                   HWADDR_PRIx " value 0x%" PRIx32 "\n", offset, value);
     return false;
+}
+
+/* Whether a write to @offset may have made room to receive */
+static bool qup_may_unblock_rx(hwaddr offset)
+{
+    switch (offset) {
+    case SE_GENI_S_CMD0:
+        return true;
+    default:
+        return false;
+    }
 }
 
 static void qup_write(void *opaque, hwaddr offset, uint64_t value,
@@ -227,6 +330,9 @@ static void qup_write(void *opaque, hwaddr offset, uint64_t value,
     p = qup_geni_se_protocol(s);
     if (p->written) {
         p->written(s);
+    }
+    if (p->rx_ready && qup_may_unblock_rx(offset)) {
+        p->rx_ready(s);
     }
 }
 
@@ -256,12 +362,24 @@ static void qup_reset_hold(Object *obj, ResetType type)
     memset(r, 0, sizeof(*r));
     r->fw_revision = (GENI_SE_UART << FW_REV_PROTOCOL_SHFT) | FW_REV_VERSION;
     r->geni_tx_watermark = DEF_TX_WM;
+    r->geni_rx_watermark = DEF_RX_WM;
+    r->geni_rx_rfr_watermark = DEF_RX_WM;
     qup_geni_uart_protocol.reset(s);
     p = qup_geni_se_protocol(s);
     if (p->latch_irqs) {
         p->latch_irqs(s);
     }
     qup_geni_se_update_irq(s);
+    if (p->rx_ready) {
+        p->rx_ready(s);
+    }
+}
+
+static void qup_realize(DeviceState *dev, Error **errp)
+{
+    QupGeniSeState *s = QUP_GENI_SE(dev);
+
+    qup_geni_uart_realize(s);
 }
 
 static void qup_init(Object *obj)
@@ -292,6 +410,7 @@ static void qup_class_init(ObjectClass *klass, const void *data)
     DeviceClass *dc = DEVICE_CLASS(klass);
     ResettableClass *rc = RESETTABLE_CLASS(klass);
 
+    dc->realize = qup_realize;
     dc->desc = "Qualcomm QUP GENI serial engine";
     device_class_set_props(dc, qup_properties);
     rc->phases.hold = qup_reset_hold;
