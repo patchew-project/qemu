@@ -47,6 +47,7 @@ static const TypeInfo isa_bus_info = {
     .parent = TYPE_BUS,
     .instance_size = sizeof(ISABus),
     .class_init = isa_bus_class_init,
+    .secure = true,
 };
 
 ISABus *isa_bus_new(DeviceState *dev, MemoryRegion* address_space,

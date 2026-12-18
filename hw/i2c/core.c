@@ -26,6 +26,7 @@ static const TypeInfo i2c_bus_info = {
     .name = TYPE_I2C_BUS,
     .parent = TYPE_BUS,
     .instance_size = sizeof(I2CBus),
+    .secure = true,
 };
 
 static int i2c_bus_pre_save(void *opaque)

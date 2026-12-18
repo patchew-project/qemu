@@ -51,6 +51,7 @@ static const TypeInfo ide_bus_info = {
     .parent = TYPE_BUS,
     .instance_size = sizeof(IDEBus),
     .class_init = ide_bus_class_init,
+    .secure = true,
 };
 
 void ide_bus_init(IDEBus *idebus, size_t idebus_size, DeviceState *dev,

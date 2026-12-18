@@ -1332,6 +1332,7 @@ static const TypeInfo virtio_ccw_bus_info = {
     .instance_size = sizeof(VirtioCcwBusState),
     .class_size = sizeof(VirtioCcwBusClass),
     .class_init = virtio_ccw_bus_class_init,
+    .secure = true,
 };
 
 static void virtio_ccw_register(void)
