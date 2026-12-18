@@ -1700,10 +1700,33 @@ static bool is_id_sysreg(uint32_t reg)
            SYSREG_CRM(reg) < 8;
 }
 
+/*
+ * Syncing minimal set of registers for system register accesses
+ * by the guest. This assumes that guest state will not be modified
+ * by that access.
+ *
+ * For now, only read pstate. We might want to sync more state but
+ * we should avoid anything that needs a syscall instead of being
+ * covered by the shared register page.
+ */
+
+static void hvf_get_regs_sysreg_access(CPUState* cpu)
+{
+    ARMCPU *arm_cpu = ARM_CPU(cpu);
+    CPUARMState *env = &arm_cpu->env;
+    hv_return_t r;
+    uint64_t val;
+
+    r = hv_vcpu_get_reg(cpu->accel->fd, HV_REG_CPSR, &val);
+    assert_hvf_ok(r);
+    pstate_write(env, val);
+}
+
 static int hvf_sysreg_read(CPUState *cpu, uint32_t reg, uint64_t *val)
 {
     ARMCPU *arm_cpu = ARM_CPU(cpu);
     CPUARMState *env = &arm_cpu->env;
+    hvf_get_regs_sysreg_access(cpu);
 
     if (!hvf_irqchip_in_kernel() && arm_feature(env, ARM_FEATURE_PMU)) {
         switch (reg) {
@@ -1981,6 +2004,7 @@ static int hvf_sysreg_write(CPUState *cpu, uint32_t reg, uint64_t val)
 {
     ARMCPU *arm_cpu = ARM_CPU(cpu);
     CPUARMState *env = &arm_cpu->env;
+    hvf_get_regs_sysreg_access(cpu);
 
     trace_hvf_sysreg_write(reg,
                            SYSREG_OP0(reg),
