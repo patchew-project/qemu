@@ -302,6 +302,9 @@ config SOPHGO_CV1800B_CLK
 config QUP_WRAPPER
     bool
 
+config QUP_GENI_SE
+    bool
+
 source macio/Kconfig
 
 config QCOM_QDSP6SS_CLK

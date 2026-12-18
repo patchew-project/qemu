@@ -185,3 +185,4 @@ system_ss.add(when: 'CONFIG_QCOM_QDSP6SS_CLK', if_true: files('qcom-qdsp6ss-clk.
 
 # Qualcomm QUP devices
 system_ss.add(when: 'CONFIG_QUP_WRAPPER', if_true: files('qup-wrapper.c'))
+system_ss.add(when: 'CONFIG_QUP_GENI_SE', if_true: files('qup-geni-se.c'))

@@ -1,0 +1,123 @@
+/*
+ * Qualcomm QUP GENI serial engine: interface between the common part of the
+ * device and the protocols it runs
+ *
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+#ifndef HW_MISC_QUP_GENI_SE_INTERNAL_H
+#define HW_MISC_QUP_GENI_SE_INTERNAL_H
+
+#include "hw/core/sysbus.h"
+#include "hw/misc/qup-geni-se.h"
+#include "qom/object.h"
+
+/* Common SE registers */
+#define GENI_FORCE_DEFAULT              0x020
+#define GENI_OUTPUT_CTRL                0x024
+#define SE_GENI_STATUS                  0x040
+#define GENI_SER_M_CLK_CFG              0x048
+#define GENI_SER_S_CLK_CFG              0x04c
+#define GENI_IF_DISABLE_RO              0x064
+#define GENI_FW_REVISION_RO             0x068
+#define SE_GENI_CLK_SEL                 0x07c
+#define SE_GENI_CFG_SEQ_START           0x084
+#define SE_GENI_TX_PACKING_CFG0         0x260
+#define SE_GENI_TX_PACKING_CFG1         0x264
+#define SE_GENI_RX_PACKING_CFG0         0x284
+#define SE_GENI_RX_PACKING_CFG1         0x288
+#define SE_GENI_M_IRQ_STATUS            0x610
+#define SE_GENI_M_IRQ_EN                0x614
+#define SE_GENI_M_IRQ_CLEAR             0x618
+#define SE_GENI_M_IRQ_EN_SET            0x61c
+#define SE_GENI_M_IRQ_EN_CLEAR          0x620
+#define SE_GENI_S_IRQ_STATUS            0x640
+#define SE_GENI_S_IRQ_EN                0x644
+#define SE_GENI_S_IRQ_CLEAR             0x648
+#define SE_GENI_S_IRQ_EN_SET            0x64c
+#define SE_GENI_S_IRQ_EN_CLEAR          0x650
+#define SE_GENI_IOS                     0x908
+#define SE_GENI_M_GP_LENGTH             0x910
+#define SE_GENI_S_GP_LENGTH             0x914
+#define SE_GSI_EVENT_EN                 0xe18
+#define SE_IRQ_EN                       0xe1c
+#define SE_HW_PARAM0                    0xe24
+#define SE_HW_PARAM1                    0xe28
+
+/* FW revision fields */
+#define FW_REV_PROTOCOL_SHFT            8
+#define FW_REV_VERSION                  1
+
+/* Protocol constants */
+#define GENI_SE_UART                    2
+
+#define BYTES_PER_FIFO_WORD             4
+#define QUP_GENI_SE_FIFO_DEPTH_WORDS    64
+#define QUP_GENI_SE_FIFO_WIDTH_BITS     32
+
+/* The registers and FIFO that the protocols share */
+typedef struct QupGeniSeRegs {
+    /* The protocol and version of the loaded firmware */
+    uint32_t fw_revision;
+    uint32_t geni_status;
+    uint32_t geni_m_irq_status;
+    uint32_t geni_m_irq_en;
+    uint32_t geni_s_irq_status;
+    uint32_t geni_s_irq_en;
+    uint32_t geni_m_gp_length;
+    uint32_t geni_s_gp_length;
+    uint32_t geni_tx_packing_cfg0;
+    uint32_t geni_tx_packing_cfg1;
+    uint32_t geni_rx_packing_cfg0;
+    uint32_t geni_rx_packing_cfg1;
+} QupGeniSeRegs;
+
+typedef struct QupGeniUartRegs {
+    uint32_t tx_trans_cfg;
+    uint32_t rx_trans_cfg;
+    uint32_t tx_word_len;
+    uint32_t rx_word_len;
+    uint32_t tx_stop_bit_len;
+    uint32_t rx_stale_cnt;
+    uint32_t tx_parity_cfg;
+    uint32_t rx_parity_cfg;
+    uint32_t io_macro_ctrl;
+    uint32_t manual_rfr;
+} QupGeniUartRegs;
+
+/* What the UART protocol adds to the engine */
+typedef struct QupGeniUart {
+    QupGeniUartRegs regs;
+} QupGeniUart;
+
+typedef struct QupGeniSeState QupGeniSeState;
+DECLARE_INSTANCE_CHECKER(QupGeniSeState, QUP_GENI_SE, TYPE_QUP_GENI_SE)
+
+/*
+ * What a protocol does with the engine.  The common code decodes the registers
+ * that the protocols share and calls in here.  Any hook may be left NULL.
+ */
+typedef struct QupGeniSeProtocol {
+    /* The protocol's own registers: return false if @offset is not one */
+    bool (*read)(QupGeniSeState *s, hwaddr offset, uint32_t *value);
+    bool (*write)(QupGeniSeState *s, hwaddr offset, uint32_t value);
+    /* Reset the protocol's own state */
+    void (*reset)(QupGeniSeState *s);
+} QupGeniSeProtocol;
+
+struct QupGeniSeState {
+    SysBusDevice parent_obj;
+
+    MemoryRegion iomem;
+    qemu_irq irq;
+    QupGeniSeRegs regs;
+
+    QupGeniUart uart;
+};
+
+extern const QupGeniSeProtocol qup_geni_uart_protocol;
+
+void qup_geni_se_update_irq(QupGeniSeState *s);
+
+#endif /* HW_MISC_QUP_GENI_SE_INTERNAL_H */
