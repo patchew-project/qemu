@@ -35,6 +35,10 @@
 #include "qobject/qlist.h"
 #include "qobject/qstring.h"
 #include "qobject/qbool.h"
+#include "qapi/error.h"
+#include "qapi/qapi-visit-machine.h"
+#include "qapi/qobject-input-visitor.h"
+#include "qapi/qapi-types-machine.h"
 
 #define ACCEPT_TIMEOUT_MS 250
 #define ACCEPT_RETRIES (4 * 50)
@@ -1714,45 +1718,25 @@ static bool qtest_is_old_versioned_machine(const char *mname)
     return res;
 }
 
-struct MachInfo {
-    char *name;
-    char *alias;
-};
-
 struct CpuModel {
     char *name;
     char *alias_of;
     bool deprecated;
 };
 
-static void qtest_free_machine_list(struct MachInfo *machines)
-{
-    if (machines) {
-        for (int i = 0; machines[i].name != NULL; i++) {
-            g_free(machines[i].name);
-            g_free(machines[i].alias);
-        }
-
-        g_free(machines);
-    }
-}
-
 /*
  * Returns an array with pointers to the available machine names.
  * The terminating entry has the name set to NULL.
  */
-static struct MachInfo *qtest_get_machines(const char *var)
+static struct MachineInfoList *qtest_get_machines(const char *var)
 {
-    static struct MachInfo *machines;
+    static struct MachineInfoList *machines;
     static char *qemu_bin;
     const char *new_qemu_bin;
-    QDict *response, *minfo;
-    QList *list;
-    const QListEntry *p;
-    QObject *qobj;
-    QString *qstr;
+    QDict *response;
+    QObject *list;
     QTestState *qts;
-    int idx;
+    Visitor *v;
 
     new_qemu_bin = qtest_qemu_binary(var);
     if (g_strcmp0(qemu_bin, new_qemu_bin)) {
@@ -1760,7 +1744,7 @@ static struct MachInfo *qtest_get_machines(const char *var)
         qemu_bin = g_strdup(new_qemu_bin);
 
         /* new qemu, clear the cache */
-        qtest_free_machine_list(machines);
+        qapi_free_MachineInfoList(machines);
         machines = NULL;
     }
 
@@ -1773,37 +1757,18 @@ static struct MachInfo *qtest_get_machines(const char *var)
     qts = qtest_init_ext(var, "-machine none", NULL, true);
     response = qtest_qmp(qts, "{ 'execute': 'query-machines' }");
     g_assert(response);
-    list = qdict_get_qlist(response, "return");
+    list = qdict_get(response, "return");
     g_assert(list);
 
-    machines = g_new(struct MachInfo, qlist_size(list) + 1);
-
-    for (p = qlist_first(list), idx = 0; p; p = qlist_next(p), idx++) {
-        minfo = qobject_to(QDict, qlist_entry_obj(p));
-        g_assert(minfo);
-
-        qobj = qdict_get(minfo, "name");
-        g_assert(qobj);
-        qstr = qobject_to(QString, qobj);
-        g_assert(qstr);
-        machines[idx].name = g_strdup(qstring_get_str(qstr));
-
-        qobj = qdict_get(minfo, "alias");
-        if (qobj) {                               /* The alias is optional */
-            qstr = qobject_to(QString, qobj);
-            g_assert(qstr);
-            machines[idx].alias = g_strdup(qstring_get_str(qstr));
-        } else {
-            machines[idx].alias = NULL;
-        }
-    }
+    v = qobject_input_visitor_new(list);
+    visit_type_MachineInfoList(v, NULL, &machines, &error_abort);
+    visit_free(v);
 
     qtest_quit(qts);
     qobject_unref(response);
 
     silence_spawn_log = false;
 
-    memset(&machines[idx], 0, sizeof(struct MachInfo)); /* Terminating entry */
     return machines;
 }
 
@@ -1886,54 +1851,51 @@ bool qtest_has_cpu_model(const char *cpu)
 void qtest_cb_for_every_machine(void (*cb)(const char *machine),
                                 bool skip_old_versioned)
 {
-    struct MachInfo *machines;
-    int i;
+    MachineInfoList *machines = qtest_get_machines(NULL);
+    MachineInfoList *entry;
 
-    machines = qtest_get_machines(NULL);
-
-    for (i = 0; machines[i].name != NULL; i++) {
+    for (entry = machines; entry != NULL; entry = entry->next) {
+        MachineInfo *machine = entry->value;
         /* Ignore machines that cannot be used for qtests */
-        if (!strncmp("xenfv", machines[i].name, 5) ||
-            g_str_equal("xenpv", machines[i].name) ||
-            g_str_equal("xenpvh", machines[i].name) ||
-            g_str_equal("vmapple", machines[i].name) ||
-            g_str_equal("nitro", machines[i].name) ||
-            g_str_equal("nitro-enclave", machines[i].name)) {
+        if (!strncmp("xenfv", machine->name, 5) ||
+            g_str_equal("xenpv", machine->name) ||
+            g_str_equal("xenpvh", machine->name) ||
+            g_str_equal("vmapple", machine->name) ||
+            g_str_equal("nitro", machine->name) ||
+            g_str_equal("nitro-enclave", machine->name)) {
             continue;
         }
         if (!skip_old_versioned ||
-            !qtest_is_old_versioned_machine(machines[i].name)) {
-            cb(machines[i].name);
+            !qtest_is_old_versioned_machine(machine->name)) {
+            cb(machine->name);
         }
     }
 }
 
 char *qtest_resolve_machine_alias(const char *var, const char *alias)
 {
-    struct MachInfo *machines;
-    int i;
+    MachineInfoList *machines = qtest_get_machines(NULL);
+    MachineInfoList *entry;
 
-    machines = qtest_get_machines(var);
-
-    for (i = 0; machines[i].name != NULL; i++) {
-        if (machines[i].alias && g_str_equal(alias, machines[i].alias)) {
-            return g_strdup(machines[i].name);
+    for (entry = machines; entry != NULL; entry = entry->next) {
+        MachineInfo *machine = entry->value;
+        if (machine->alias && g_str_equal(alias, machine->alias)) {
+            return g_strdup(machine->name);
         }
     }
 
     return NULL;
 }
 
-bool qtest_has_machine_with_env(const char *var, const char *machine)
+bool qtest_has_machine_with_env(const char *var, const char *machname)
 {
-    struct MachInfo *machines;
-    int i;
+    MachineInfoList *machines = qtest_get_machines(NULL);
+    MachineInfoList *entry;
 
-    machines = qtest_get_machines(var);
-
-    for (i = 0; machines[i].name != NULL; i++) {
-        if (g_str_equal(machine, machines[i].name) ||
-            (machines[i].alias && g_str_equal(machine, machines[i].alias))) {
+    for (entry = machines; entry != NULL; entry = entry->next) {
+        MachineInfo *machine = entry->value;
+        if (g_str_equal(machname, machine->name) ||
+            (machine->alias && g_str_equal(machname, machine->alias))) {
             return true;
         }
     }
