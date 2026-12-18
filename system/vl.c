@@ -1577,7 +1577,8 @@ static void machine_help_func(const QDict *qdict)
     for (el = machines; el; el = el->next) {
         MachineClass *mc = el->data;
         if (mc->alias) {
-            printf("%-20s %s (alias of %s)\n", mc->alias, mc->desc, mc->name);
+            printf("%-20s %s (alias of %s)%s\n", mc->alias, mc->desc, mc->name,
+                   object_class_is_secure(OBJECT_CLASS(mc)) ? " (secure)" : "");
         }
         printf("%-20s %s%s%s%s\n", mc->name, mc->desc,
                mc->is_default ? " (default)" : "",
