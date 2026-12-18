@@ -269,6 +269,11 @@ bool qdev_realize(DeviceState *dev, BusState *bus, Error **errp)
 
     assert(!dev->parent_bus);
 
+    if (!object_dynamic_cast(OBJECT(dev), TYPE_CPU) &&
+        !object_class_check_security(object_get_class(OBJECT(dev)), errp)) {
+        return false;
+    }
+
     if (!OBJECT(dev)->parent) {
         gchar *name = g_strdup_printf("device[%d]", unattached_count++);
 
