@@ -551,6 +551,7 @@ static const TypeInfo memory_device_info = {
     .name          = TYPE_MEMORY_DEVICE,
     .parent        = TYPE_INTERFACE,
     .class_size = sizeof(MemoryDeviceClass),
+    .secure = true,
 };
 
 static void memory_device_register_types(void)

@@ -13,6 +13,7 @@ static const TypeInfo vmstate_if_info = {
     .name = TYPE_VMSTATE_IF,
     .parent = TYPE_INTERFACE,
     .class_size = sizeof(VMStateIfClass),
+    .secure = true,
 };
 
 static void vmstate_register_types(void)

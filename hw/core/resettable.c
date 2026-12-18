@@ -268,6 +268,7 @@ static const TypeInfo resettable_interface_info = {
     .name       = TYPE_RESETTABLE_INTERFACE,
     .parent     = TYPE_INTERFACE,
     .class_size = sizeof(ResettableClass),
+    .secure     = true,
 };
 
 static void reset_register_types(void)

@@ -602,6 +602,7 @@ static const TypeInfo ram_discard_source_info = {
     .parent             = TYPE_INTERFACE,
     .name               = TYPE_RAM_DISCARD_SOURCE,
     .class_size         = sizeof(RamDiscardSourceClass),
+    .secure             = true,
 };
 
 static void ram_discard_manager_register_types(void)

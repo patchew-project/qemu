@@ -9,11 +9,13 @@ static void register_types(void)
         .name          = TYPE_ACPI_DEVICE_IF,
         .parent        = TYPE_INTERFACE,
         .class_size = sizeof(AcpiDeviceIfClass),
+        .secure  = true,
     };
     static const TypeInfo acpi_dev_aml_if_info = {
         .name          = TYPE_ACPI_DEV_AML_IF,
         .parent        = TYPE_INTERFACE,
         .class_size = sizeof(AcpiDevAmlIfClass),
+        .secure  = true,
     };
 
 
