@@ -31,12 +31,14 @@
 #define SE_GENI_RX_PACKING_CFG0         0x284
 #define SE_GENI_RX_PACKING_CFG1         0x288
 #define SE_GENI_M_CMD0                  0x600
+#define SE_GENI_M_CMD_CTRL_REG          0x604
 #define SE_GENI_M_IRQ_STATUS            0x610
 #define SE_GENI_M_IRQ_EN                0x614
 #define SE_GENI_M_IRQ_CLEAR             0x618
 #define SE_GENI_M_IRQ_EN_SET            0x61c
 #define SE_GENI_M_IRQ_EN_CLEAR          0x620
 #define SE_GENI_S_CMD0                  0x630
+#define SE_GENI_S_CMD_CTRL_REG          0x634
 #define SE_GENI_S_IRQ_STATUS            0x640
 #define SE_GENI_S_IRQ_EN                0x644
 #define SE_GENI_S_IRQ_CLEAR             0x648
@@ -77,6 +79,10 @@
 #define M_GENI_CMD_ACTIVE               (1U << 0)
 #define S_GENI_CMD_ACTIVE               (1U << 12)
 
+/* GENI_M_CMD_CTRL_REG / GENI_S_CMD_CTRL_REG fields */
+#define GENI_CMD_ABORT                  (1U << 1)
+#define GENI_CMD_CANCEL                 (1U << 2)
+
 /* FW revision fields */
 #define FW_REV_PROTOCOL_SHFT            8
 #define FW_REV_VERSION                  1
@@ -90,9 +96,14 @@
 
 /* Main sequencer interrupt bits (IRQ_STATUS, IRQ_EN and IRQ_CLEAR) */
 #define M_CMD_DONE                      (1U << 0)
+#define M_CMD_CANCEL                    (1U << 4)
+#define M_CMD_ABORT                     (1U << 5)
 #define M_TX_FIFO_WATERMARK             (1U << 30)
 
 /* Secondary sequencer interrupt bits */
+#define S_CMD_DONE                      (1U << 0)
+#define S_CMD_CANCEL                    (1U << 4)
+#define S_CMD_ABORT                     (1U << 5)
 #define S_RX_FIFO_WR_ERR                (1U << 25)
 #define S_RX_FIFO_WATERMARK             (1U << 26)
 #define S_RX_FIFO_LAST                  (1U << 27)
@@ -226,6 +237,9 @@ typedef struct QupGeniSeProtocol {
     void (*rx_ready)(QupGeniSeState *s);
     /* A command or a DMA buffer was set up: move what can be moved */
     void (*run)(QupGeniSeState *s);
+    /* Cancel or abort, ending the command with @irq */
+    void (*m_stop)(QupGeniSeState *s, uint32_t irq);
+    void (*s_stop)(QupGeniSeState *s, uint32_t irq);
 } QupGeniSeProtocol;
 
 struct QupGeniSeState {
@@ -255,6 +269,7 @@ void qup_geni_se_m_cmd_done(QupGeniSeRegs *r, uint32_t irq);
 bool qup_geni_se_rx_push_byte(QupGeniSeRegs *r, uint8_t byte);
 /* How many more bytes the RX FIFO takes */
 size_t qup_geni_se_rx_room(const QupGeniSeRegs *r);
+void qup_geni_se_rx_flush(QupGeniSeRegs *r);
 hwaddr qup_geni_se_dma_addr(const QupGeniSeDma *dma);
 /* Disarm @dma and report how it ended */
 void qup_geni_se_dma_finish(QupGeniSeDma *dma, bool ok);

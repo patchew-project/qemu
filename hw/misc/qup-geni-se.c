@@ -98,6 +98,13 @@ static uint32_t qup_se_rx_pop(QupGeniSeRegs *r)
     return word;
 }
 
+void qup_geni_se_rx_flush(QupGeniSeRegs *r)
+{
+    r->rx_fifo_len = 0;
+    r->rx_last_byte_cnt = 0;
+    r->rx_tail_closed = false;
+}
+
 hwaddr qup_geni_se_dma_addr(const QupGeniSeDma *dma)
 {
     return ((hwaddr)dma->ptr_h << 32) | dma->ptr_l;
@@ -428,6 +435,24 @@ static bool qup_reg_write(QupGeniSeState *s, hwaddr offset, uint32_t value)
             r->dma_tx.armed = false;
         }
         return false;
+    case SE_GENI_M_CMD_CTRL_REG:
+        if (!p->m_stop) {
+            break;
+        }
+        if (!(value & (GENI_CMD_ABORT | GENI_CMD_CANCEL))) {
+            return false;
+        }
+        p->m_stop(s, value & GENI_CMD_ABORT ? M_CMD_ABORT : M_CMD_CANCEL);
+        return true;
+    case SE_GENI_S_CMD_CTRL_REG:
+        if (!p->s_stop) {
+            break;
+        }
+        if (!(value & (GENI_CMD_ABORT | GENI_CMD_CANCEL))) {
+            return false;
+        }
+        p->s_stop(s, value & GENI_CMD_ABORT ? S_CMD_ABORT : S_CMD_CANCEL);
+        return true;
     default:
         if (qup_dma_reg_write(s, &r->dma_rx, offset - SE_DMA_RX_BASE, value,
                               &update_irq)) {
@@ -455,6 +480,7 @@ static bool qup_may_unblock_rx(hwaddr offset)
     switch (offset) {
     case SE_GENI_S_CMD0:
     case SE_DMA_RX_BASE + DMA_LEN:
+    case SE_GENI_S_CMD_CTRL_REG:
         return true;
     default:
         return false;

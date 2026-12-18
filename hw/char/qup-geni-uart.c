@@ -27,9 +27,11 @@
 
 /* UART M_CMD op codes */
 #define UART_START_TX                   0x1
+#define UART_ABORT                      0x2
 
 /* UART S_CMD op codes */
 #define UART_START_READ                 0x1
+#define UART_ABORT_READ                 0x2
 
 #define STALE_TIMEOUT                   160
 
@@ -475,6 +477,29 @@ static void qup_uart_reset(QupGeniSeState *s)
     s->uart.regs.rx_stale_cnt = STALE_TIMEOUT;
 }
 
+static void qup_uart_m_stop(QupGeniSeState *s, uint32_t irq)
+{
+    s->uart.regs.tx_enabled = false;
+    s->uart.regs.tx_remaining = 0;
+    s->regs.dma_tx.armed = false;
+    qup_geni_se_m_cmd_done(&s->regs, irq);
+}
+
+static void qup_uart_s_stop(QupGeniSeState *s, uint32_t irq)
+{
+    QupGeniSeRegs *r = &s->regs;
+
+    r->geni_status &= ~S_GENI_CMD_ACTIVE;
+    s->uart.regs.rx_enabled = false;
+    r->dma_rx.armed = false;
+    qup_geni_se_rx_flush(r);
+    r->geni_s_irq_status &= ~(S_RX_FIFO_WATERMARK | S_RX_FIFO_LAST);
+    r->geni_s_irq_status |= irq;
+    if (irq == S_CMD_CANCEL && r->dma_mode_enabled) {
+        r->dma_rx.irq_stat |= DMA_EOT;
+    }
+}
+
 static void qup_uart_m_cmd(QupGeniSeState *s, uint32_t opcode, uint32_t value)
 {
     QupGeniSeRegs *r = &s->regs;
@@ -490,6 +515,9 @@ static void qup_uart_m_cmd(QupGeniSeState *s, uint32_t opcode, uint32_t value)
             u->tx_enabled = false;
             qup_geni_se_m_cmd_done(r, M_CMD_DONE);
         }
+        break;
+    case UART_ABORT:
+        qup_uart_m_stop(s, M_CMD_DONE);
         break;
     default:
         qemu_log_mask(LOG_UNIMP,
@@ -551,6 +579,9 @@ static void qup_uart_s_cmd(QupGeniSeState *s, uint32_t opcode)
     case UART_START_READ:
         s->regs.geni_status |= S_GENI_CMD_ACTIVE;
         s->uart.regs.rx_enabled = true;
+        break;
+    case UART_ABORT_READ:
+        qup_uart_s_stop(s, S_CMD_DONE);
         break;
     default:
         qemu_log_mask(LOG_UNIMP,
@@ -667,4 +698,6 @@ const QupGeniSeProtocol qup_geni_uart_protocol = {
     .rx_watermark_changed = qup_uart_rx_watermark_changed,
     .rx_ready = qup_uart_rx_ready,
     .run = qup_uart_run,
+    .m_stop = qup_uart_m_stop,
+    .s_stop = qup_uart_s_stop,
 };
