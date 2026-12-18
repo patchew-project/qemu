@@ -132,6 +132,7 @@ typedef struct QupGeniUartRegs {
     uint32_t rx_stale_cnt;
     uint32_t tx_parity_cfg;
     uint32_t rx_parity_cfg;
+    uint32_t loopback_cfg;
     uint32_t io_macro_ctrl;
     uint32_t manual_rfr;
     uint32_t tx_trans_len;

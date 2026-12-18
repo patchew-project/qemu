@@ -12,6 +12,7 @@
 #include "hw/misc/qup-geni-se-internal.h"
 
 /* UART specific registers */
+#define SE_UART_LOOPBACK_CFG            0x22c
 #define SE_UART_IO_MACRO_CTRL           0x240
 #define SE_UART_TX_TRANS_CFG            0x25c
 #define SE_UART_TX_WORD_LEN             0x268
@@ -224,6 +225,9 @@ static bool qup_uart_read(QupGeniSeState *s, hwaddr offset, uint32_t *value)
     case SE_UART_TX_TRANS_LEN:
         *value = u->tx_trans_len;
         break;
+    case SE_UART_LOOPBACK_CFG:
+        *value = u->loopback_cfg;
+        break;
     case SE_UART_IO_MACRO_CTRL:
         *value = u->io_macro_ctrl;
         break;
@@ -267,6 +271,9 @@ static bool qup_uart_write(QupGeniSeState *s, hwaddr offset, uint32_t value)
         break;
     case SE_UART_TX_TRANS_LEN:
         u->tx_trans_len = value;
+        break;
+    case SE_UART_LOOPBACK_CFG:
+        u->loopback_cfg = value;
         break;
     case SE_UART_IO_MACRO_CTRL:
         u->io_macro_ctrl = value;
@@ -332,7 +339,22 @@ static void qup_uart_tx_fifo_write(QupGeniSeState *s, uint32_t word)
 
     stl_le_p(tx_data, word);
     len = MIN(u->tx_remaining, BYTES_PER_FIFO_WORD);
-    qup_tx_send(s, tx_data, len);
+    if (u->loopback_cfg & 1) {
+        bool pushed = false;
+
+        for (uint32_t i = 0; i < len && u->rx_enabled; i++) {
+            if (!qup_geni_se_rx_push_byte(r, tx_data[i])) {
+                r->geni_s_irq_status |= S_RX_FIFO_WR_ERR;
+                break;
+            }
+            pushed = true;
+        }
+        if (pushed) {
+            qup_rx_data_pushed(r);
+        }
+    } else {
+        qup_tx_send(s, tx_data, len);
+    }
     u->tx_remaining -= len;
     qup_uart_latch_irqs(s);
     if (u->tx_remaining == 0) {
@@ -396,6 +418,9 @@ static int qup_can_receive(void *opaque)
     QupGeniSeState *s = opaque;
     QupGeniSeRegs *r = &s->regs;
 
+    if (s->uart.regs.loopback_cfg & 1) {
+        return 0;
+    }
     if (!s->uart.regs.rx_enabled) {
         return 0;
     }
@@ -410,6 +435,9 @@ static void qup_receive(void *opaque, const uint8_t *buf, int size)
     bool overflow = false;
 
     if (!s->uart.regs.rx_enabled) {
+        return;
+    }
+    if (s->uart.regs.loopback_cfg & 1) {
         return;
     }
 
