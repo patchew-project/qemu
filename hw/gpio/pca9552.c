@@ -700,10 +700,10 @@ static void pca95xx_gpio_class_init(ObjectClass *oc)
     pc->update_pin_input = pca95xx_gpio_update_pin_input;
 }
 
-static void pca95xx_class_init(ObjectClass *klass, const void *data)
+static void pca95xx_class_init(ObjectClass *oc, const void *data)
 {
-    DeviceClass *dc = DEVICE_CLASS(klass);
-    I2CSlaveClass *k = I2C_SLAVE_CLASS(klass);
+    DeviceClass *dc = DEVICE_CLASS(oc);
+    I2CSlaveClass *k = I2C_SLAVE_CLASS(oc);
 
     k->event = pca95xx_event;
     k->recv = pca95xx_recv;
