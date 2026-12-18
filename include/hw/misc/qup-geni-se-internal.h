@@ -9,6 +9,7 @@
 #ifndef HW_MISC_QUP_GENI_SE_INTERNAL_H
 #define HW_MISC_QUP_GENI_SE_INTERNAL_H
 
+#include "chardev/char-fe.h"
 #include "hw/core/sysbus.h"
 #include "hw/misc/qup-geni-se.h"
 #include "qom/object.h"
@@ -27,6 +28,7 @@
 #define SE_GENI_TX_PACKING_CFG1         0x264
 #define SE_GENI_RX_PACKING_CFG0         0x284
 #define SE_GENI_RX_PACKING_CFG1         0x288
+#define SE_GENI_M_CMD0                  0x600
 #define SE_GENI_M_IRQ_STATUS            0x610
 #define SE_GENI_M_IRQ_EN                0x614
 #define SE_GENI_M_IRQ_CLEAR             0x618
@@ -37,6 +39,9 @@
 #define SE_GENI_S_IRQ_CLEAR             0x648
 #define SE_GENI_S_IRQ_EN_SET            0x64c
 #define SE_GENI_S_IRQ_EN_CLEAR          0x650
+#define SE_GENI_TX_FIFO_N               0x700
+#define SE_GENI_TX_FIFO_STATUS          0x800
+#define SE_GENI_TX_WATERMARK_REG        0x80c
 #define SE_GENI_IOS                     0x908
 #define SE_GENI_M_GP_LENGTH             0x910
 #define SE_GENI_S_GP_LENGTH             0x914
@@ -45,6 +50,9 @@
 #define SE_HW_PARAM0                    0xe24
 #define SE_HW_PARAM1                    0xe28
 
+/* Status register fields */
+#define M_GENI_CMD_ACTIVE               (1U << 0)
+
 /* FW revision fields */
 #define FW_REV_PROTOCOL_SHFT            8
 #define FW_REV_VERSION                  1
@@ -52,19 +60,33 @@
 /* Protocol constants */
 #define GENI_SE_UART                    2
 
+/* M_CMD0 / S_CMD0 fields */
+#define M_OPCODE_MSK                    0xf8000000U
+#define M_OPCODE_SHFT                   27
+
+/* Main sequencer interrupt bits (IRQ_STATUS, IRQ_EN and IRQ_CLEAR) */
+#define M_CMD_DONE                      (1U << 0)
+#define M_TX_FIFO_WATERMARK             (1U << 30)
+
 #define BYTES_PER_FIFO_WORD             4
 #define QUP_GENI_SE_FIFO_DEPTH_WORDS    64
 #define QUP_GENI_SE_FIFO_WIDTH_BITS     32
+#define DEF_TX_WM                       2
+
+#define UART_TX_QUEUE_BYTES             (QUP_GENI_SE_FIFO_DEPTH_WORDS * \
+                                         BYTES_PER_FIFO_WORD)
 
 /* The registers and FIFO that the protocols share */
 typedef struct QupGeniSeRegs {
     /* The protocol and version of the loaded firmware */
     uint32_t fw_revision;
     uint32_t geni_status;
+    uint32_t geni_m_cmd0;
     uint32_t geni_m_irq_status;
     uint32_t geni_m_irq_en;
     uint32_t geni_s_irq_status;
     uint32_t geni_s_irq_en;
+    uint32_t geni_tx_watermark;
     uint32_t geni_m_gp_length;
     uint32_t geni_s_gp_length;
     uint32_t geni_tx_packing_cfg0;
@@ -84,10 +106,19 @@ typedef struct QupGeniUartRegs {
     uint32_t rx_parity_cfg;
     uint32_t io_macro_ctrl;
     uint32_t manual_rfr;
+    uint32_t tx_trans_len;
+
+    /* Bytes written to the TX FIFO that the backend has not accepted yet */
+    uint8_t tx_pending[UART_TX_QUEUE_BYTES];
+    uint32_t tx_pending_len;
+    uint32_t tx_remaining;
+    bool tx_enabled;
 } QupGeniUartRegs;
 
 /* What the UART protocol adds to the engine */
 typedef struct QupGeniUart {
+    CharFrontend chr;
+    guint tx_watch;
     QupGeniUartRegs regs;
 } QupGeniUart;
 
@@ -104,6 +135,17 @@ typedef struct QupGeniSeProtocol {
     bool (*write)(QupGeniSeState *s, hwaddr offset, uint32_t value);
     /* Reset the protocol's own state */
     void (*reset)(QupGeniSeState *s);
+    /* Set again the status bits that follow a level */
+    void (*latch_irqs)(QupGeniSeState *s);
+    /* @value was written to M_CMD0 */
+    void (*m_cmd)(QupGeniSeState *s, uint32_t opcode, uint32_t value);
+    void (*tx_fifo_write)(QupGeniSeState *s, uint32_t word);
+    /* The fill level of the TX FIFO */
+    uint32_t (*tx_fifo_words)(QupGeniSeState *s);
+    /* A register write has been handled */
+    void (*written)(QupGeniSeState *s);
+    /* Abandon what is in progress, keeping the configuration */
+    void (*stop)(QupGeniSeState *s);
 } QupGeniSeProtocol;
 
 struct QupGeniSeState {
@@ -119,5 +161,7 @@ struct QupGeniSeState {
 extern const QupGeniSeProtocol qup_geni_uart_protocol;
 
 void qup_geni_se_update_irq(QupGeniSeState *s);
+/* End the command on the main sequencer, setting @irq */
+void qup_geni_se_m_cmd_done(QupGeniSeRegs *r, uint32_t irq);
 
 #endif /* HW_MISC_QUP_GENI_SE_INTERNAL_H */

@@ -13,6 +13,8 @@
 #include "qemu/log.h"
 #include "qemu/module.h"
 #include "hw/core/irq.h"
+#include "hw/core/qdev-properties.h"
+#include "hw/core/qdev-properties-system.h"
 #include "hw/core/resettable.h"
 #include "hw/misc/qup-geni-se-internal.h"
 
@@ -36,6 +38,12 @@ void qup_geni_se_update_irq(QupGeniSeState *s)
     qemu_set_irq(s->irq, active);
 }
 
+void qup_geni_se_m_cmd_done(QupGeniSeRegs *r, uint32_t irq)
+{
+    r->geni_status &= ~M_GENI_CMD_ACTIVE;
+    r->geni_m_irq_status |= irq;
+}
+
 static uint64_t qup_read(void *opaque, hwaddr offset, unsigned size)
 {
     QupGeniSeState *s = QUP_GENI_SE(opaque);
@@ -56,6 +64,10 @@ static uint64_t qup_read(void *opaque, hwaddr offset, unsigned size)
         return r->geni_s_irq_status;
     case SE_GENI_S_IRQ_EN:
         return r->geni_s_irq_en;
+    case SE_GENI_M_CMD0:
+        return r->geni_m_cmd0;
+    case SE_GENI_TX_WATERMARK_REG:
+        return r->geni_tx_watermark;
     case SE_GENI_TX_PACKING_CFG0:
         return r->geni_tx_packing_cfg0;
     case SE_GENI_TX_PACKING_CFG1:
@@ -85,6 +97,12 @@ static uint64_t qup_read(void *opaque, hwaddr offset, unsigned size)
     case SE_GSI_EVENT_EN:
     case SE_IRQ_EN:
         return 0;
+    case SE_GENI_TX_FIFO_STATUS:
+        return p->tx_fifo_words ? p->tx_fifo_words(s) : 0;
+    case SE_GENI_TX_FIFO_N:
+        qemu_log_mask(LOG_GUEST_ERROR,
+                      "qup-geni-se: TX FIFO read not supported\n");
+        return 0;
     default:
         if (p->read && p->read(s, offset, &value)) {
             return value;
@@ -105,6 +123,9 @@ static bool qup_reg_write(QupGeniSeState *s, hwaddr offset, uint32_t value)
     switch (offset) {
     case SE_GENI_M_IRQ_CLEAR:
         r->geni_m_irq_status &= ~value;
+        if (p->latch_irqs) {
+            p->latch_irqs(s);
+        }
         return true;
     case SE_GENI_M_IRQ_EN:
         r->geni_m_irq_en = value;
@@ -126,6 +147,12 @@ static bool qup_reg_write(QupGeniSeState *s, hwaddr offset, uint32_t value)
         return true;
     case SE_GENI_S_IRQ_EN_CLEAR:
         r->geni_s_irq_en &= ~value;
+        return true;
+    case SE_GENI_TX_WATERMARK_REG:
+        r->geni_tx_watermark = value;
+        if (p->latch_irqs) {
+            p->latch_irqs(s);
+        }
         return true;
     case SE_GENI_TX_PACKING_CFG0:
         r->geni_tx_packing_cfg0 = value;
@@ -161,6 +188,19 @@ static bool qup_reg_write(QupGeniSeState *s, hwaddr offset, uint32_t value)
                           "attempted - protocol switching not supported\n");
         }
         return false;
+    case SE_GENI_M_CMD0:
+        if (!p->m_cmd) {
+            break;
+        }
+        r->geni_m_cmd0 = value;
+        p->m_cmd(s, (value & M_OPCODE_MSK) >> M_OPCODE_SHFT, value);
+        return true;
+    case SE_GENI_TX_FIFO_N:
+        if (!p->tx_fifo_write) {
+            break;
+        }
+        p->tx_fifo_write(s, value);
+        return true;
     default:
         if (p->write && p->write(s, offset, value)) {
             return false;
@@ -178,9 +218,15 @@ static void qup_write(void *opaque, hwaddr offset, uint64_t value,
                       unsigned size)
 {
     QupGeniSeState *s = QUP_GENI_SE(opaque);
+    const QupGeniSeProtocol *p;
 
     if (qup_reg_write(s, offset, value)) {
         qup_geni_se_update_irq(s);
+    }
+    /* The write may have loaded another protocol */
+    p = qup_geni_se_protocol(s);
+    if (p->written) {
+        p->written(s);
     }
 }
 
@@ -202,9 +248,19 @@ static void qup_reset_hold(Object *obj, ResetType type)
 {
     QupGeniSeState *s = QUP_GENI_SE(obj);
     QupGeniSeRegs *r = &s->regs;
+    const QupGeniSeProtocol *p = qup_geni_se_protocol(s);
+
+    if (p->stop) {
+        p->stop(s);
+    }
     memset(r, 0, sizeof(*r));
     r->fw_revision = (GENI_SE_UART << FW_REV_PROTOCOL_SHFT) | FW_REV_VERSION;
+    r->geni_tx_watermark = DEF_TX_WM;
     qup_geni_uart_protocol.reset(s);
+    p = qup_geni_se_protocol(s);
+    if (p->latch_irqs) {
+        p->latch_irqs(s);
+    }
     qup_geni_se_update_irq(s);
 }
 
@@ -219,12 +275,25 @@ static void qup_init(Object *obj)
     sysbus_init_irq(sbd, &s->irq);
 }
 
+static void qup_finalize(Object *obj)
+{
+    QupGeniSeState *s = QUP_GENI_SE(obj);
+
+    /* Forget any wait on the chardev backend */
+    qup_geni_uart_protocol.stop(s);
+}
+
+static const Property qup_properties[] = {
+    DEFINE_PROP_CHR("chardev", QupGeniSeState, uart.chr),
+};
+
 static void qup_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
     ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->desc = "Qualcomm QUP GENI serial engine";
+    device_class_set_props(dc, qup_properties);
     rc->phases.hold = qup_reset_hold;
 }
 
@@ -233,6 +302,7 @@ static const TypeInfo qup_geni_se_info = {
     .parent = TYPE_SYS_BUS_DEVICE,
     .instance_size = sizeof(QupGeniSeState),
     .instance_init = qup_init,
+    .instance_finalize = qup_finalize,
     .class_init = qup_class_init,
 };
 
