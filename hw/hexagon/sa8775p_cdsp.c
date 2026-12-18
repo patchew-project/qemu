@@ -31,10 +31,10 @@ static void sa8775p_cdsp_init_devices(MachineState *ms)
     qcom_dsp_add_regions(ms, sa8775p_cdsp_regions,
                          ARRAY_SIZE(sa8775p_cdsp_regions));
 
-    qcom_soc_add_qup_geni_ports("sa8775p", 0x00b80000, 1, 0x4000);
-    qcom_soc_add_qup_geni_ports("sa8775p", 0x00880000, 7, 0x4000);
-    qcom_soc_add_qup_geni_ports("sa8775p", 0x00980000, 7, 0x4000);
-    qcom_soc_add_qup_geni_ports("sa8775p", 0x00a80000, 7, 0x4000);
+    qcom_soc_add_qup_geni_ports(ms, "sa8775p", 0x00b80000, 1, 0x4000);
+    qcom_soc_add_qup_geni_ports(ms, "sa8775p", 0x00880000, 7, 0x4000);
+    qcom_soc_add_qup_geni_ports(ms, "sa8775p", 0x00980000, 7, 0x4000);
+    qcom_soc_add_qup_geni_ports(ms, "sa8775p", 0x00a80000, 7, 0x4000);
 }
 
 static const QcomDspMachineInfo sa8775p_cdsp_info = {

@@ -7,8 +7,11 @@
 
 #include "qemu/osdep.h"
 #include "qapi/error.h"
+#include "hw/misc/qup-geni-se.h"
 #include "hw/core/boards.h"
 #include "hw/core/loader.h"
+#include "hw/core/qdev-properties.h"
+#include "hw/core/qdev-properties-system.h"
 #include "hw/core/sysbus.h"
 #include "hw/hexagon/hexagon.h"
 #include "hw/hexagon/hex-board.h"
@@ -20,6 +23,7 @@
 #include "qemu/units.h"
 #include "system/address-spaces.h"
 #include "system/device_tree.h"
+#include "system/system.h"
 
 enum {
     QCOM_DSP_UART0,
@@ -71,14 +75,40 @@ void qcom_dsp_add_device(const char *type, hwaddr base)
     sysbus_mmio_map(SYS_BUS_DEVICE(dev), 0, base);
 }
 
-void qcom_soc_add_qup_geni_ports(const char *soc, hwaddr base,
-                                 unsigned int ports, hwaddr size)
+void qcom_soc_add_qup_geni_ports(MachineState *ms, const char *soc,
+                                 hwaddr base, unsigned int ports, hwaddr size)
 {
-    for (unsigned int i = 0; i < ports; i++) {
-        g_autofree char *name = g_strdup_printf("%s.qup-geni@%" HWADDR_PRIx,
-                                                soc, base + i * size);
+    QcomDspMachineState *qms = QCOM_DSP_MACHINE(ms);
 
-        create_unimplemented_device(name, base + i * size, size);
+    g_assert(size <= QUP_GENI_SE_MMIO_SIZE);
+
+    for (unsigned int i = 0; i < ports; i++) {
+        hwaddr port = base + i * size;
+        /* The first -serial is the PL011 console */
+        Chardev *chr = serial_hd(1 + qms->qup_ports++);
+        DeviceState *dev = qdev_new(TYPE_QUP_GENI_SE);
+
+        if (chr) {
+            qdev_prop_set_chr(dev, "chardev", chr);
+        }
+        object_property_set_link(OBJECT(dev), "memory",
+                                 OBJECT(get_system_memory()),
+                                 &error_abort);
+        sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
+        if (size == QUP_GENI_SE_MMIO_SIZE) {
+            sysbus_mmio_map(SYS_BUS_DEVICE(dev), 0, port);
+        } else {
+            /* These are closer together than an engine's whole window */
+            MemoryRegion *alias = g_new(MemoryRegion, 1);
+            g_autofree char *name = g_strdup_printf("%s.qup-geni@%" HWADDR_PRIx,
+                                                    soc, port);
+
+            memory_region_init_alias(alias, OBJECT(ms), name,
+                                     sysbus_mmio_get_region(SYS_BUS_DEVICE(dev),
+                                                            0),
+                                     0, size);
+            memory_region_add_subregion(get_system_memory(), port, alias);
+        }
     }
 }
 

@@ -42,6 +42,8 @@ struct QcomDspMachineState {
     int fdt_size;
     hwaddr fdt_addr;
     char *firmware_path;
+    /* QUP serial engines added so far, which take the -serial backends */
+    unsigned int qup_ports;
 };
 
 struct QcomDspMachineClass {
@@ -69,11 +71,15 @@ void qcom_dsp_add_regions(MachineState *ms, const QcomDspRegion *regions,
 void qcom_dsp_add_device(const char *type, hwaddr base);
 
 /*
- * Stub out @ports consecutive QUP GENI serial engines of @size bytes.  They
- * belong to the SoC @soc rather than to the DSP.
+ * Add @ports consecutive QUP GENI serial engines @size bytes apart, each as
+ * a UART with no interrupt.  An engine's window is cut short where @size is
+ * smaller than it.  They belong to the SoC @soc rather than to the DSP.
+ *
+ * The engines take the host backends of the second and following -serial
+ * options, in the order they are added.
  */
-void qcom_soc_add_qup_geni_ports(const char *soc, hwaddr base,
-                                 unsigned int ports, hwaddr size);
+void qcom_soc_add_qup_geni_ports(MachineState *ms, const char *soc,
+                                 hwaddr base, unsigned int ports, hwaddr size);
 
 /* Class init for a machine type whose class_data is a QcomDspMachineInfo. */
 void qcom_dsp_class_init(ObjectClass *oc, const void *data);

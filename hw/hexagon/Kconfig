@@ -30,6 +30,7 @@ config HEX_QCOM_DSP
     select HEX_BOARD
     select UNIMP
     select QCOM_QDSP6SS_CLK
+    select QUP_GENI_SE
     select VIRTIO_BLK
     select VIRTIO_SCSI
 

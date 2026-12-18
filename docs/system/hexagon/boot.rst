@@ -98,3 +98,9 @@ Console and semihosting
 SDK simulator programs use semihosting for console I/O. The ``virt`` and
 board-specific machines also provide a PL011 UART, whose host backend is
 selected with ``-serial``.
+
+The board-specific machines also model the Qualcomm QUP GENI serial
+engines of their SoC as UARTs (``qup-geni-se``).  They take the host
+backends of the second and following ``-serial`` options, in the order
+the engines are added; engines left without a backend discard what
+the guest sends.

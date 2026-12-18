@@ -61,11 +61,11 @@ static void sc8480xp_nsp0_init_devices(MachineState *ms)
     qcom_dsp_add_regions(ms, sc8480xp_nsp0_regions,
                          ARRAY_SIZE(sc8480xp_nsp0_regions));
 
-    qcom_soc_add_qup_geni_ports("sc8480xp", 0x07980000, 15, 0x4000);
-    qcom_soc_add_qup_geni_ports("sc8480xp", 0x00b80000, 8, 0x4000);
-    qcom_soc_add_qup_geni_ports("sc8480xp", 0x00a80000, 8, 0x4000);
-    qcom_soc_add_qup_geni_ports("sc8480xp", 0x00980000, 2, 0x4000);
-    qcom_soc_add_qup_geni_ports("sc8480xp", 0x00880000, 8, 0x4000);
+    qcom_soc_add_qup_geni_ports(ms, "sc8480xp", 0x07980000, 15, 0x4000);
+    qcom_soc_add_qup_geni_ports(ms, "sc8480xp", 0x00b80000, 8, 0x4000);
+    qcom_soc_add_qup_geni_ports(ms, "sc8480xp", 0x00a80000, 8, 0x4000);
+    qcom_soc_add_qup_geni_ports(ms, "sc8480xp", 0x00980000, 2, 0x4000);
+    qcom_soc_add_qup_geni_ports(ms, "sc8480xp", 0x00880000, 8, 0x4000);
 }
 
 static const QcomDspMachineInfo sc8480xp_nsp0_info = {

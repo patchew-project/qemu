@@ -72,12 +72,12 @@ static void sm8975_nsp_init_devices(MachineState *ms)
     qcom_dsp_add_regions(ms, sm8975_nsp_regions,
                          ARRAY_SIZE(sm8975_nsp_regions));
 
-    qcom_soc_add_qup_geni_ports("sm8975", 0x08180000, 8, 0x4000);
-    qcom_soc_add_qup_geni_ports("sm8975", 0x08280000, 8, 0x4000);
-    qcom_soc_add_qup_geni_ports("sm8975", 0x01980000, 6, 0x4000);
-    qcom_soc_add_qup_geni_ports("sm8975", 0x01a80000, 5, 0x4000);
-    qcom_soc_add_qup_geni_ports("sm8975", 0x00a80000, 8, 0x4000);
-    qcom_soc_add_qup_geni_ports("sm8975", 0x00880000, 5, 0x4000);
+    qcom_soc_add_qup_geni_ports(ms, "sm8975", 0x08180000, 8, 0x4000);
+    qcom_soc_add_qup_geni_ports(ms, "sm8975", 0x08280000, 8, 0x4000);
+    qcom_soc_add_qup_geni_ports(ms, "sm8975", 0x01980000, 6, 0x4000);
+    qcom_soc_add_qup_geni_ports(ms, "sm8975", 0x01a80000, 5, 0x4000);
+    qcom_soc_add_qup_geni_ports(ms, "sm8975", 0x00a80000, 8, 0x4000);
+    qcom_soc_add_qup_geni_ports(ms, "sm8975", 0x00880000, 5, 0x4000);
 }
 
 static const QcomDspMachineInfo sm8975_nsp_info = {

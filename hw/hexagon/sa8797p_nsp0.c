@@ -37,13 +37,13 @@ static void sa8797p_nsp0_init_devices(MachineState *ms)
     qcom_dsp_add_regions(ms, sa8797p_nsp0_regions,
                          ARRAY_SIZE(sa8797p_nsp0_regions));
 
-    qcom_soc_add_qup_geni_ports("sa8797p", 0x09b86000, 5, 0x2000);
-    qcom_soc_add_qup_geni_ports("sa8797p", 0x09c06000, 5, 0x2000);
-    qcom_soc_add_qup_geni_ports("sa8797p", 0x00c80000, 1, 0x4000);
-    qcom_soc_add_qup_geni_ports("sa8797p", 0x00a80000, 7, 0x4000);
-    qcom_soc_add_qup_geni_ports("sa8797p", 0x00980000, 7, 0x4000);
-    qcom_soc_add_qup_geni_ports("sa8797p", 0x00880000, 7, 0x4000);
-    qcom_soc_add_qup_geni_ports("sa8797p", 0x198880000, 6, 0x4000);
+    qcom_soc_add_qup_geni_ports(ms, "sa8797p", 0x09b86000, 5, 0x2000);
+    qcom_soc_add_qup_geni_ports(ms, "sa8797p", 0x09c06000, 5, 0x2000);
+    qcom_soc_add_qup_geni_ports(ms, "sa8797p", 0x00c80000, 1, 0x4000);
+    qcom_soc_add_qup_geni_ports(ms, "sa8797p", 0x00a80000, 7, 0x4000);
+    qcom_soc_add_qup_geni_ports(ms, "sa8797p", 0x00980000, 7, 0x4000);
+    qcom_soc_add_qup_geni_ports(ms, "sa8797p", 0x00880000, 7, 0x4000);
+    qcom_soc_add_qup_geni_ports(ms, "sa8797p", 0x198880000, 6, 0x4000);
 }
 
 static const QcomDspMachineInfo sa8797p_nsp0_info = {
