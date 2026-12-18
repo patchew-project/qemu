@@ -66,9 +66,18 @@ static inline void dma_barrier(AddressSpace *as, DMADirection dir)
     smp_mb();
 }
 
-/* Checks that the given range of addresses is valid for DMA.  This is
- * useful for certain cases, but usually you should just use
- * dma_memory_{read,write}() and check for errors */
+/**
+ * dma_memory_valid: Check that an address range is valid for DMA.
+ *
+ * Useful in some cases, but usually use dma_memory_{read,write}() and
+ * check for errors.
+ *
+ * @as: #AddressSpace to be checked
+ * @addr: start address within that address space
+ * @len: length of the range
+ * @dir: indicates the transfer direction
+ * @attrs: memory transaction attributes
+ */
 static inline bool dma_memory_valid(AddressSpace *as,
                                     dma_addr_t addr, dma_addr_t len,
                                     DMADirection dir, MemTxAttrs attrs)
