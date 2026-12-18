@@ -190,17 +190,26 @@ static void test_properties(QTestState *qts, const char *path, bool recurse)
 
 static void test_machine(gconstpointer data)
 {
-    const char *machine = data;
+    const MachineInfo *machine = data;
     QDict *response;
     QTestState *qts;
     g_autoptr(QList) paths = qlist_new();
 
-    qts = qtest_initf("-machine %s -object memory-backend-ram,id=%s,size=%d",
-                      machine, RAM_NAME, RAM_SIZE);
+    /*
+     * If the machine is marked as secure, then we turn on
+     * security checking to validate that we correctly
+     * marked all built-in devices as secure too.
+     */
+    qts = qtest_initf("-machine %s "
+                      "-compat insecure-input=%s "
+                      "-object memory-backend-ram,id=%s,size=%d",
+                      machine->name,
+                      machine->secure ? "crash" : "accept",
+                      RAM_NAME, RAM_SIZE);
 
     if (g_test_slow()) {
         /* Make sure we can get the machine class properties: */
-        g_autofree char *qom_machine = g_strdup_printf("%s-machine", machine);
+        g_autofree char *qom_machine = g_strdup_printf("%s-machine", machine->name);
 
         response = qtest_qmp(qts, "{ 'execute': 'qom-list-properties',"
                                   "  'arguments': { 'typename': %s } }",
@@ -221,7 +230,7 @@ static void test_machine(gconstpointer data)
 static void add_machine_test_case(const MachineInfo *machine)
 {
     g_autofree char *path = g_strdup_printf("qom/%s", machine->name);
-    qtest_add_data_func(path, machine->name, test_machine);
+    qtest_add_data_func(path, machine, test_machine);
 }
 
 static void test_qom_qtests(void)
