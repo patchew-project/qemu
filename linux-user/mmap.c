@@ -416,6 +416,7 @@ static bool mmap_frag(abi_ulong real_start, abi_ulong start, abi_ulong last,
 abi_ulong task_unmapped_base;
 abi_ulong elf_et_dyn_base;
 abi_ulong mmap_next_start;
+abi_ulong mmap_top;
 
 /*
  * Subroutine of mmap_find_vma, used when we have pre-allocated
@@ -452,6 +453,16 @@ abi_ulong mmap_find_vma(abi_ulong start, abi_ulong size, abi_ulong align)
     int wrapped, repeat;
 
     align = MAX(align, host_page_size);
+
+    /*
+     * With mmap_top set, an mmap without a hint takes the highest free range
+     * below it, as the kernel's top-down layout does.
+     */
+    if (start == 0 && mmap_top) {
+        return page_find_range_empty_topdown(mmap_min_addr, mmap_top - 1,
+                                             ROUND_UP(size, host_page_size),
+                                             align);
+    }
 
     /* If 'start' == 0, then a default start address is used. */
     if (start == 0) {
