@@ -57,7 +57,7 @@ void hex_board_create_fdt(MachineState *ms, const char *model,
     qemu_fdt_setprop(fdt, "/chosen", "rng-seed", rng_seed, sizeof(rng_seed));
 }
 
-static void fdt_set_irq(MachineState *ms, const char *nodename, int irq)
+void hex_board_fdt_set_irq(MachineState *ms, const char *nodename, int irq)
 {
     qemu_fdt_setprop_cells(ms->fdt, nodename, "interrupts",
                            HEX_BOARD_L2VIC_SPI_BASE + irq, 0);
@@ -177,7 +177,7 @@ void hex_board_create_uart(MachineState *ms, hwaddr base, hwaddr size,
     /* Can't use setprop_string because of the embedded NUL */
     qemu_fdt_setprop(ms->fdt, nodename, "compatible", compat, sizeof(compat));
     qemu_fdt_setprop_cells(ms->fdt, nodename, "reg", 0, base, 0, size);
-    fdt_set_irq(ms, nodename, irq);
+    hex_board_fdt_set_irq(ms, nodename, irq);
     qemu_fdt_setprop_cell(ms->fdt, nodename, "interrupt-parent",
                           l2vic_phandle);
     qemu_fdt_setprop_cells(ms->fdt, nodename, "clocks", clk_phandle,
@@ -213,7 +213,7 @@ void hex_board_create_virtio(MachineState *ms, hwaddr base, hwaddr size,
         qemu_fdt_setprop_string(ms->fdt, nodename, "compatible",
                                 "virtio,mmio");
         qemu_fdt_setprop_cells(ms->fdt, nodename, "reg", 0, slot, 0, size);
-        fdt_set_irq(ms, nodename, irq);
+        hex_board_fdt_set_irq(ms, nodename, irq);
         qemu_fdt_setprop_cell(ms->fdt, nodename, "interrupt-parent",
                               l2vic_phandle);
     }

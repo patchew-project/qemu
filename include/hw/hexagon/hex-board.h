@@ -20,6 +20,10 @@
 void hex_board_create_fdt(MachineState *ms, const char *model,
                           const char *compatible, int *fdt_size);
 
+/* Set the L2VIC interrupts property of @nodename to line @irq. */
+void hex_board_fdt_set_irq(MachineState *ms, const char *nodename,
+                           int irq);
+
 /* Add the L2VIC node and make it the interrupt parent of /soc. */
 int32_t hex_board_fdt_add_l2vic(MachineState *ms,
                                 const struct hexagon_machine_config *cfg);

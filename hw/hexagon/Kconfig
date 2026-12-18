@@ -19,6 +19,8 @@ config HEX_VIRT
     default y
     depends on HEX_DSP && FDT
     select HEX_BOARD
+    select QUP_GENI_SE
+    select QUP_WRAPPER
     select VIRTIO_BLK
     select VIRTIO_SCSI
 

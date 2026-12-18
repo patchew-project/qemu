@@ -93,6 +93,20 @@ its entry point::
 
     $ qemu-system-hexagon -M V68N_1024 -kernel ./prog.elf -append 'arg1 arg2'
 
+The ``virt`` machine
+--------------------
+The ``virt`` machine's console is a PL011 UART at ``0x10000000``, which
+takes the first ``-serial``.  It also has Qualcomm QUP GENI serial
+engines (``qup-geni-se``) behind a ``qup-wrapper``.  They do their DMA
+through the system memory: FIFO and SE DMA transfers are modelled, but
+not GPI DMA.
+
+The engine at ``0x10004000`` is a UART, for guests that use the Linux
+``qcom_geni_serial`` driver.  It takes the second ``-serial``::
+
+    $ qemu-system-hexagon -M virt -kernel vmlinux \
+        -serial mon:stdio -serial tcp::4444,server=on,wait=off
+
 .. _hexagon-semihosting:
 
 Semihosting
