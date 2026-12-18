@@ -163,6 +163,7 @@ static const TypeInfo kvm_s390_tod_info = {
     .instance_init = kvm_s390_tod_init,
     .class_init = kvm_s390_tod_class_init,
     .class_size = sizeof(S390TODClass),
+    .secure = true,
 };
 
 static void register_types(void)

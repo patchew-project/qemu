@@ -483,6 +483,7 @@ static const TypeInfo s390_skeys_types[] = {
         .name           = TYPE_DUMP_SKEYS_INTERFACE,
         .parent         = TYPE_INTERFACE,
         .class_size     = sizeof(DumpSKeysInterface),
+        .secure         = true,
     },
     {
         .name           = TYPE_S390_SKEYS,
