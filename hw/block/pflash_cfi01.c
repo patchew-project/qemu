@@ -942,6 +942,7 @@ static const TypeInfo pflash_cfi01_types[] = {
         .parent         = TYPE_SYS_BUS_DEVICE,
         .instance_size  = sizeof(PFlashCFI01),
         .class_init     = pflash_cfi01_class_init,
+        .secure         = true,
     },
 };
 

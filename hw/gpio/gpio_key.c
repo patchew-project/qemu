@@ -99,6 +99,7 @@ static const TypeInfo gpio_key_info = {
     .parent        = TYPE_SYS_BUS_DEVICE,
     .instance_size = sizeof(GPIOKEYState),
     .class_init    = gpio_key_class_init,
+    .secure        = true,
 };
 
 static void gpio_key_register_types(void)

@@ -726,6 +726,7 @@ static const TypeInfo pl011_arm_info = {
     .instance_size = sizeof(PL011State),
     .instance_init = pl011_init,
     .class_init    = pl011_class_init,
+    .secure        = true,
 };
 
 static void pl011_luminary_init(Object *obj)

@@ -2181,6 +2181,7 @@ static const TypeInfo arm_gic_info = {
     .instance_size = sizeof(GICState),
     .class_init = arm_gic_class_init,
     .class_size = sizeof(ARMGICClass),
+    .secure = true,
 };
 
 static void arm_gic_register_types(void)
