@@ -87,8 +87,6 @@ static void stm32l4x5_gpio_reset_hold(Object *obj, ResetType type)
     s->afrh = 0x00000000;
     s->ascr = 0x00000000;
 
-    s->disconnected_pins = 0xFFFF;
-    s->pins_connected_high = 0x0000;
     update_gpio_idr(s);
 }
 
@@ -424,6 +422,8 @@ static void stm32l4x5_gpio_realize(DeviceState *dev, Error **errp)
         error_setg(errp, "GPIO: clk input must be connected");
         return;
     }
+    s->pins_connected_high = 0x0000;
+    s->disconnected_pins = 0xFFFF;
 }
 
 static const VMStateDescription vmstate_stm32l4x5_gpio = {
