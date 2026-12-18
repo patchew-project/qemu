@@ -215,6 +215,7 @@ static const TypeInfo sclp_cpi_info = {
     .parent        = TYPE_SCLP_EVENT,
     .instance_size = sizeof(SCLPEventCPI),
     .class_init    = cpi_class_init,
+    .secure        = true,
 };
 
 static void sclp_cpi_register_types(void)

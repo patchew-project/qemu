@@ -96,6 +96,7 @@ static const TypeInfo sclp_cpu_info = {
     .instance_size = sizeof(SCLPEvent),
     .class_init    = sclp_cpu_class_init,
     .class_size    = sizeof(SCLPEventClass),
+    .secure        = true,
 };
 
 static void sclp_cpu_register_types(void)

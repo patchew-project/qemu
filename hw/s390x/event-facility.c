@@ -454,6 +454,7 @@ static const TypeInfo sclp_event_facility_info = {
     .instance_size = sizeof(SCLPEventFacility),
     .class_init    = init_event_facility_class,
     .class_size    = sizeof(SCLPEventFacilityClass),
+    .secure        = true,
 };
 
 static void event_realize(DeviceState *qdev, Error **errp)

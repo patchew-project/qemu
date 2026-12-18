@@ -493,6 +493,7 @@ static const TypeInfo qemu_s390_flic_info = {
     .instance_size = sizeof(QEMUS390FLICState),
     .instance_init = qemu_s390_flic_instance_init,
     .class_init    = qemu_s390_flic_class_init,
+    .secure        = true,
 };
 
 
@@ -502,6 +503,7 @@ static const TypeInfo s390_flic_common_info = {
     .instance_size = sizeof(S390FLICState),
     .class_init    = s390_flic_class_init,
     .class_size    = sizeof(S390FLICStateClass),
+    .secure        = true,
 };
 
 static void qemu_s390_flic_register_types(void)

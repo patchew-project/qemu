@@ -140,6 +140,7 @@ static const TypeInfo sclp_quiesce_info = {
     .instance_size = sizeof(SCLPEvent),
     .class_init    = quiesce_class_init,
     .class_size    = sizeof(SCLPEventClass),
+    .secure        = true,
 };
 
 static void register_types(void)

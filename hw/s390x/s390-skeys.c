@@ -491,6 +491,7 @@ static const TypeInfo s390_skeys_types[] = {
         .class_init     = s390_skeys_class_init,
         .class_size     = sizeof(S390SKeysClass),
         .abstract       = true,
+        .secure         = true,
     },
     {
         .name           = TYPE_QEMU_S390_SKEYS,
@@ -498,6 +499,7 @@ static const TypeInfo s390_skeys_types[] = {
         .instance_size  = sizeof(QEMUS390SKeysState),
         .class_init     = qemu_s390_skeys_class_init,
         .class_size     = sizeof(S390SKeysClass),
+        .secure         = true,
     },
 };
 

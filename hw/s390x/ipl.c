@@ -966,6 +966,7 @@ static const TypeInfo s390_ipl_info = {
     .parent = TYPE_DEVICE,
     .name  = TYPE_S390_IPL,
     .instance_size  = sizeof(S390IPLState),
+    .secure = true,
 };
 
 static void s390_ipl_register_types(void)
