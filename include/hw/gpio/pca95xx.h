@@ -7,8 +7,8 @@
  * later. See the COPYING file in the top-level directory.
  */
 
-#ifndef HW_GPIO_PCA9552_H
-#define HW_GPIO_PCA9552_H
+#ifndef HW_GPIO_PCA95XX_H
+#define HW_GPIO_PCA95XX_H
 
 #define TYPE_PCA95XX "pca95xx"
 #define TYPE_PCA9552 "pca9552"

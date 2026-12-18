@@ -1,13 +1,13 @@
 /*
- * PCA9552 I2C LED blinker registers
+ * PCA95XX I2C GPIO/LED registers
  *
  * Copyright (c) 2017-2018, IBM Corporation.
  *
  * This work is licensed under the terms of the GNU GPL, version 2 or
  * later. See the COPYING file in the top-level directory.
  */
-#ifndef PCA9552_REGS_H
-#define PCA9552_REGS_H
+#ifndef HW_GPIO_PCA95XX_REGS_H
+#define HW_GPIO_PCA95XX_REGS_H
 
 typedef enum {
     PCA95XX_INPUT0 = 0,

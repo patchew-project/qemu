@@ -12,7 +12,7 @@
 #include "hw/arm/aspeed.h"
 #include "hw/arm/aspeed_soc.h"
 #include "hw/i2c/i2c_mux_pca954x.h"
-#include "hw/gpio/pca9552.h"
+#include "hw/gpio/pca95xx.h"
 #include "hw/nvram/eeprom_at24c.h"
 
 #define ANACAPA_BMC_HW_STRAP1 0x00002002

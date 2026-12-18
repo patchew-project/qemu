@@ -13,7 +13,7 @@
 #include "hw/misc/led.h"
 #include "hw/sensor/tmp105.h"
 #include "hw/i2c/smbus_eeprom.h"
-#include "hw/gpio/pca9552.h"
+#include "hw/gpio/pca95xx.h"
 #include "hw/rtc/ds1338.h"
 
 /* Witherspoon hardware value: 0xF10AD216 */

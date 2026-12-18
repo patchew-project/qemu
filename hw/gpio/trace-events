@@ -18,7 +18,7 @@ nrf51_gpio_write(uint64_t offset, uint64_t value) "offset 0x%" PRIx64 " value 0x
 nrf51_gpio_set(int64_t line, int64_t value) "line %" PRIi64 " value %" PRIi64
 nrf51_gpio_update_output_irq(int64_t line, int64_t value) "line %" PRIi64 " value %" PRIi64
 
-# pca9552.c
+# pca95xx.c
 pca95xx_gpio_status(const char *description, unsigned pin_count, const char *buf) "%s GPIOs 0-%d [%s]"
 pca95xx_gpio_change(const char *description, unsigned id, unsigned prev_state, unsigned current_state) "%s GPIO id:%u status: %u -> %u"
 

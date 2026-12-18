@@ -7,7 +7,7 @@
  */
 
 #include "qemu/osdep.h"
-#include "hw/gpio/pca9554_regs.h"
+#include "hw/gpio/pca95xx_regs.h"
 #include "libqos/i2c.h"
 #include "libqos/qgraph.h"
 
