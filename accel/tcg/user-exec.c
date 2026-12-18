@@ -580,6 +580,35 @@ bool page_check_range_empty(vaddr start, vaddr last)
     return pageflags_find(start, last) == NULL;
 }
 
+vaddr page_find_range_empty_topdown(vaddr min, vaddr max, vaddr len,
+                                   vaddr align)
+{
+    assert(min <= max);
+    assert(max <= guest_addr_max);
+    assert(len != 0);
+    assert(is_power_of_2(align));
+    assert_memory_lock();
+
+    while (max - min >= len - 1) {
+        vaddr start = (max - (len - 1)) & -align;
+        PageFlagsNode *p;
+
+        if (start < min) {
+            break;
+        }
+        p = pageflags_find(start, start + len - 1);
+        if (!p) {
+            return start;
+        }
+        /* Every window from MIN up to START starts inside P.  */
+        if (p->itree.start <= min) {
+            break;
+        }
+        max = p->itree.start - 1;
+    }
+    return -1;
+}
+
 vaddr page_find_range_empty(vaddr min, vaddr max, vaddr len, vaddr align)
 {
     vaddr len_m1, align_m1;

@@ -399,8 +399,8 @@ static abi_ulong copy_elf_strings(int argc, char **argv, char *scratch,
 static abi_ulong setup_arg_pages(struct linux_binprm *bprm,
                                  struct image_info *info)
 {
-    abi_ulong size, error, guard;
-    int prot;
+    abi_ulong size, error, guard, start = 0;
+    int prot, flags = MAP_PRIVATE | MAP_ANONYMOUS;
 
     size = guest_stack_size;
     if (size < STACK_LOWER_LIMIT) {
@@ -421,8 +421,17 @@ static abi_ulong setup_arg_pages(struct linux_binprm *bprm,
     if (info->exec_stack) {
         prot |= PROT_EXEC;
     }
-    error = target_mmap(0, size + guard, prot,
-                        MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (!STACK_GROWS_DOWN && mmap_top) {
+        if (size - 1 > guest_addr_max - mmap_top) {
+            fprintf(stderr, "-mmap-top: the " TARGET_ABI_FMT_lu "-byte stack "
+                    "does not fit above the address; reduce it with -s\n",
+                    size);
+            exit(EXIT_FAILURE);
+        }
+        start = mmap_top;
+        flags |= MAP_FIXED_NOREPLACE;
+    }
+    error = target_mmap(start, size + guard, prot, flags, -1, 0);
     if (error == -1) {
         perror("mmap stack");
         exit(-1);

@@ -78,6 +78,14 @@ bool page_check_range_empty(vaddr start, vaddr last);
 vaddr page_find_range_empty(vaddr min, vaddr max, vaddr len, vaddr align);
 
 /**
+ * page_find_range_empty_topdown
+ *
+ * As page_find_range_empty, but return the highest such x.
+ */
+vaddr page_find_range_empty_topdown(vaddr min, vaddr max, vaddr len,
+                                   vaddr align);
+
+/**
  * page_get_target_data
  * @address: guest virtual address
  * @size: per-page size
