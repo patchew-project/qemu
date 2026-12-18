@@ -891,6 +891,7 @@ static const TypeInfo vapic_type = {
     .parent        = TYPE_SYS_BUS_DEVICE,
     .instance_size = sizeof(VAPICROMState),
     .class_init    = vapic_class_init,
+    .secure        = true,
 };
 
 static void vapic_register(void)

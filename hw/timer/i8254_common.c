@@ -262,6 +262,7 @@ static const TypeInfo pit_common_type = {
     .class_size    = sizeof(PITCommonClass),
     .class_init    = pit_common_class_init,
     .abstract      = true,
+    .secure        = true,
 };
 
 static void register_devices(void)

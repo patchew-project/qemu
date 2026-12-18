@@ -781,6 +781,7 @@ static const TypeInfo hpet_device_info = {
     .instance_size = sizeof(HPETState),
     .instance_init = hpet_init,
     .class_init    = hpet_device_class_init,
+    .secure        = true,
 };
 
 static void hpet_register_types(void)

@@ -611,6 +611,7 @@ static const TypeInfo floppy_drive_info = {
     .parent = TYPE_DEVICE,
     .instance_size = sizeof(FloppyDrive),
     .class_init = floppy_drive_class_init,
+    .secure = true,
 };
 
 /********************************************************/

@@ -1183,6 +1183,7 @@ static const TypeInfo apic_info = {
     .instance_size = sizeof(APICCommonState),
     .parent        = TYPE_APIC_COMMON,
     .class_init    = apic_class_init,
+    .secure        = true,
 };
 
 static void apic_register_types(void)

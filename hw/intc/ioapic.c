@@ -509,6 +509,7 @@ static const TypeInfo ioapic_info = {
     .parent        = TYPE_IOAPIC_COMMON,
     .instance_size = sizeof(IOAPICCommonState),
     .class_init    = ioapic_class_init,
+    .secure        = true,
 };
 
 static void ioapic_register_types(void)

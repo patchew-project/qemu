@@ -375,6 +375,7 @@ static const TypeInfo pit_info = {
     .instance_size = sizeof(PITCommonState),
     .class_init    = pit_class_initfn,
     .class_size    = sizeof(PITClass),
+    .secure        = true,
 };
 
 static void pit_register_types(void)

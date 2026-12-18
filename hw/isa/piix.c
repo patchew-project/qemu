@@ -445,6 +445,7 @@ static const TypeInfo piix_pci_type_info = {
     .instance_size = sizeof(PIIXState),
     .instance_init = pci_piix_init,
     .abstract = true,
+    .secure = true,
     .class_init = pci_piix_class_init,
     .interfaces = (const InterfaceInfo[]) {
         { INTERFACE_CONVENTIONAL_PCI_DEVICE },
@@ -481,6 +482,7 @@ static const TypeInfo piix3_info = {
     .parent        = TYPE_PIIX_PCI_DEVICE,
     .instance_init = piix3_init,
     .class_init    = piix3_class_init,
+    .secure        = true,
 };
 
 static void piix4_realize(PCIDevice *dev, Error **errp)

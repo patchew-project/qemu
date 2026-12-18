@@ -471,6 +471,7 @@ static const TypeInfo apic_common_type = {
     .class_size = sizeof(APICCommonClass),
     .class_init = apic_common_class_init,
     .abstract = true,
+    .secure = true,
 };
 
 static void apic_common_register_types(void)

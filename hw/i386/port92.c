@@ -118,6 +118,7 @@ static const TypeInfo port92_info = {
     .instance_size = sizeof(Port92State),
     .instance_init = port92_initfn,
     .class_init    = port92_class_initfn,
+    .secure        = true,
 };
 
 static void port92_register_types(void)

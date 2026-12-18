@@ -155,6 +155,7 @@ static const TypeInfo smbus_eeprom_types[] = {
         .parent        = TYPE_SMBUS_DEVICE,
         .instance_size = sizeof(SMBusEEPROMDevice),
         .class_init    = smbus_eeprom_class_initfn,
+        .secure        = true,
     },
 };
 

@@ -343,6 +343,7 @@ static const TypeInfo kvm_pit_info = {
     .instance_size = sizeof(KVMPITState),
     .class_init = kvm_pit_class_init,
     .class_size = sizeof(KVMPITClass),
+    .secure = true,
 };
 
 static void kvm_pit_register(void)

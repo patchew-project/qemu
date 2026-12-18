@@ -233,6 +233,7 @@ static const TypeInfo smbus_device_type_info = {
     .parent = TYPE_I2C_SLAVE,
     .instance_size = sizeof(SMBusDevice),
     .abstract = true,
+    .secure = true,
     .class_size = sizeof(SMBusDeviceClass),
     .class_init = smbus_device_class_init,
 };

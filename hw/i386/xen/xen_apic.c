@@ -94,6 +94,7 @@ static const TypeInfo xen_apic_info = {
     .parent = TYPE_APIC_COMMON,
     .instance_size = sizeof(APICCommonState),
     .class_init = xen_apic_class_init,
+    .secure = true,
 };
 
 static void xen_apic_register_types(void)
