@@ -8548,6 +8548,7 @@ static void x86_register_cpu_model_type(const char *name, X86CPUModel *model)
         .parent = TYPE_X86_CPU,
         .class_init = x86_cpu_cpudef_class_init,
         .class_data = model,
+        .secure = true,
     };
 
     type_register_static(&ti);
@@ -11067,6 +11068,7 @@ static const TypeInfo x86_cpu_type_info = {
     .instance_post_init = x86_cpu_post_initfn,
 
     .abstract = true,
+    .secure = true,
     .class_size = sizeof(X86CPUClass),
     .class_init = x86_cpu_common_class_init,
 };
@@ -11086,6 +11088,7 @@ static const TypeInfo x86_base_cpu_type_info = {
         .name = X86_CPU_TYPE_NAME("base"),
         .parent = TYPE_X86_CPU,
         .class_init = x86_cpu_base_class_init,
+        .secure = true,
 };
 
 static void x86_cpu_register_types(void)
