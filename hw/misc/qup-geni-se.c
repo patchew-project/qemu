@@ -18,6 +18,7 @@
 #include "hw/core/qdev-properties-system.h"
 #include "hw/core/resettable.h"
 #include "hw/misc/qup-geni-se-internal.h"
+#include "migration/vmstate.h"
 
 /* Hardware parameter register fields */
 #define TX_FIFO_WIDTH_SHFT              24
@@ -596,6 +597,94 @@ static void qup_finalize(Object *obj)
     }
 }
 
+static int qup_post_load(void *opaque, int version_id)
+{
+    QupGeniSeState *s = opaque;
+    QupGeniSeRegs *r = &s->regs;
+
+    /* Reject invalid array indices and shift counts before use */
+    if (r->rx_fifo_len > QUP_GENI_SE_FIFO_DEPTH_WORDS ||
+        r->rx_last_byte_cnt >= BYTES_PER_FIFO_WORD ||
+        (r->rx_last_byte_cnt > 0 && r->rx_fifo_len == 0) ||
+        (r->rx_tail_closed && r->rx_last_byte_cnt == 0) ||
+        r->dma_rx.done > r->dma_rx.len ||
+        r->dma_tx.done > r->dma_tx.len) {
+        return -EINVAL;
+    }
+    qup_geni_se_update_irq(s);
+    if (!qup_geni_uart_protocol.post_load(s)) {
+        return -EINVAL;
+    }
+    return 0;
+}
+
+static const VMStateDescription vmstate_qup_geni_se_dma = {
+    .name = "qup_geni_se/dma",
+    .version_id = 1,
+    .minimum_version_id = 1,
+    .fields = (const VMStateField[]) {
+        VMSTATE_UINT32(ptr_l, QupGeniSeDma),
+        VMSTATE_UINT32(ptr_h, QupGeniSeDma),
+        VMSTATE_UINT32(attr, QupGeniSeDma),
+        VMSTATE_UINT32(len, QupGeniSeDma),
+        VMSTATE_UINT32(done, QupGeniSeDma),
+        VMSTATE_UINT32(irq_en, QupGeniSeDma),
+        VMSTATE_UINT32(irq_stat, QupGeniSeDma),
+        VMSTATE_BOOL(armed, QupGeniSeDma),
+        VMSTATE_END_OF_LIST()
+    },
+};
+
+static const VMStateDescription vmstate_qup_geni_se_regs = {
+    .name = "qup_geni_se/regs",
+    .version_id = 1,
+    .minimum_version_id = 1,
+    .fields = (const VMStateField[]) {
+        VMSTATE_UINT32(fw_revision, QupGeniSeRegs),
+        VMSTATE_UINT32(geni_status, QupGeniSeRegs),
+        VMSTATE_UINT32(geni_m_cmd0, QupGeniSeRegs),
+        VMSTATE_UINT32(geni_m_irq_status, QupGeniSeRegs),
+        VMSTATE_UINT32(geni_m_irq_en, QupGeniSeRegs),
+        VMSTATE_UINT32(geni_s_cmd0, QupGeniSeRegs),
+        VMSTATE_UINT32(geni_s_irq_status, QupGeniSeRegs),
+        VMSTATE_UINT32(geni_s_irq_en, QupGeniSeRegs),
+        VMSTATE_UINT32(geni_tx_watermark, QupGeniSeRegs),
+        VMSTATE_UINT32(geni_rx_watermark, QupGeniSeRegs),
+        VMSTATE_UINT32(geni_rx_rfr_watermark, QupGeniSeRegs),
+        VMSTATE_UINT32(geni_m_gp_length, QupGeniSeRegs),
+        VMSTATE_UINT32(geni_s_gp_length, QupGeniSeRegs),
+        VMSTATE_UINT32(geni_tx_packing_cfg0, QupGeniSeRegs),
+        VMSTATE_UINT32(geni_tx_packing_cfg1, QupGeniSeRegs),
+        VMSTATE_UINT32(geni_rx_packing_cfg0, QupGeniSeRegs),
+        VMSTATE_UINT32(geni_rx_packing_cfg1, QupGeniSeRegs),
+        VMSTATE_UINT32_ARRAY(rx_fifo, QupGeniSeRegs,
+                             QUP_GENI_SE_FIFO_DEPTH_WORDS),
+        VMSTATE_UINT32(rx_fifo_len, QupGeniSeRegs),
+        VMSTATE_UINT32(rx_last_byte_cnt, QupGeniSeRegs),
+        VMSTATE_BOOL(rx_tail_closed, QupGeniSeRegs),
+        VMSTATE_BOOL(dma_mode_enabled, QupGeniSeRegs),
+        VMSTATE_STRUCT(dma_rx, QupGeniSeRegs, 1,
+                       vmstate_qup_geni_se_dma, QupGeniSeDma),
+        VMSTATE_STRUCT(dma_tx, QupGeniSeRegs, 1,
+                       vmstate_qup_geni_se_dma, QupGeniSeDma),
+        VMSTATE_END_OF_LIST()
+    },
+};
+
+static const VMStateDescription vmstate_qup_geni_se = {
+    .name = "qup_geni_se",
+    .version_id = 1,
+    .minimum_version_id = 1,
+    .post_load = qup_post_load,
+    .fields = (const VMStateField[]) {
+        VMSTATE_STRUCT(regs, QupGeniSeState, 1,
+                       vmstate_qup_geni_se_regs, QupGeniSeRegs),
+        VMSTATE_STRUCT(uart.regs, QupGeniSeState, 1,
+                       vmstate_qup_geni_uart, QupGeniUartRegs),
+        VMSTATE_END_OF_LIST()
+    },
+};
+
 static const Property qup_properties[] = {
     DEFINE_PROP_CHR("chardev", QupGeniSeState, uart.chr),
     DEFINE_PROP_LINK("memory", QupGeniSeState, dma_mr,
@@ -608,6 +697,7 @@ static void qup_class_init(ObjectClass *klass, const void *data)
     ResettableClass *rc = RESETTABLE_CLASS(klass);
 
     dc->realize = qup_realize;
+    dc->vmsd = &vmstate_qup_geni_se;
     dc->desc = "Qualcomm QUP GENI serial engine";
     device_class_set_props(dc, qup_properties);
     rc->phases.hold = qup_reset_hold;

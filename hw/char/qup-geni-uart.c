@@ -10,6 +10,7 @@
 #include "chardev/char.h"
 #include "hw/core/irq.h"
 #include "hw/misc/qup-geni-se-internal.h"
+#include "migration/vmstate.h"
 
 /* UART specific registers */
 #define SE_UART_LOOPBACK_CFG            0x22c
@@ -683,6 +684,42 @@ void qup_geni_uart_realize(QupGeniSeState *s)
                              NULL, NULL, s, NULL, true);
 }
 
+static bool qup_uart_post_load(QupGeniSeState *s)
+{
+    if (s->uart.regs.tx_pending_len > UART_TX_QUEUE_BYTES) {
+        return false;
+    }
+    /* Resume the pending wait on the backend */
+    qup_update_tx_watch(s);
+    return true;
+}
+
+const VMStateDescription vmstate_qup_geni_uart = {
+    .name = "qup_geni_se/uart",
+    .version_id = 1,
+    .minimum_version_id = 1,
+    .fields = (const VMStateField[]) {
+        VMSTATE_UINT32(tx_trans_cfg, QupGeniUartRegs),
+        VMSTATE_UINT32(rx_trans_cfg, QupGeniUartRegs),
+        VMSTATE_UINT32(tx_word_len, QupGeniUartRegs),
+        VMSTATE_UINT32(rx_word_len, QupGeniUartRegs),
+        VMSTATE_UINT32(tx_stop_bit_len, QupGeniUartRegs),
+        VMSTATE_UINT32(rx_stale_cnt, QupGeniUartRegs),
+        VMSTATE_UINT32(tx_parity_cfg, QupGeniUartRegs),
+        VMSTATE_UINT32(rx_parity_cfg, QupGeniUartRegs),
+        VMSTATE_UINT32(loopback_cfg, QupGeniUartRegs),
+        VMSTATE_UINT32(io_macro_ctrl, QupGeniUartRegs),
+        VMSTATE_UINT32(manual_rfr, QupGeniUartRegs),
+        VMSTATE_UINT32(tx_trans_len, QupGeniUartRegs),
+        VMSTATE_UINT8_ARRAY(tx_pending, QupGeniUartRegs, UART_TX_QUEUE_BYTES),
+        VMSTATE_UINT32(tx_pending_len, QupGeniUartRegs),
+        VMSTATE_UINT32(tx_remaining, QupGeniUartRegs),
+        VMSTATE_BOOL(tx_enabled, QupGeniUartRegs),
+        VMSTATE_BOOL(rx_enabled, QupGeniUartRegs),
+        VMSTATE_END_OF_LIST()
+    },
+};
+
 const QupGeniSeProtocol qup_geni_uart_protocol = {
     .read = qup_uart_read,
     .write = qup_uart_write,
@@ -700,4 +737,5 @@ const QupGeniSeProtocol qup_geni_uart_protocol = {
     .run = qup_uart_run,
     .m_stop = qup_uart_m_stop,
     .s_stop = qup_uart_s_stop,
+    .post_load = qup_uart_post_load,
 };

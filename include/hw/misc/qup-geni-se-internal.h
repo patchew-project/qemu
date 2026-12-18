@@ -12,6 +12,7 @@
 #include "chardev/char-fe.h"
 #include "hw/core/sysbus.h"
 #include "hw/misc/qup-geni-se.h"
+#include "migration/vmstate.h"
 #include "qom/object.h"
 #include "system/memory.h"
 
@@ -240,6 +241,8 @@ typedef struct QupGeniSeProtocol {
     /* Cancel or abort, ending the command with @irq */
     void (*m_stop)(QupGeniSeState *s, uint32_t irq);
     void (*s_stop)(QupGeniSeState *s, uint32_t irq);
+    /* Check the migrated state, returning false if it cannot be used */
+    bool (*post_load)(QupGeniSeState *s);
 } QupGeniSeProtocol;
 
 struct QupGeniSeState {
@@ -260,6 +263,7 @@ struct QupGeniSeState {
 };
 
 extern const QupGeniSeProtocol qup_geni_uart_protocol;
+extern const VMStateDescription vmstate_qup_geni_uart;
 void qup_geni_uart_realize(QupGeniSeState *s);
 
 void qup_geni_se_update_irq(QupGeniSeState *s);
