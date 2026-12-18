@@ -461,7 +461,7 @@ static void loongarch_la132_initfn(Object *obj)
     cpu->ptw = ON_OFF_AUTO_OFF;
 }
 
-static void loongarch_la664_initfn(Object *obj)
+static void loongarch_init_v1_1(Object *obj)
 {
     LoongArchCPU *cpu = LOONGARCH_CPU(obj);
     uint32_t data;
@@ -485,6 +485,19 @@ static void loongarch_la664_initfn(Object *obj)
     data = cpu->env.cpucfg[3];
     data = FIELD_DP32(data, CPUCFG3, DBAR_HINTS, 1);
     cpu->env.cpucfg[3] = data;
+}
+
+static void loongarch_la664_initfn(Object *obj)
+{
+    LoongArchCPU *cpu = LOONGARCH_CPU(obj);
+    uint32_t data;
+
+    loongarch_init_v1_1(obj);
+
+    data = FIELD_DP32(cpu->env.cpucfg[0], CPUCFG0, PRID, 0);
+    cpu->env.cpucfg[0] = FIELD_DP32(data, CPUCFG0, SERID, PRID_SERIES_LA664);
+    cpu->dtb_compatible = "loongarch,Loongson-" CPU_MODEL_3A6000;
+    memccpy(&cpu->env.cpu_id, CPU_MODEL_3A6000, 0, 8);
 }
 
 static void loongarch_max_initfn(Object *obj)
@@ -571,7 +584,7 @@ static void loongarch_host_initfn(Object *obj)
     uint64_t cpuid;
     LoongArchCPU *cpu = LOONGARCH_CPU(obj);
 
-    loongarch_max_initfn(obj);
+    loongarch_init_v1_1(obj);
     data = get_host_cpucfg(0);
     if (data) {
         cpu->env.cpucfg[0] = data;
