@@ -88,6 +88,7 @@ static const TypeInfo unimp_info = {
     .parent = TYPE_SYS_BUS_DEVICE,
     .instance_size = sizeof(UnimplementedDeviceState),
     .class_init = unimp_class_init,
+    .secure = true,
 };
 
 static void unimp_register_types(void)

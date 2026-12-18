@@ -251,6 +251,7 @@ static const TypeInfo loongarch_extioi_common_types[] = {
             { }
         },
         .abstract           = true,
+        .secure             = true,
     }
 };
 

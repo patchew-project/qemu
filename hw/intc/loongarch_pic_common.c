@@ -129,6 +129,7 @@ static const TypeInfo loongarch_pic_common_types[] = {
         .class_size         = sizeof(LoongArchPICCommonClass),
         .class_init         = loongarch_pic_common_class_init,
         .abstract           = true,
+        .secure             = true,
     }
 };
 

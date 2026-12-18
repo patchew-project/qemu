@@ -150,6 +150,7 @@ static const TypeInfo types[] = {
         .class_init = serial_mm_class_init,
         .instance_init = serial_mm_instance_init,
         .instance_size = sizeof(SerialMM),
+        .secure = true,
     },
 };
 

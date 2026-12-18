@@ -356,6 +356,7 @@ static const TypeInfo loongarch_ipi_common_types[] = {
         .class_size         = sizeof(LoongsonIPICommonClass),
         .class_init         = loongson_ipi_common_class_init,
         .abstract           = true,
+        .secure             = true,
     }
 };
 
