@@ -275,10 +275,6 @@ static void send_console_resize(VirtIOSerialPort *port)
     VirtIOSerial *vser = port->vser;
     VirtIODevice *vdev = VIRTIO_DEVICE(vser);
 
-    if (!virtio_has_feature(vser->host_features, VIRTIO_CONSOLE_F_SIZE)) {
-        return;
-    }
-
     trace_virtio_serial_send_console_resize(port->id, port->cols, port->rows);
 
     if (use_multiport(vser)) {
@@ -309,8 +305,11 @@ void virtio_serial_resize_console(VirtIOSerialPort *port,
     port->cols = cols;
     port->rows = rows;
 
-    if (port->id == 0 && !use_multiport(vser) &&
-        virtio_vdev_has_feature(vdev, VIRTIO_CONSOLE_F_SIZE)) {
+    if (!virtio_vdev_has_feature(vdev, VIRTIO_CONSOLE_F_SIZE)) {
+        return;
+    }
+
+    if (port->id == 0 && !use_multiport(vser)) {
         virtio_notify_config(vdev);
     }
 
@@ -465,7 +464,9 @@ static void handle_control_message(VirtIOSerial *vser,
          */
         if (vsc->is_console) {
             send_control_event(vser, port->id, VIRTIO_CONSOLE_CONSOLE_PORT, 1);
-            send_console_resize(port);
+            if (virtio_vdev_has_feature(vdev, VIRTIO_CONSOLE_F_SIZE)) {
+                send_console_resize(port);
+            }
         }
 
         if (port->name) {
