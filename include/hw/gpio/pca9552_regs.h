@@ -9,6 +9,13 @@
 #ifndef PCA9552_REGS_H
 #define PCA9552_REGS_H
 
+typedef enum {
+    PCA95XX_INPUT0 = 0,
+    PCA95XX_OUTPUT0 = 1,
+    PCA95XX_POLARITY0 = 2,
+    PCA95XX_CONFIG0 = 3,
+} PCA95XXReg;
+
 /*
  * Bits [0:3] are used to address a specific register.
  */
