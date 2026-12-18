@@ -461,6 +461,7 @@ static const TypeInfo sifive_plic_info = {
     .parent        = TYPE_SYS_BUS_DEVICE,
     .instance_size = sizeof(SiFivePLICState),
     .class_init    = sifive_plic_class_init,
+    .secure        = true,
 };
 
 static void sifive_plic_register_types(void)

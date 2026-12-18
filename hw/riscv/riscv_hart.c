@@ -183,6 +183,7 @@ static const TypeInfo riscv_harts_info = {
     .parent        = TYPE_SYS_BUS_DEVICE,
     .instance_size = sizeof(RISCVHartArrayState),
     .class_init    = riscv_harts_class_init,
+    .secure        = true,
 };
 
 static void riscv_harts_register_types(void)
