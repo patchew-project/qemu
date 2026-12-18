@@ -305,10 +305,15 @@ static void type_initialize_interface(TypeImpl *ti, TypeImpl *interface_type,
     InterfaceClass *new_iface;
     TypeInfo info = { };
     TypeImpl *iface_impl;
+    bool interface_is_secure_if_object_is_secure =
+        interface_type->secure || !ti->secure;
+
+    g_assert(interface_is_secure_if_object_is_secure);
 
     info.parent = parent_type->name;
     info.name = g_strdup_printf("%s::%s", ti->name, interface_type->name);
     info.abstract = true;
+    info.secure = ti->secure;
 
     iface_impl = type_new(&info);
     iface_impl->parent_type = parent_type;
