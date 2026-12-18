@@ -338,6 +338,7 @@ static const TypeInfo qemu_s390_stattrib_info = {
     .instance_size = sizeof(QEMUS390StAttribState),
     .class_init    = qemu_s390_stattrib_class_init,
     .class_size    = sizeof(S390StAttribClass),
+    .secure        = true,
 };
 
 /* Generic abstract object: */
@@ -390,6 +391,7 @@ static const TypeInfo s390_stattrib_info = {
     .class_init    = s390_stattrib_class_init,
     .class_size    = sizeof(S390StAttribClass),
     .abstract      = true,
+    .secure        = true,
 };
 
 static void s390_stattrib_register_types(void)

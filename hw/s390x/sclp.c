@@ -450,6 +450,7 @@ static const TypeInfo sclp_info = {
     .instance_size = sizeof(SCLPDevice),
     .class_init = sclp_class_init,
     .class_size = sizeof(SCLPDeviceClass),
+    .secure = true,
 };
 
 static void register_types(void)
