@@ -391,6 +391,7 @@ static void spapr_cpu_core_class_init(ObjectClass *oc, const void *data)
         .class_data = POWERPC_CPU_TYPE_NAME(cpu_model), \
         .class_init = spapr_cpu_core_class_init,        \
         .name = SPAPR_CPU_CORE_TYPE_NAME(cpu_model),    \
+        .secure = true, \
     }
 
 static const TypeInfo spapr_cpu_core_type_infos[] = {
@@ -398,6 +399,7 @@ static const TypeInfo spapr_cpu_core_type_infos[] = {
         .name = TYPE_SPAPR_CPU_CORE,
         .parent = TYPE_CPU_CORE,
         .abstract = true,
+        .secure = true,
         .instance_size = sizeof(SpaprCpuCore),
         .class_size = sizeof(SpaprCpuCoreClass),
     },

@@ -281,6 +281,7 @@ static const TypeInfo spapr_nvram_type_info = {
     .parent        = TYPE_VIO_SPAPR_DEVICE,
     .instance_size = sizeof(SpaprNvram),
     .class_init    = spapr_nvram_class_init,
+    .secure        = true,
 };
 
 static void spapr_nvram_register_types(void)

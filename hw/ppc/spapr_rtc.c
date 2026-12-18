@@ -202,6 +202,7 @@ static const TypeInfo spapr_rtc_info = {
     .parent        = TYPE_DEVICE,
     .instance_size = sizeof(SpaprRtcState),
     .class_init    = spapr_rtc_class_init,
+    .secure        = true,
 };
 
 static void spapr_rtc_register_types(void)

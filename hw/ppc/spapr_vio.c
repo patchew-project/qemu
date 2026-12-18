@@ -601,6 +601,7 @@ static const TypeInfo spapr_vio_bridge_info = {
     .name          = TYPE_SPAPR_VIO_BRIDGE,
     .parent        = TYPE_SYS_BUS_DEVICE,
     .class_init    = spapr_vio_bridge_class_init,
+    .secure        = true,
 };
 
 const VMStateDescription vmstate_spapr_vio = {

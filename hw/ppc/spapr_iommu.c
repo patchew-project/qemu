@@ -699,6 +699,7 @@ static const TypeInfo spapr_tce_table_info = {
     .parent = TYPE_DEVICE,
     .instance_size = sizeof(SpaprTceTable),
     .class_init = spapr_tce_table_class_init,
+    .secure = true,
 };
 
 static void spapr_iommu_memory_region_class_init(ObjectClass *klass,

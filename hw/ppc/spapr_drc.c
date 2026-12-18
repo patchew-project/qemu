@@ -756,6 +756,7 @@ static const TypeInfo spapr_dr_connector_info = {
     .class_size    = sizeof(SpaprDrcClass),
     .class_init    = spapr_dr_connector_class_init,
     .abstract      = true,
+    .secure        = true,
 };
 
 static const TypeInfo spapr_drc_physical_info = {
@@ -764,6 +765,7 @@ static const TypeInfo spapr_drc_physical_info = {
     .instance_size = sizeof(SpaprDrcPhysical),
     .class_init    = spapr_drc_physical_class_init,
     .abstract      = true,
+    .secure        = true,
 };
 
 static const TypeInfo spapr_drc_logical_info = {
@@ -771,18 +773,21 @@ static const TypeInfo spapr_drc_logical_info = {
     .parent        = TYPE_SPAPR_DR_CONNECTOR,
     .class_init    = spapr_drc_logical_class_init,
     .abstract      = true,
+    .secure        = true,
 };
 
 static const TypeInfo spapr_drc_cpu_info = {
     .name          = TYPE_SPAPR_DRC_CPU,
     .parent        = TYPE_SPAPR_DRC_LOGICAL,
     .class_init    = spapr_drc_cpu_class_init,
+    .secure        = true,
 };
 
 static const TypeInfo spapr_drc_pci_info = {
     .name          = TYPE_SPAPR_DRC_PCI,
     .parent        = TYPE_SPAPR_DRC_PHYSICAL,
     .class_init    = spapr_drc_pci_class_init,
+    .secure        = true,
 };
 
 static const TypeInfo spapr_drc_lmb_info = {
@@ -796,6 +801,7 @@ static const TypeInfo spapr_drc_phb_info = {
     .parent        = TYPE_SPAPR_DRC_LOGICAL,
     .instance_size = sizeof(SpaprDrc),
     .class_init    = spapr_drc_phb_class_init,
+    .secure        = true,
 };
 
 static const TypeInfo spapr_drc_pmem_info = {
