@@ -82,6 +82,7 @@ static const TypeInfo sifive_test_info = {
     .parent        = TYPE_SYS_BUS_DEVICE,
     .instance_size = sizeof(SiFiveTestState),
     .instance_init = sifive_test_init,
+    .secure        = true,
 };
 
 static void sifive_test_register_types(void)

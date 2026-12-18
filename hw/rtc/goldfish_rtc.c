@@ -288,6 +288,7 @@ static const TypeInfo goldfish_rtc_info = {
     .parent        = TYPE_SYS_BUS_DEVICE,
     .instance_size = sizeof(GoldfishRTCState),
     .class_init    = goldfish_rtc_class_init,
+    .secure        = true,
 };
 
 static void goldfish_rtc_register_types(void)
