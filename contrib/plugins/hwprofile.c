@@ -109,7 +109,7 @@ static void fmt_dev_record(GString *s, DeviceCounts *rec)
 static void plugin_exit(void *p)
 {
     g_autoptr(GString) report = g_string_new("");
-    GList *counts;
+    g_autoptr(GList) counts = NULL;
 
     if (!(pattern || source)) {
         g_string_printf(report, "Device, Address");
@@ -126,30 +126,30 @@ static void plugin_exit(void *p)
     if (counts && g_list_next(counts)) {
         GList *it;
 
-        it = g_list_sort_with_data(counts, sort_cmp, NULL);
+        counts = g_list_sort_with_data(counts, sort_cmp, NULL);
 
-        while (it) {
+        for (it = counts; it; it = it->next) {
             DeviceCounts *rec = (DeviceCounts *) it->data;
             if (rec->detail) {
-                GList *accesses = g_hash_table_get_values(rec->detail);
-                GList *io_it = g_list_sort_with_data(accesses, sort_loc, NULL);
+                g_autoptr(GList) accesses =
+                    g_hash_table_get_values(rec->detail);
+                GList *io_it;
                 const char *prefix = pattern ? "off" : "pc";
+
+                accesses = g_list_sort_with_data(accesses, sort_loc, NULL);
                 g_string_append_printf(report, "%s @ 0x%"PRIx64"\n",
                                        rec->name, rec->base);
-                while (io_it) {
+                for (io_it = accesses; io_it; io_it = io_it->next) {
                     IOLocationCounts *loc = (IOLocationCounts *) io_it->data;
                     g_string_append_printf(report, "  %s:%08"PRIx64,
                                            prefix, loc->off_or_pc);
                     fmt_iocount_record(report, &loc->counts);
                     g_string_append_c(report, '\n');
-                    io_it = io_it->next;
                 }
             } else {
                 fmt_dev_record(report, rec);
             }
-            it = it->next;
-        };
-        g_list_free(it);
+        }
     }
 
     qemu_plugin_outs(report->str);
