@@ -547,8 +547,7 @@ config ASPEED_SOC
     select DW_I3C
     select I3C_DEVICES
     select DPS310
-    select PCA9552
-    select PCA9554
+    select PCA95XX
     select SERIAL_MM
     select SMBUS_EEPROM
     select PCA954X

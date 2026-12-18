@@ -19,11 +19,7 @@ config SIFIVE_GPIO
 config STM32L4X5_GPIO
     bool
 
-config PCA9552
-    bool
-    depends on I2C
-
-config PCA9554
+config PCA95XX
     bool
     depends on I2C
 
