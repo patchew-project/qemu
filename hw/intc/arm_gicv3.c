@@ -263,6 +263,7 @@ static void gicv3_update_noirqset(GICv3State *s, int start, int len)
 
     assert(start >= GIC_INTERNAL);
     assert(len > 0);
+    assert(start + len <= GICV3_MAXIRQ);
 
     for (i = 0; i < s->num_cpu; i++) {
         s->cpu[i].seenbetter = false;
