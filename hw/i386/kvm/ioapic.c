@@ -154,6 +154,7 @@ static const TypeInfo kvm_ioapic_info = {
     .parent = TYPE_IOAPIC_COMMON,
     .instance_size = sizeof(KVMIOAPICState),
     .class_init = kvm_ioapic_class_init,
+    .secure = true,
 };
 
 static void kvm_ioapic_register_types(void)

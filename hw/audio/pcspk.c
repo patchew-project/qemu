@@ -236,6 +236,7 @@ static const TypeInfo pcspk_info = {
     .instance_size  = sizeof(PCSpkState),
     .instance_init  = pcspk_initfn,
     .class_init     = pcspk_class_initfn,
+    .secure         = true,
 };
 
 static void pcspk_register(void)

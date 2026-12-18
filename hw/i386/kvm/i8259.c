@@ -258,6 +258,7 @@ static const TypeInfo kvm_i8259_type_infos[] = {
         .instance_size = sizeof(KVMI8259State),
         .class_init = kvm_i8259_class_init,
         .class_size = sizeof(KVMI8259Class),
+        .secure = true,
     },
     {
         .name = TYPE_KVM_I8259_PIC,
@@ -265,6 +266,7 @@ static const TypeInfo kvm_i8259_type_infos[] = {
         .class_init = kvm_i8259_pic_class_init,
         .instance_init = kvm_i8259_pic_init,
         .instance_size = sizeof(KVMI8259PICState),
+        .secure = true,
         .interfaces = (const InterfaceInfo[]) {
             { TYPE_INTERRUPT_STATS_PROVIDER },
             { }

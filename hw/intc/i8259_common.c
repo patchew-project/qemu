@@ -211,6 +211,7 @@ static const TypeInfo i8259_common_type_infos[] = {
         .class_size = sizeof(I8259CommonClass),
         .class_init = i8259_common_class_init,
         .abstract = true,
+        .secure = true,
         .interfaces = (const InterfaceInfo[]) {
             { TYPE_INTERRUPT_STATS_PROVIDER },
             { }

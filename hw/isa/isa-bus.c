@@ -223,6 +223,7 @@ static const TypeInfo isabus_bridge_info = {
     .parent        = TYPE_SYS_BUS_DEVICE,
     .instance_size = sizeof(SysBusDevice),
     .class_init    = isabus_bridge_class_init,
+    .secure        = true,
 };
 
 static void isa_device_class_init(ObjectClass *klass, const void *data)

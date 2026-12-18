@@ -266,6 +266,7 @@ static const TypeInfo kvm_apic_info = {
     .parent = TYPE_APIC_COMMON,
     .instance_size = sizeof(APICCommonState),
     .class_init = kvm_apic_class_init,
+    .secure = true,
 };
 
 static void kvm_apic_register_types(void)

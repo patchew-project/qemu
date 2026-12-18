@@ -1175,6 +1175,7 @@ static const TypeInfo fw_cfg_info = {
     .name          = TYPE_FW_CFG,
     .parent        = TYPE_SYS_BUS_DEVICE,
     .abstract      = true,
+    .secure        = true,
     .instance_size = sizeof(FWCfgState),
     .class_init    = fw_cfg_class_init,
 };
@@ -1249,6 +1250,7 @@ static const TypeInfo fw_cfg_io_info = {
     .parent        = TYPE_FW_CFG,
     .instance_size = sizeof(FWCfgIoState),
     .class_init    = fw_cfg_io_class_init,
+    .secure        = true,
 };
 
 

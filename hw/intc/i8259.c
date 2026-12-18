@@ -570,6 +570,7 @@ static const TypeInfo i8259_type_infos[] = {
         .parent     = TYPE_I8259_COMMON,
         .class_init = i8259_class_init,
         .class_size = sizeof(I8259Class),
+        .secure     = true,
     },
     {
         .name          = TYPE_I8259_PIC,
@@ -577,6 +578,7 @@ static const TypeInfo i8259_type_infos[] = {
         .class_init    = i8259_pic_class_init,
         .instance_init = i8259_pic_init,
         .instance_size = sizeof(I8259PICState),
+        .secure        = true,
         .interfaces = (const InterfaceInfo[]) {
             { TYPE_INTERRUPT_STATS_PROVIDER },
             { }

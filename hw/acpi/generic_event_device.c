@@ -628,6 +628,7 @@ static const TypeInfo acpi_ged_info = {
     .instance_init  = acpi_ged_initfn,
     .class_init    = acpi_ged_class_init,
     .class_size    = sizeof(AcpiGedClass),
+    .secure        = true,
     .interfaces = (const InterfaceInfo[]) {
         { TYPE_HOTPLUG_HANDLER },
         { TYPE_ACPI_DEVICE_IF },
