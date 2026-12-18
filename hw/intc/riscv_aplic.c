@@ -856,8 +856,11 @@ static void riscv_aplic_write(void *opaque, hwaddr addr, uint64_t value,
             return;
         }
         if (aplic->msimode) {
-            aplic->target[irq] = value;
+            /* bit 11 is reserved when APLIC in msi mode */
+            aplic->target[irq] = value & ~(1ULL << 11);
         } else {
+            /* bits 17:8 are reserved when APLIC in direct mode */
+            value &= ~(0x3FFULL << 8);
             aplic->target[irq] = (value & ~APLIC_TARGET_IPRIO_MASK) |
                                  ((value & aplic->iprio_mask) ?
                                   (value & aplic->iprio_mask) : 1);
