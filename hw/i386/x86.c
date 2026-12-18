@@ -430,6 +430,7 @@ static const TypeInfo x86_machine_info = {
     .name = TYPE_X86_MACHINE,
     .parent = TYPE_MACHINE,
     .abstract = true,
+    .secure = true,
     .instance_size = sizeof(X86MachineState),
     .instance_init = x86_machine_initfn,
     .instance_finalize = x86_machine_finalize,

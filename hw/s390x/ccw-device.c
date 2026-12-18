@@ -126,6 +126,7 @@ static const TypeInfo ccw_device_info = {
     .class_size = sizeof(CCWDeviceClass),
     .class_init = ccw_device_class_init,
     .abstract = true,
+    .secure = true,
 };
 
 static void ccw_device_register(void)

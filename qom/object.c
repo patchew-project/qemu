@@ -3230,6 +3230,7 @@ static void __attribute__((constructor)) register_types(void)
         .name = TYPE_INTERFACE,
         .class_size = sizeof(InterfaceClass),
         .abstract = true,
+        .secure = true,
     };
 
     static const TypeInfo object_info = {
@@ -3237,6 +3238,7 @@ static void __attribute__((constructor)) register_types(void)
         .instance_size = sizeof(Object),
         .class_init = object_class_init,
         .abstract = true,
+        .secure = true,
     };
 
     type_table = g_hash_table_new(g_str_hash, g_str_equal);

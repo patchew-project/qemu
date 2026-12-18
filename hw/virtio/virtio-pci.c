@@ -2464,6 +2464,7 @@ static const TypeInfo virtio_pci_info = {
     .class_init    = virtio_pci_class_init,
     .class_size    = sizeof(VirtioPCIClass),
     .abstract      = true,
+    .secure        = true,
 };
 
 static const Property virtio_pci_generic_properties[] = {
@@ -2516,6 +2517,7 @@ virtio_pci_types_register_internal(const VirtioPCIDeviceTypeInfo *t,
         .instance_finalize = t->instance_finalize,
         .class_size    = t->class_size,
         .abstract      = true,
+        .secure        = secure,
         .interfaces    = t->interfaces,
     };
     TypeInfo generic_type_info = {
@@ -2536,6 +2538,7 @@ virtio_pci_types_register_internal(const VirtioPCIDeviceTypeInfo *t,
         base_name = g_strdup_printf("%s-base-type", t->generic_name);
         base_type_info.name = base_name;
         base_type_info.class_init = virtio_pci_generic_class_init;
+        base_type_info.secure = secure;
 
         generic_type_info.parent = base_name;
         generic_type_info.class_init = virtio_pci_base_class_init;
@@ -2674,6 +2677,7 @@ static const TypeInfo virtio_pci_bus_info = {
     .instance_size = sizeof(VirtioPCIBusState),
     .class_size    = sizeof(VirtioPCIBusClass),
     .class_init    = virtio_pci_bus_class_init,
+    .secure        = true,
 };
 
 static void virtio_pci_register_types(void)

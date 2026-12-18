@@ -4706,6 +4706,7 @@ static const TypeInfo virtio_device_info = {
     .class_init = virtio_device_class_init,
     .instance_finalize = virtio_device_instance_finalize,
     .abstract = true,
+    .secure = true,
     .class_size = sizeof(VirtioDeviceClass),
 };
 

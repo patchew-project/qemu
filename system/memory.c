@@ -3657,6 +3657,7 @@ static const TypeInfo memory_region_info = {
     .instance_size      = sizeof(MemoryRegion),
     .instance_init      = memory_region_initfn,
     .instance_finalize  = memory_region_finalize,
+    .secure             = true,
 };
 
 static const TypeInfo iommu_memory_region_info = {
@@ -3666,6 +3667,7 @@ static const TypeInfo iommu_memory_region_info = {
     .instance_size      = sizeof(IOMMUMemoryRegion),
     .instance_init      = iommu_memory_region_initfn,
     .abstract           = true,
+    .secure             = true,
 };
 
 static void memory_register_types(void)

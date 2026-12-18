@@ -27,6 +27,7 @@ static const TypeInfo ap_device_info = {
     .class_size = sizeof(DeviceClass),
     .class_init = ap_class_init,
     .abstract = true,
+    .secure = true,
 };
 
 static void ap_device_register(void)

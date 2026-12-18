@@ -1813,6 +1813,7 @@ static const TypeInfo pc_machine_info = {
     .name = TYPE_PC_MACHINE,
     .parent = TYPE_X86_MACHINE,
     .abstract = true,
+    .secure = true,
     .instance_size = sizeof(PCMachineState),
     .instance_init = pc_machine_initfn,
     .instance_finalize = pc_machine_finalize,

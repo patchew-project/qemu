@@ -888,6 +888,7 @@ static const TypeInfo device_type_info = {
     .class_base_init = device_class_base_init,
     .class_init = device_class_init,
     .abstract = true,
+    .secure = true,
     .class_size = sizeof(DeviceClass),
     .interfaces = (const InterfaceInfo[]) {
         { TYPE_VMSTATE_IF },

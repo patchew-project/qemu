@@ -635,6 +635,7 @@ static const TypeInfo spapr_vio_type_info = {
     .parent = TYPE_DEVICE,
     .instance_size = sizeof(SpaprVioDevice),
     .abstract = true,
+    .secure = true,
     .class_size = sizeof(SpaprVioDeviceClass),
     .class_init = vio_spapr_device_class_init,
 };
