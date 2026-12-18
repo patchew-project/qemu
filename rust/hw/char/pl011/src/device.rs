@@ -163,6 +163,7 @@ impl ObjectImpl for PL011State {
     const INSTANCE_INIT: Option<unsafe fn(ParentInit<Self>)> = Some(Self::init);
     const INSTANCE_POST_INIT: Option<fn(&Self)> = Some(Self::post_init);
     const CLASS_INIT: fn(&mut Self::Class) = Self::Class::class_init::<Self>;
+    const SECURE: bool = true;
 }
 
 impl DeviceImpl for PL011State {
