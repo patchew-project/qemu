@@ -609,7 +609,7 @@ static void pca9535_reset_hold(Object *obj, ResetType type)
     s->len = 0;
 }
 
-static void pca955x_initfn(Object *obj)
+static void pca95xx_led_init(Object *obj)
 {
     PCA95xxClass *k = PCA95XX_GET_CLASS(obj);
 
@@ -617,17 +617,26 @@ static void pca955x_initfn(Object *obj)
     for (int ix = 0; ix < k->pin_count; ix++) {
         char *name;
 
-        if (k->has_led_support) {
-            /* LED variant: expose the LED selector state as led%d. */
-            name = g_strdup_printf("led%d", ix);
-            object_property_add(obj, name, "str", &str_type_info,
-                                pca955x_get_led, pca955x_set_led, NULL, NULL);
-        } else {
-            /* GPIO variant: expose the pin logic level as pin%d. */
-            name = g_strdup_printf("pin%d", ix);
-            object_property_add(obj, name, "str", &str_type_info,
-                                pca955x_get_pin, pca955x_set_pin, NULL, NULL);
-        }
+        /* LED variant: expose the LED selector state as led%d. */
+        name = g_strdup_printf("led%d", ix);
+        object_property_add(obj, name, "str", &str_type_info,
+                            pca955x_get_led, pca955x_set_led, NULL, NULL);
+        g_free(name);
+    }
+}
+
+static void pca95xx_gpio_init(Object *obj)
+{
+    PCA95xxClass *k = PCA95XX_GET_CLASS(obj);
+
+    assert(k->pin_count <= PCA95XX_PIN_COUNT_MAX);
+    for (int ix = 0; ix < k->pin_count; ix++) {
+        char *name;
+
+        /* GPIO variant: expose the pin logic level as pin%d. */
+        name = g_strdup_printf("pin%d", ix);
+        object_property_add(obj, name, "str", &str_type_info,
+                            pca955x_get_pin, pca955x_set_pin, NULL, NULL);
         g_free(name);
     }
 }
@@ -720,7 +729,6 @@ static const TypeInfo pca95xx_types[] = {
     {
         .name          = TYPE_PCA95XX,
         .parent        = TYPE_I2C_SLAVE,
-        .instance_init = pca955x_initfn,
         .instance_size = sizeof(PCA95xxState),
         .class_init    = pca955x_class_init,
         .class_size    = sizeof(PCA95xxClass),
@@ -729,16 +737,19 @@ static const TypeInfo pca95xx_types[] = {
     {
         .name          = TYPE_PCA9552,
         .parent        = TYPE_PCA95XX,
+        .instance_init = pca95xx_led_init,
         .class_init    = pca9552_class_init,
     },
     {
         .name          = TYPE_PCA9535,
         .parent        = TYPE_PCA95XX,
+        .instance_init = pca95xx_gpio_init,
         .class_init    = pca95x5_class_init,
     },
     {
         .name          = TYPE_PCA9555,
         .parent        = TYPE_PCA95XX,
+        .instance_init = pca95xx_gpio_init,
         .class_init    = pca95x5_class_init,
     }
 };
