@@ -1693,6 +1693,11 @@ static inline void versal_create_crl(Versal *s)
     crl_connect_dev_by_name(s, obj, "uart", map->num_uart);
     crl_connect_dev_by_name(s, obj, "gem", num_gem);
     crl_connect_dev_by_name(s, obj, "usb", map->num_usb);
+    if (ver == VERSAL_VER_VERSAL2) {
+        crl_connect_dev_by_name(s, obj, map->zdma[1].name,
+                                map->zdma[1].num_chan);
+        crl_connect_dev_by_name(s, obj, "canfd", map->num_canfd);
+    }
 
     sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_abort);
 

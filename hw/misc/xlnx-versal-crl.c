@@ -744,7 +744,7 @@ static void versal2_crl_init(Object *obj)
     }
 
     for (i = 0; i < ARRAY_SIZE(s->cfg.can); ++i) {
-        object_property_add_link(obj, "can[*]", TYPE_DEVICE,
+        object_property_add_link(obj, "canfd[*]", TYPE_DEVICE,
                                  (Object **)&s->cfg.can[i],
                                  qdev_prop_allow_set_link_before_realize,
                                  OBJ_PROP_LINK_STRONG);
