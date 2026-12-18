@@ -201,6 +201,11 @@ int qcrypto_cipher_setiv(QCryptoCipher *cipher,
                          Error **errp)
 {
     const QCryptoCipherDriver *drv = cipher->driver;
+
+    if (!mode_need_iv[cipher->mode]) {
+        error_setg(errp, "Setting IV is not supported");
+        return -1;
+    }
     return drv->cipher_setiv(cipher, iv, niv, errp);
 }
 
