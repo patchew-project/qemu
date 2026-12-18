@@ -30,6 +30,7 @@ static const TypeInfo intctrl_info = {
     .name = TYPE_INTERRUPT_STATS_PROVIDER,
     .parent = TYPE_INTERFACE,
     .class_size = sizeof(InterruptStatsProviderClass),
+    .secure = true,
 };
 
 static void intc_register_types(void)

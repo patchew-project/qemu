@@ -195,6 +195,7 @@ static const TypeInfo tpm_if_info = {
     .name = TYPE_TPM_IF,
     .parent = TYPE_INTERFACE,
     .class_size = sizeof(TPMIfClass),
+    .secure = true,
 };
 
 static void register_types(void)

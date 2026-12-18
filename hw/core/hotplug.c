@@ -61,6 +61,7 @@ static const TypeInfo hotplug_handler_info = {
     .name          = TYPE_HOTPLUG_HANDLER,
     .parent        = TYPE_INTERFACE,
     .class_size = sizeof(HotplugHandlerClass),
+    .secure = true,
 };
 
 static void hotplug_handler_register_types(void)

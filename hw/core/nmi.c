@@ -57,6 +57,7 @@ static const TypeInfo nmi_info = {
     .name          = TYPE_NMI,
     .parent        = TYPE_INTERFACE,
     .class_size    = sizeof(NMIClass),
+    .secure        = true,
 };
 
 static void nmi_register_types(void)

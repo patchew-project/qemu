@@ -40,6 +40,7 @@ static const TypeInfo isa_dma_info = {
     .name = TYPE_ISADMA,
     .parent = TYPE_INTERFACE,
     .class_size = sizeof(IsaDmaClass),
+    .secure = true,
 };
 
 static const TypeInfo isa_bus_info = {
