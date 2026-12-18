@@ -43,6 +43,14 @@ struct QEMUSGList {
     AddressSpace *as;
 };
 
+/**
+ * dma_barrier: Order DMA accesses against concurrently running vCPUs.
+ *
+ * Called by dma_memory_rw() before each access; the _relaxed variants skip it.
+ *
+ * @as: #AddressSpace being accessed
+ * @dir: indicates the transfer direction
+ */
 static inline void dma_barrier(AddressSpace *as, DMADirection dir)
 {
     /*
@@ -87,6 +95,18 @@ static inline bool dma_memory_valid(AddressSpace *as,
                                       attrs);
 }
 
+/**
+ * dma_memory_rw_relaxed: Like dma_memory_rw(), without dma_barrier().
+ *
+ * The caller is responsible for ordering against concurrently running vCPUs.
+ *
+ * @as: #AddressSpace to be accessed
+ * @addr: address within that address space
+ * @buf: buffer with the data transferred
+ * @len: the number of bytes to read or write
+ * @dir: indicates the transfer direction
+ * @attrs: memory transaction attributes
+ */
 static inline MemTxResult dma_memory_rw_relaxed(AddressSpace *as,
                                                 dma_addr_t addr,
                                                 void *buf, dma_addr_t len,
@@ -97,6 +117,14 @@ static inline MemTxResult dma_memory_rw_relaxed(AddressSpace *as,
                             buf, len, dir == DMA_DIRECTION_FROM_DEVICE);
 }
 
+/**
+ * dma_memory_read_relaxed: Read from an address space, without dma_barrier().
+ *
+ * @as: #AddressSpace to be accessed
+ * @addr: address within that address space
+ * @buf: buffer with the data transferred
+ * @len: length of the data transferred
+ */
 static inline MemTxResult dma_memory_read_relaxed(AddressSpace *as,
                                                   dma_addr_t addr,
                                                   void *buf, dma_addr_t len)
@@ -106,6 +134,14 @@ static inline MemTxResult dma_memory_read_relaxed(AddressSpace *as,
                                  MEMTXATTRS_UNSPECIFIED);
 }
 
+/**
+ * dma_memory_write_relaxed: Write to an address space, without dma_barrier().
+ *
+ * @as: #AddressSpace to be accessed
+ * @addr: address within that address space
+ * @buf: buffer with the data transferred
+ * @len: the number of bytes to write
+ */
 static inline MemTxResult dma_memory_write_relaxed(AddressSpace *as,
                                                    dma_addr_t addr,
                                                    const void *buf,
@@ -187,6 +223,8 @@ static inline MemTxResult dma_memory_write(AddressSpace *as, dma_addr_t addr,
  * Return a MemTxResult indicating whether the operation succeeded
  * or failed (eg unassigned memory, device rejected the transaction,
  * IOMMU fault).
+ *
+ * Calls dma_barrier() before the access, like dma_memory_rw().
  *
  * @as: #AddressSpace to be accessed
  * @addr: address within that address space
