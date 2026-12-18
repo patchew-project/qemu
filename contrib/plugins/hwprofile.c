@@ -123,7 +123,7 @@ static void plugin_exit(void *p)
     }
 
     counts = g_hash_table_get_values(devices);
-    if (counts && g_list_next(counts)) {
+    if (counts) {
         GList *it;
 
         it = g_list_sort_with_data(counts, sort_cmp, NULL);
