@@ -46,6 +46,7 @@ struct PCA95xxState {
     qemu_irq gpio_out[PCA95XX_PIN_COUNT_MAX];
     uint8_t ext_state[PCA95XX_PIN_COUNT_MAX];
     char *description; /* For debugging purpose only */
+    bool hw_dir; /* Honor pin direction: legacy PCA9554/9536 only */
 };
 
 struct PCA95xxClass {
@@ -574,16 +575,37 @@ static void pca95xx_set_pin(Object *obj, Visitor *v, const char *name,
         return;
     }
 
-    /* Only input-configured pins can be driven by an external device. */
-    config_reg = pca95xx_get_regs_offset(s, PCA95XX_CONFIG0) + (pin / 8);
-    if (!((s->regs[config_reg] >> (pin % 8)) & 0x1)) {
-        qemu_log_mask(LOG_UNIMP,
-                      "%s: pin %d is configured as output, ignoring set\n",
-                      s->description, pin);
-        return;
-    }
+    if (s->hw_dir) {
+        /* Only input-configured pins can be driven by an external device. */
+        config_reg = pca95xx_get_regs_offset(s, PCA95XX_CONFIG0) + (pin / 8);
+        if (!((s->regs[config_reg] >> (pin % 8)) & 0x1)) {
+            qemu_log_mask(LOG_UNIMP,
+                          "%s: pin %d is configured as output, ignoring set\n",
+                          s->description, pin);
+            return;
+        }
 
-    pca95xx_set_ext_state(s, pin, state != PCA95XX_PIN_LOW);
+        pca95xx_set_ext_state(s, pin, state != PCA95XX_PIN_LOW);
+    } else {
+        /* Legacy buggy PCA9554/PCA9536 behavior: force output mode and drive */
+        /* First, modify the output register bit */
+        uint8_t output_reg = pca95xx_get_regs_offset(s, PCA95XX_OUTPUT0) +
+                             (pin / 8);
+        uint8_t val = s->regs[output_reg];
+        uint8_t mask = 0x1 << (pin % 8);
+        if (state == PCA95XX_PIN_LOW) {
+            val &= ~(mask);
+        } else {
+            val |= mask;
+        }
+        pca95xx_write(s, output_reg, val);
+
+        /* Then, clear the config register bit for output mode */
+        config_reg = pca95xx_get_regs_offset(s, PCA95XX_CONFIG0) + (pin / 8);
+        val = s->regs[config_reg];
+        val &= ~mask;
+        pca95xx_write(s, config_reg, val);
+    }
 }
 
 static const VMStateDescription pca9552_vmstate = {
@@ -720,6 +742,17 @@ static void pca95xx_realize(DeviceState *dev, Error **errp)
 
     if (!s->description) {
         s->description = g_strdup(object_get_typename(OBJECT(dev)));
+    }
+
+    /*
+     * If there is no hw-dir property (used for compatiblity with legacy
+     * device implementations) then always use the real hardware behaviour
+     * when writing to INPUT pins by setting hw_dir = true. The legacy
+     * behaviour implemented when hw_dir = false should NEVER be enabled
+     * for new devices.
+     */
+    if (!object_class_property_find(OBJECT_CLASS(k), "hw-dir")) {
+        s->hw_dir = true;
     }
 
     qdev_init_gpio_out(dev, s->gpio_out, k->pin_count);
