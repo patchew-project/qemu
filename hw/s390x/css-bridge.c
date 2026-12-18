@@ -84,6 +84,7 @@ static const TypeInfo virtual_css_bus_info = {
     .parent = TYPE_BUS,
     .instance_size = sizeof(VirtualCssBus),
     .class_init = virtual_css_bus_class_init,
+    .secure = true,
 };
 
 VirtualCssBus *virtual_css_bus_init(void)

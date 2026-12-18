@@ -13,6 +13,7 @@ static const TypeInfo fw_cfg_data_generator_interface_info = {
     .parent = TYPE_INTERFACE,
     .name = TYPE_FW_CFG_DATA_GENERATOR_INTERFACE,
     .class_size = sizeof(FWCfgDataGeneratorClass),
+    .secure = true,
 };
 
 static void fw_cfg_register_interfaces(void)

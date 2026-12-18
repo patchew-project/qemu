@@ -80,6 +80,7 @@ static const TypeInfo floppy_bus_info = {
     .name = TYPE_FLOPPY_BUS,
     .parent = TYPE_BUS,
     .instance_size = sizeof(FloppyBus),
+    .secure = true,
 };
 
 static void floppy_bus_create(FDCtrl *fdc, FloppyBus *bus, DeviceState *dev)

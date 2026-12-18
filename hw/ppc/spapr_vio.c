@@ -63,6 +63,7 @@ static const TypeInfo spapr_vio_bus_info = {
     .parent = TYPE_BUS,
     .class_init = spapr_vio_bus_class_init,
     .instance_size = sizeof(SpaprVioBus),
+    .secure = true,
 };
 
 SpaprVioDevice *spapr_vio_find_by_reg(SpaprVioBus *bus, uint32_t reg)
