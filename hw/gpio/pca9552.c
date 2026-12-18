@@ -72,7 +72,7 @@ struct PCA95xxClass {
 static const char *led_state[] = {"on", "off", "pwm0", "pwm1"};
 static const char *pin_state[] = {"low", "high"};
 
-static uint8_t pca955x_pin_get_config(PCA95xxState *s, int pin)
+static uint8_t pca95xx_led_pin_get_config(PCA95xxState *s, int pin)
 {
     uint8_t reg   = PCA9552_LS0 + (pin / 4);
     uint8_t shift = (pin % 4) << 1;
@@ -141,7 +141,7 @@ static void pca955x_update_pin_input(PCA95xxState *s)
 
         if (k->has_led_support) {
             /* PCA9552: LED control behavior */
-            uint8_t config = pca955x_pin_get_config(s, i);
+            uint8_t config = pca95xx_led_pin_get_config(s, i);
 
             switch (config) {
             case PCA9552_LED_ON:
