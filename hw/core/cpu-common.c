@@ -378,6 +378,7 @@ static const TypeInfo cpu_type_info = {
     .instance_init = cpu_common_initfn,
     .instance_finalize = cpu_common_finalize,
     .abstract = true,
+    .secure = true,
     .class_size = sizeof(CPUClass),
     .class_init = cpu_common_class_init,
 };
