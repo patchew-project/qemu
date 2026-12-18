@@ -167,6 +167,8 @@ an explicit security boundary using the ``insecure-input`` parameter to the
    in a warning message, but still be permitted.
  * reject: usage of types not explicitly declared secure will result
    in an error message, and will not be permitted.
+ * crash: usage of types not explicitly declared secure will result
+   in the QEMU process being aborted
 
 The compatibility policy will be honoured both at initial startup of
 QEMU and during any runtime alterations made with monitor commands.
