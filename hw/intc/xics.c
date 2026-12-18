@@ -380,6 +380,7 @@ static const TypeInfo icp_info = {
     .instance_size = sizeof(ICPState),
     .class_init = icp_class_init,
     .class_size = sizeof(ICPStateClass),
+    .secure = true,
 };
 
 Object *icp_create(Object *cpu, const char *type, XICSFabric *xi, Error **errp)
@@ -714,6 +715,7 @@ static const TypeInfo ics_info = {
     .instance_init = ics_instance_init,
     .class_init = ics_class_init,
     .class_size = sizeof(ICSStateClass),
+    .secure = true,
 };
 
 static const TypeInfo xics_fabric_info = {

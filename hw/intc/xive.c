@@ -1126,6 +1126,7 @@ static const TypeInfo xive_tctx_info = {
     .parent        = TYPE_DEVICE,
     .instance_size = sizeof(XiveTCTX),
     .class_init    = xive_tctx_class_init,
+    .secure        = true,
 };
 
 Object *xive_tctx_create(Object *cpu, XivePresenter *xptr, Error **errp)
@@ -1611,6 +1612,7 @@ static const TypeInfo xive_source_info = {
     .parent        = TYPE_DEVICE,
     .instance_size = sizeof(XiveSource),
     .class_init    = xive_source_class_init,
+    .secure        = true,
 };
 
 /*
@@ -2269,6 +2271,7 @@ static const TypeInfo xive_router_info = {
     .name          = TYPE_XIVE_ROUTER,
     .parent        = TYPE_SYS_BUS_DEVICE,
     .abstract      = true,
+    .secure        = true,
     .instance_size = sizeof(XiveRouter),
     .class_size    = sizeof(XiveRouterClass),
     .class_init    = xive_router_class_init,
@@ -2437,6 +2440,7 @@ static const TypeInfo xive_end_source_info = {
     .parent        = TYPE_DEVICE,
     .instance_size = sizeof(XiveENDSource),
     .class_init    = xive_end_source_class_init,
+    .secure        = true,
 };
 
 /*

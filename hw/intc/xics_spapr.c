@@ -461,6 +461,7 @@ static const TypeInfo ics_spapr_info = {
     .name = TYPE_ICS_SPAPR,
     .parent = TYPE_ICS,
     .class_init = ics_spapr_class_init,
+    .secure = true,
     .interfaces = (const InterfaceInfo[]) {
         { TYPE_SPAPR_INTC },
         { }
