@@ -135,6 +135,7 @@ static const TypeInfo s390_tod_info = {
     .class_init = s390_tod_class_init,
     .class_size = sizeof(S390TODClass),
     .abstract = true,
+    .secure = true,
 };
 
 static void register_types(void)
