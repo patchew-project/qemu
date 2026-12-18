@@ -4746,7 +4746,7 @@ SRST
         Accept insecure configurations requests silently
     ``insecure-input=warn``
         Accept insecure configuration requests with repeated warnings
-	on stderr
+        on stderr
     ``insecure-input=reject``
         Reject insecure configuration requests
     ``insecure-input=crash``
