@@ -1306,6 +1306,7 @@ static const TypeInfo arm_linux_boot_if_info = {
     .name = TYPE_ARM_LINUX_BOOT_IF,
     .parent = TYPE_INTERFACE,
     .class_size = sizeof(ARMLinuxBootIfClass),
+    .secure = true,
 };
 
 static void arm_linux_boot_register_types(void)
