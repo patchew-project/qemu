@@ -236,6 +236,7 @@ static const TypeInfo isa_device_type_info = {
     .parent = TYPE_DEVICE,
     .instance_size = sizeof(ISADevice),
     .abstract = true,
+    .secure = true,
     .class_init = isa_device_class_init,
 };
 

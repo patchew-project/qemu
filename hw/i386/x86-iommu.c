@@ -167,6 +167,7 @@ static const TypeInfo x86_iommu_info = {
     .class_init    = x86_iommu_class_init,
     .class_size    = sizeof(X86IOMMUClass),
     .abstract      = true,
+    .secure        = true,
 };
 
 static void x86_iommu_register_types(void)

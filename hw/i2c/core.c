@@ -416,6 +416,7 @@ static const TypeInfo i2c_slave_type_info = {
     .parent = TYPE_DEVICE,
     .instance_size = sizeof(I2CSlave),
     .abstract = true,
+    .secure = true,
     .class_size = sizeof(I2CSlaveClass),
     .class_init = i2c_slave_class_init,
 };

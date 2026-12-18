@@ -245,6 +245,7 @@ static const TypeInfo virtio_vga_base_info = {
     .class_size    = sizeof(VirtIOVGABaseClass),
     .class_init    = virtio_vga_base_class_init,
     .abstract      = true,
+    .secure        = true,
 };
 module_obj(TYPE_VIRTIO_VGA_BASE);
 module_kconfig(VIRTIO_VGA);

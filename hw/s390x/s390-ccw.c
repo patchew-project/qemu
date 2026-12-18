@@ -191,6 +191,7 @@ static const TypeInfo s390_ccw_info = {
     .class_size    = sizeof(S390CCWDeviceClass),
     .class_init    = s390_ccw_class_init,
     .abstract      = true,
+    .secure        = true,
 };
 
 static void register_s390_ccw_type(void)

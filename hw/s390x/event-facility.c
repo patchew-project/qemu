@@ -485,6 +485,7 @@ static const TypeInfo sclp_event_type_info = {
     .class_init = event_class_init,
     .class_size = sizeof(SCLPEventClass),
     .abstract = true,
+    .secure = true,
 };
 
 static void register_types(void)
