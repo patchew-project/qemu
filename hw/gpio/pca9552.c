@@ -117,7 +117,7 @@ static void pca95xx_display_pins_status(PCA95xxState *s,
     if (!pins_changed) {
         return;
     }
-    if (trace_event_get_state_backends(TRACE_PCA955X_GPIO_STATUS)) {
+    if (trace_event_get_state_backends(TRACE_PCA95XX_GPIO_STATUS)) {
         char buf[PCA95XX_PIN_COUNT_MAX + 1];
 
         for (i = 0; i < k->pin_count; i++) {
@@ -128,9 +128,9 @@ static void pca95xx_display_pins_status(PCA95xxState *s,
             }
         }
         buf[i] = '\0';
-        trace_pca955x_gpio_status(s->description, buf);
+        trace_pca95xx_gpio_status(s->description, k->pin_count - 1, buf);
     }
-    if (trace_event_get_state_backends(TRACE_PCA955X_GPIO_CHANGE)) {
+    if (trace_event_get_state_backends(TRACE_PCA95XX_GPIO_CHANGE)) {
         for (i = 0; i < k->pin_count; i++) {
             if (extract32(pins_changed, i, 1)) {
                 unsigned new_state = extract32(pins_status, i, 1);
@@ -140,7 +140,7 @@ static void pca95xx_display_pins_status(PCA95xxState *s,
                  * This is not the state of the LED, which signal might be
                  * wired "active-low" on the board.
                  */
-                trace_pca955x_gpio_change(s->description, i,
+                trace_pca95xx_gpio_change(s->description, i,
                                           !new_state, new_state);
             }
         }
