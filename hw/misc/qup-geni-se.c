@@ -25,6 +25,8 @@
 #define RX_FIFO_WIDTH_SHFT              24
 #define RX_FIFO_DEPTH_SHFT              16
 
+#define QUP_DMA_IRQS    (DMA_DONE | DMA_EOT | DMA_AHB_ERR | DMA_RESET_DONE)
+
 static const QupGeniSeProtocol *qup_geni_se_protocol(QupGeniSeState *s)
 {
     return &qup_geni_uart_protocol;
@@ -36,6 +38,7 @@ void qup_geni_se_update_irq(QupGeniSeState *s)
     bool active = (r->geni_m_irq_status & r->geni_m_irq_en) ||
                   (r->geni_s_irq_status & r->geni_s_irq_en);
 
+    active = active || (r->dma_rx.irq_stat & r->dma_rx.irq_en);
     qemu_set_irq(s->irq, active);
 }
 
@@ -94,6 +97,100 @@ static uint32_t qup_se_rx_pop(QupGeniSeRegs *r)
     return word;
 }
 
+hwaddr qup_geni_se_dma_addr(const QupGeniSeDma *dma)
+{
+    return ((hwaddr)dma->ptr_h << 32) | dma->ptr_l;
+}
+
+void qup_geni_se_dma_finish(QupGeniSeDma *dma, bool ok)
+{
+    dma->armed = false;
+    dma->irq_stat |= ok ? DMA_DONE : DMA_AHB_ERR;
+}
+
+bool qup_geni_se_dma_write(QupGeniSeState *s, hwaddr addr,
+                           const uint8_t *data, size_t len)
+{
+    return address_space_write(&s->dma_as, addr, MEMTXATTRS_UNSPECIFIED,
+                               data, len) == MEMTX_OK;
+}
+
+/* @reg is the offset from the start of one direction's registers */
+static bool qup_dma_reg_read(const QupGeniSeDma *dma, hwaddr reg,
+                             uint32_t *value)
+{
+    switch (reg) {
+    case DMA_PTR_L:
+        *value = dma->ptr_l;
+        break;
+    case DMA_PTR_H:
+        *value = dma->ptr_h;
+        break;
+    case DMA_ATTR:
+        *value = dma->attr;
+        break;
+    case DMA_LEN:
+        *value = dma->len;
+        break;
+    case DMA_IRQ_EN:
+        *value = dma->irq_en;
+        break;
+    case DMA_IRQ_STAT:
+        *value = dma->irq_stat;
+        break;
+    default:
+        return false;
+    }
+    return true;
+}
+
+static bool qup_dma_reg_write(QupGeniSeState *s, QupGeniSeDma *dma,
+                              hwaddr reg, uint32_t value, bool *update_irq)
+{
+    switch (reg) {
+    case DMA_PTR_L:
+        dma->ptr_l = value;
+        break;
+    case DMA_PTR_H:
+        dma->ptr_h = value;
+        break;
+    case DMA_ATTR:
+        dma->attr = value;
+        break;
+    case DMA_LEN:
+        dma->len = value;
+        dma->done = 0;
+        dma->armed = s->regs.dma_mode_enabled && value > 0;
+        break;
+    case DMA_IRQ_EN:
+        dma->irq_en = value;
+        *update_irq = true;
+        break;
+    case DMA_IRQ_EN_SET:
+        dma->irq_en |= value;
+        *update_irq = true;
+        break;
+    case DMA_IRQ_EN_CLR:
+        dma->irq_en &= ~value;
+        *update_irq = true;
+        break;
+    case DMA_IRQ_CLR:
+        dma->irq_stat &= ~value;
+        *update_irq = true;
+        break;
+    case DMA_FSM_RST:
+        if (value & 1) {
+            dma->armed = false;
+            dma->irq_stat |= DMA_RESET_DONE;
+            *update_irq = true;
+        }
+        break;
+    default:
+        return false;
+    }
+    return true;
+}
+
 static uint64_t qup_read(void *opaque, hwaddr offset, unsigned size)
 {
     QupGeniSeState *s = QUP_GENI_SE(opaque);
@@ -132,6 +229,10 @@ static uint64_t qup_read(void *opaque, hwaddr offset, unsigned size)
         return r->geni_rx_packing_cfg0;
     case SE_GENI_RX_PACKING_CFG1:
         return r->geni_rx_packing_cfg1;
+    case SE_GENI_DMA_MODE_EN:
+        return r->dma_mode_enabled;
+    case SE_DMA_RX_BASE + DMA_LEN_IN:
+        return r->dma_rx.done;
     case SE_GENI_M_GP_LENGTH:
         return r->geni_m_gp_length;
     case SE_GENI_S_GP_LENGTH:
@@ -180,6 +281,9 @@ static uint64_t qup_read(void *opaque, hwaddr offset, unsigned size)
         qup_geni_se_update_irq(s);
         return value;
     default:
+        if (qup_dma_reg_read(&r->dma_rx, offset - SE_DMA_RX_BASE, &value)) {
+            return value;
+        }
         if (p->read && p->read(s, offset, &value)) {
             return value;
         }
@@ -195,6 +299,7 @@ static bool qup_reg_write(QupGeniSeState *s, hwaddr offset, uint32_t value)
 {
     QupGeniSeRegs *r = &s->regs;
     const QupGeniSeProtocol *p = qup_geni_se_protocol(s);
+    bool update_irq = false;
 
     switch (offset) {
     case SE_GENI_M_IRQ_CLEAR:
@@ -293,7 +398,18 @@ static bool qup_reg_write(QupGeniSeState *s, hwaddr offset, uint32_t value)
         r->geni_s_cmd0 = value;
         p->s_cmd(s, (value & M_OPCODE_MSK) >> M_OPCODE_SHFT);
         return true;
+    case SE_GENI_DMA_MODE_EN:
+        r->dma_mode_enabled = value & 1;
+        if (!r->dma_mode_enabled) {
+            /* Leaving DMA mode drops any armed or running transfer */
+            r->dma_rx.armed = false;
+        }
+        return false;
     default:
+        if (qup_dma_reg_write(s, &r->dma_rx, offset - SE_DMA_RX_BASE, value,
+                              &update_irq)) {
+            return update_irq;
+        }
         if (p->write && p->write(s, offset, value)) {
             return false;
         }
@@ -311,6 +427,7 @@ static bool qup_may_unblock_rx(hwaddr offset)
 {
     switch (offset) {
     case SE_GENI_S_CMD0:
+    case SE_DMA_RX_BASE + DMA_LEN:
         return true;
     default:
         return false;
@@ -364,6 +481,11 @@ static void qup_reset_hold(Object *obj, ResetType type)
     r->geni_tx_watermark = DEF_TX_WM;
     r->geni_rx_watermark = DEF_RX_WM;
     r->geni_rx_rfr_watermark = DEF_RX_WM;
+    /*
+     * Loading firmware enables the DMA interrupts, and Linux relies on a boot
+     * loader having done that for the one that ends an FSM reset.
+     */
+    r->dma_rx.irq_en = QUP_DMA_IRQS;
     qup_geni_uart_protocol.reset(s);
     p = qup_geni_se_protocol(s);
     if (p->latch_irqs) {
@@ -378,6 +500,15 @@ static void qup_reset_hold(Object *obj, ResetType type)
 static void qup_realize(DeviceState *dev, Error **errp)
 {
     QupGeniSeState *s = QUP_GENI_SE(dev);
+
+    if (!s->dma_mr) {
+        error_setg(errp, "'memory' link not set");
+        return;
+    }
+
+    /* address_space_init() holds its own reference on the region */
+    address_space_init(&s->dma_as, s->dma_mr, "qup-geni-se-dma");
+    s->dma_as_ready = true;
 
     qup_geni_uart_realize(s);
 }
@@ -399,10 +530,15 @@ static void qup_finalize(Object *obj)
 
     /* Forget any wait on the chardev backend */
     qup_geni_uart_protocol.stop(s);
+    if (s->dma_as_ready) {
+        address_space_destroy(&s->dma_as);
+    }
 }
 
 static const Property qup_properties[] = {
     DEFINE_PROP_CHR("chardev", QupGeniSeState, uart.chr),
+    DEFINE_PROP_LINK("memory", QupGeniSeState, dma_mr,
+                     TYPE_MEMORY_REGION, MemoryRegion *),
 };
 
 static void qup_class_init(ObjectClass *klass, const void *data)

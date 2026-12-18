@@ -199,6 +199,27 @@ static void qup_rx_data_pushed(QupGeniSeRegs *r)
     }
 }
 
+/*
+ * Complete RX DMA on each delivery, as if the stale timeout expired.  The
+ * target may be this device, so no register state is held across the access.
+ */
+static void qup_dma_rx_deliver(QupGeniSeState *s, const uint8_t *data,
+                               size_t len)
+{
+    QupGeniSeDma *dma = &s->regs.dma_rx;
+    hwaddr addr = qup_geni_se_dma_addr(dma);
+    bool ok;
+
+    dma->armed = false;
+    len = MIN(len, dma->len);
+
+    ok = qup_geni_se_dma_write(s, addr, data, len);
+    if (ok) {
+        dma->done = len;
+    }
+    qup_geni_se_dma_finish(dma, ok);
+}
+
 static bool qup_uart_read(QupGeniSeState *s, hwaddr offset, uint32_t *value)
 {
     QupGeniUartRegs *u = &s->uart.regs;
@@ -424,6 +445,9 @@ static int qup_can_receive(void *opaque)
     if (!s->uart.regs.rx_enabled) {
         return 0;
     }
+    if (r->dma_mode_enabled) {
+        return r->dma_rx.armed ? MIN(r->dma_rx.len, DMA_CHUNK_SIZE) : 0;
+    }
     return qup_geni_se_rx_room(r);
 }
 
@@ -438,6 +462,14 @@ static void qup_receive(void *opaque, const uint8_t *buf, int size)
         return;
     }
     if (s->uart.regs.loopback_cfg & 1) {
+        return;
+    }
+
+    if (r->dma_mode_enabled) {
+        if (r->dma_rx.armed) {
+            qup_dma_rx_deliver(s, buf, size);
+        }
+        qup_geni_se_update_irq(s);
         return;
     }
 

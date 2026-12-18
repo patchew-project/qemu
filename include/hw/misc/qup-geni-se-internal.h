@@ -13,6 +13,7 @@
 #include "hw/core/sysbus.h"
 #include "hw/misc/qup-geni-se.h"
 #include "qom/object.h"
+#include "system/memory.h"
 
 /* Common SE registers */
 #define GENI_FORCE_DEFAULT              0x020
@@ -24,6 +25,7 @@
 #define GENI_FW_REVISION_RO             0x068
 #define SE_GENI_CLK_SEL                 0x07c
 #define SE_GENI_CFG_SEQ_START           0x084
+#define SE_GENI_DMA_MODE_EN             0x258
 #define SE_GENI_TX_PACKING_CFG0         0x260
 #define SE_GENI_TX_PACKING_CFG1         0x264
 #define SE_GENI_RX_PACKING_CFG0         0x284
@@ -55,6 +57,21 @@
 #define SE_HW_PARAM0                    0xe24
 #define SE_HW_PARAM1                    0xe28
 
+/* DMA registers: the two directions are laid out alike */
+#define SE_DMA_RX_BASE                  0xd30
+#define DMA_PTR_L                       0x00
+#define DMA_PTR_H                       0x04
+#define DMA_ATTR                        0x08
+#define DMA_LEN                         0x0c
+#define DMA_IRQ_STAT                    0x10
+#define DMA_IRQ_CLR                     0x14
+#define DMA_IRQ_EN                      0x18
+#define DMA_IRQ_EN_SET                  0x1c
+#define DMA_IRQ_EN_CLR                  0x20
+/* Receive only */
+#define DMA_LEN_IN                      0x24
+#define DMA_FSM_RST                     0x28
+
 /* Status register fields */
 #define M_GENI_CMD_ACTIVE               (1U << 0)
 #define S_GENI_CMD_ACTIVE               (1U << 12)
@@ -85,14 +102,34 @@
 #define RX_LAST_BYTE_VALID_SHFT         28
 #define RX_FIFO_WC_MSK                  0x01ffffffU
 
+#define DMA_DONE                        (1U << 0)
+#define DMA_EOT                         (1U << 1)
+#define DMA_AHB_ERR                     (1U << 2)
+#define DMA_RESET_DONE                  (1U << 3)
+
 #define BYTES_PER_FIFO_WORD             4
 #define QUP_GENI_SE_FIFO_DEPTH_WORDS    64
 #define QUP_GENI_SE_FIFO_WIDTH_BITS     32
 #define DEF_TX_WM                       2
 #define DEF_RX_WM                       2
+#define DMA_CHUNK_SIZE                  4096
 
 #define UART_TX_QUEUE_BYTES             (QUP_GENI_SE_FIFO_DEPTH_WORDS * \
                                          BYTES_PER_FIFO_WORD)
+
+/* One direction of the engine's DMA */
+typedef struct QupGeniSeDma {
+    uint32_t ptr_l;
+    uint32_t ptr_h;
+    uint32_t attr;
+    uint32_t len;
+    /* How much of @len has been moved */
+    uint32_t done;
+    uint32_t irq_en;
+    uint32_t irq_stat;
+    /* A buffer is programmed, and has not completed or been dropped */
+    bool armed;
+} QupGeniSeDma;
 
 /* The registers and FIFO that the protocols share */
 typedef struct QupGeniSeRegs {
@@ -121,6 +158,9 @@ typedef struct QupGeniSeRegs {
     uint32_t rx_last_byte_cnt;
     /* Set once the guest observes the size of a short final word */
     bool rx_tail_closed;
+
+    bool dma_mode_enabled;
+    QupGeniSeDma dma_rx;
 } QupGeniSeRegs;
 
 typedef struct QupGeniUartRegs {
@@ -191,6 +231,13 @@ struct QupGeniSeState {
     qemu_irq irq;
     QupGeniSeRegs regs;
 
+    /* The region DMA goes through, set by the board */
+    MemoryRegion *dma_mr;
+    AddressSpace dma_as;
+    bool dma_as_ready;
+    /* Prevent DMA to this device's MMIO from recursively starting DMA */
+    bool dma_busy;
+
     QupGeniUart uart;
 };
 
@@ -204,5 +251,10 @@ void qup_geni_se_m_cmd_done(QupGeniSeRegs *r, uint32_t irq);
 bool qup_geni_se_rx_push_byte(QupGeniSeRegs *r, uint8_t byte);
 /* How many more bytes the RX FIFO takes */
 size_t qup_geni_se_rx_room(const QupGeniSeRegs *r);
+hwaddr qup_geni_se_dma_addr(const QupGeniSeDma *dma);
+/* Disarm @dma and report how it ended */
+void qup_geni_se_dma_finish(QupGeniSeDma *dma, bool ok);
+bool qup_geni_se_dma_write(QupGeniSeState *s, hwaddr addr,
+                           const uint8_t *data, size_t len);
 
 #endif /* HW_MISC_QUP_GENI_SE_INTERNAL_H */
