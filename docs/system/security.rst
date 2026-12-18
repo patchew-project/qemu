@@ -35,31 +35,16 @@ malicious:
 Bugs affecting these entities are evaluated on whether they can cause damage in
 real-world use cases and treated as security bugs if this is the case.
 
-To be covered by this security support policy you must:
+To be covered by this security support policy:
 
-- use a virtualization accelerator like KVM or HVF
-- use one of the machine types listed below
+- use a virtualization accelerator marked with the 'secure' tag.
+- use a machine type marked with the 'secure' tag.
+- use only devices marked with the 'secure' tag.
+- the bug reproducer must succeed with '-compat insecure-input=reject'
+  present on the command line
 
-It may be possible to use other machine types with a virtualization
-accelerator to provide improved performance with a trusted guest
-workload, but any machine type not listed here should not be
-considered to be providing guest isolation or security guarantees,
-and falls under the "non-virtualization use case".
-
-Supported machine types for the virtualization use case, by target architecture:
-
-aarch64
-  ``virt``
-i386, x86_64
-  ``microvm``, ``xenfv``, ``xenpv``, ``xenpvh``, ``pc``, ``q35``
-s390x
-  ``s390-ccw-virtio``
-loongarch64:
-  ``virt``
-ppc64:
-  ``pseries``
-riscv32, riscv64:
-  ``virt``
+See `security status reporting`_ below for how to query and enforce the
+'secure' tag status.
 
 Non-virtualization Use Case
 '''''''''''''''''''''''''''
