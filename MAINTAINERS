@@ -1914,6 +1914,16 @@ F: include/hw/riscv/cv1800b.h
 F: tests/functional/riscv64/test_milkv_duo.py
 F: tests/qtest/milkv-duo-test.c
 
+SpacemiT MusePi Pro
+M: Chunyao Li <2799485837@qq.com>
+L: qemu-riscv@nongnu.org
+S: Maintained
+F: docs/system/riscv/spacemit-k1.rst
+F: hw/riscv/spacemit-k1.c
+F: include/hw/riscv/spacemit-k1.h
+F: tests/functional/riscv64/test_spacemit_k1.py
+F: tests/qtest/spacemit-k1-test.c
+
 RX Machines
 -----------
 rx-gdbsim

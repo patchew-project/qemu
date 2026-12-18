@@ -133,6 +133,16 @@ config SIFIVE_U
     select SSI_SD
     select UNIMP
 
+config SPACEMIT_K1
+    bool
+    default y
+    depends on RISCV64
+    select CPU_CLUSTER
+    select DEVICE_TREE
+    select RISCV_ACLINT
+    select SERIAL_MM
+    select SIFIVE_PLIC
+
 config SPIKE
     bool
     default y
