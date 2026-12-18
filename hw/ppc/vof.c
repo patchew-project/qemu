@@ -1064,6 +1064,7 @@ static const TypeInfo vof_machine_if_info = {
     .name = TYPE_VOF_MACHINE_IF,
     .parent = TYPE_INTERFACE,
     .class_size = sizeof(VofMachineIfClass),
+    .secure = true,
 };
 
 static void vof_machine_if_register_types(void)

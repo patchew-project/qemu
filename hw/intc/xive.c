@@ -2450,6 +2450,7 @@ static const TypeInfo xive_notifier_info = {
     .name = TYPE_XIVE_NOTIFIER,
     .parent = TYPE_INTERFACE,
     .class_size = sizeof(XiveNotifierClass),
+    .secure = true,
 };
 
 /*
@@ -2459,6 +2460,7 @@ static const TypeInfo xive_presenter_info = {
     .name = TYPE_XIVE_PRESENTER,
     .parent = TYPE_INTERFACE,
     .class_size = sizeof(XivePresenterClass),
+    .secure = true,
 };
 
 /*
@@ -2468,6 +2470,7 @@ static const TypeInfo xive_fabric_info = {
     .name = TYPE_XIVE_FABRIC,
     .parent = TYPE_INTERFACE,
     .class_size = sizeof(XiveFabricClass),
+    .secure = true,
 };
 
 static void xive_register_types(void)
