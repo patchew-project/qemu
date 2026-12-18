@@ -722,6 +722,7 @@ static const TypeInfo xics_fabric_info = {
     .name = TYPE_XICS_FABRIC,
     .parent = TYPE_INTERFACE,
     .class_size = sizeof(XICSFabricClass),
+    .secure = true,
 };
 
 /*

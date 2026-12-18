@@ -44,6 +44,7 @@ static const TypeInfo fw_path_provider_info = {
     .name          = TYPE_FW_PATH_PROVIDER,
     .parent        = TYPE_INTERFACE,
     .class_size    = sizeof(FWPathProviderClass),
+    .secure        = true,
 };
 
 static void fw_path_provider_register_types(void)

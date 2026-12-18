@@ -29,6 +29,7 @@ static const TypeInfo spapr_intc_info = {
     .name = TYPE_SPAPR_INTC,
     .parent = TYPE_INTERFACE,
     .class_size = sizeof(SpaprInterruptControllerClass),
+    .secure = true,
 };
 
 static void spapr_irq_msi_init(SpaprMachineState *spapr)
