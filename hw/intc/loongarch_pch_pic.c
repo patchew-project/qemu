@@ -391,6 +391,7 @@ static const TypeInfo loongarch_pic_types[] = {
         .instance_size      = sizeof(LoongarchPICState),
         .class_size         = sizeof(LoongarchPICClass),
         .class_init         = loongarch_pic_class_init,
+        .secure             = true,
         .interfaces         = (const InterfaceInfo[]) {
             { TYPE_INTERRUPT_STATS_PROVIDER },
             { }

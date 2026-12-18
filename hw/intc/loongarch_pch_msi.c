@@ -104,6 +104,7 @@ static const TypeInfo loongarch_pch_msi_info = {
     .instance_size = sizeof(LoongArchPCHMSI),
     .instance_init = loongarch_pch_msi_init,
     .class_init    = loongarch_pch_msi_class_init,
+    .secure        = true,
 };
 
 static void loongarch_pch_msi_register_types(void)

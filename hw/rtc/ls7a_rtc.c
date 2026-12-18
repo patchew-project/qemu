@@ -478,6 +478,7 @@ static const TypeInfo ls7a_rtc_info = {
     .parent        = TYPE_SYS_BUS_DEVICE,
     .instance_size = sizeof(LS7ARtcState),
     .class_init    = ls7a_rtc_class_init,
+    .secure        = true,
 };
 
 static void ls7a_rtc_register_types(void)
