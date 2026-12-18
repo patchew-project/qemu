@@ -42,6 +42,7 @@ struct PCA95xxState {
     uint8_t pointer;
 
     uint8_t regs[PCA95XX_NR_REGS];
+    uint8_t regs_stride;
     qemu_irq gpio_out[PCA95XX_PIN_COUNT_MAX];
     uint8_t ext_state[PCA95XX_PIN_COUNT_MAX];
     char *description; /* For debugging purpose only */
@@ -608,6 +609,21 @@ static void pca9535_reset_hold(Object *obj, ResetType type)
     s->len = 0;
 }
 
+/* Return the stride in bytes for each register */
+static uint8_t pca95xx_get_regs_stride(PCA95xxState *s)
+{
+    PCA95xxClass *k = PCA95XX_GET_CLASS(s);
+
+    return (k->pin_count + 7) / 8;
+}
+
+static void pca95xx_init(Object *obj)
+{
+    PCA95xxState *s = PCA95XX(obj);
+
+    s->regs_stride = pca95xx_get_regs_stride(s);
+}
+
 static void pca95xx_led_init(Object *obj)
 {
     PCA95xxClass *k = PCA95XX_GET_CLASS(obj);
@@ -742,6 +758,7 @@ static const TypeInfo pca95xx_types[] = {
     {
         .name          = TYPE_PCA95XX,
         .parent        = TYPE_I2C_SLAVE,
+        .instance_init = pca95xx_init,
         .instance_size = sizeof(PCA95xxState),
         .class_init    = pca95xx_class_init,
         .class_size    = sizeof(PCA95xxClass),
