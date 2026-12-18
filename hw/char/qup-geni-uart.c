@@ -33,6 +33,20 @@
 
 #define STALE_TIMEOUT                   160
 
+/*
+ * Chunks of TX DMA to move before yielding to the main loop, so that a large
+ * transfer does not hold the BQL for its whole length.
+ */
+#define DMA_TX_CHUNKS_PER_RUN           64
+
+static void qup_uart_run(QupGeniSeState *s);
+
+/* TX DMA runs while it is armed and there is a command for the data */
+static bool qup_tx_dma_running(const QupGeniSeState *s)
+{
+    return s->regs.dma_tx.armed && s->uart.regs.tx_enabled;
+}
+
 /* A negative result is an errno: -EAGAIN if the backend would block */
 static int qup_chr_write(QupGeniSeState *s, const uint8_t *buf, int len)
 {
@@ -158,6 +172,8 @@ static void qup_update_tx_watch(QupGeniSeState *s)
     QupGeniUartRegs *u = &s->uart.regs;
     bool wanted = u->tx_pending_len > 0;
 
+    wanted = wanted ||
+             (qup_tx_dma_running(s) && !(u->loopback_cfg & 1));
     if (!wanted) {
         qup_clear_tx_watch(s);
         return;
@@ -184,6 +200,8 @@ static gboolean qup_tx_ready(void *do_not_use, GIOCondition cond, void *opaque)
 
     s->uart.tx_watch = 0;
     qup_tx_flush(s);
+    qup_geni_se_update_irq(s);
+    qup_uart_run(s);
     qup_geni_se_update_irq(s);
     qup_update_tx_watch(s);
     return G_SOURCE_REMOVE;
@@ -218,6 +236,143 @@ static void qup_dma_rx_deliver(QupGeniSeState *s, const uint8_t *data,
         dma->done = len;
     }
     qup_geni_se_dma_finish(dma, ok);
+}
+
+/*
+ * Plan the next chunk of TX DMA.  Guest memory may map this device, so the
+ * caller performs the access and then re-checks the state.
+ */
+static bool qup_dma_tx_plan(QupGeniSeState *s, hwaddr *addr, size_t *count)
+{
+    QupGeniSeRegs *r = &s->regs;
+    QupGeniUartRegs *u = &s->uart.regs;
+    QupGeniSeDma *dma = &r->dma_tx;
+    uint32_t len = MIN(dma->len, u->tx_trans_len);
+    hwaddr base;
+    size_t n;
+
+    if (!qup_tx_dma_running(s)) {
+        return false;
+    }
+    if (dma->done >= len) {
+        qup_geni_se_dma_finish(dma, true);
+        if (u->tx_remaining == 0) {
+            u->tx_enabled = false;
+            qup_geni_se_m_cmd_done(r, M_CMD_DONE);
+        }
+        return false;
+    }
+
+    n = MIN(len - dma->done, DMA_CHUNK_SIZE);
+    if ((u->loopback_cfg & 1) && u->rx_enabled) {
+        if (!r->dma_rx.armed) {
+            return false;
+        }
+        n = MIN(n, r->dma_rx.len);
+    }
+    base = qup_geni_se_dma_addr(dma);
+    if (base + dma->done < base) {
+        qup_geni_se_dma_finish(dma, false);
+        return false;
+    }
+    if (n == 0) {
+        return false;
+    }
+    *addr = base + dma->done;
+    *count = n;
+    return true;
+}
+
+static void qup_run_dma_tx_chunks(QupGeniSeState *s)
+{
+    QupGeniSeRegs *r = &s->regs;
+    QupGeniUartRegs *u = &s->uart.regs;
+    QupGeniSeDma *dma = &r->dma_tx;
+    uint8_t buf[DMA_CHUNK_SIZE];
+    uint32_t budget = DMA_TX_CHUNKS_PER_RUN;
+
+    for (;;) {
+        hwaddr addr;
+        size_t count;
+        size_t sent;
+        bool ok;
+
+        if (budget == 0) {
+            /*
+             * Resume from the main loop.  Without a source to wake us keep
+             * going rather than stall the transfer.
+             */
+            if (qup_arm_tx_watch(s)) {
+                break;
+            }
+            budget = DMA_TX_CHUNKS_PER_RUN;
+        }
+        budget--;
+
+        if (!qup_dma_tx_plan(s, &addr, &count)) {
+            break;
+        }
+        ok = qup_geni_se_dma_read(s, addr, buf, count);
+
+        if (!qup_tx_dma_running(s)) {
+            break;
+        }
+        if (!ok) {
+            qup_geni_se_dma_finish(dma, false);
+            break;
+        }
+
+        if (u->loopback_cfg & 1) {
+            if (u->rx_enabled && r->dma_rx.armed) {
+                qup_dma_rx_deliver(s, buf, count);
+            }
+            sent = count;
+        } else {
+            int ret;
+
+            /* Bytes the FIFO could not hand to the backend go first */
+            if (u->tx_pending_len > 0) {
+                qup_tx_flush(s);
+                if (u->tx_pending_len > 0) {
+                    if (qup_arm_tx_watch(s)) {
+                        break;
+                    }
+                    u->tx_pending_len = 0;
+                    qup_uart_latch_irqs(s);
+                }
+            }
+            ret = qup_chr_write(s, buf, count);
+            if (ret == 0) {
+                /*
+                 * No backend: discard the rest without reading guest
+                 * memory, as there is no source to wake us either.
+                 */
+                uint32_t len = MIN(dma->len, u->tx_trans_len);
+
+                sent = len > dma->done ? len - dma->done : 0;
+            } else if (ret > 0) {
+                sent = ret;
+            } else if (ret == -EAGAIN) {
+                if (qup_arm_tx_watch(s)) {
+                    break;
+                }
+                qemu_log_mask(LOG_UNIMP,
+                              "QUP GENI UART: backend cannot report "
+                              "writability, dropping %zu bytes of TX DMA "
+                              "data\n", count);
+                sent = count;
+            } else {
+                sent = count;
+            }
+        }
+        dma->done = MIN((uint64_t)dma->done + sent, UINT32_MAX);
+        u->tx_remaining -= MIN(u->tx_remaining, sent);
+    }
+}
+
+static void qup_uart_run(QupGeniSeState *s)
+{
+    qup_geni_se_run_dma(s, qup_run_dma_tx_chunks);
 }
 
 static bool qup_uart_read(QupGeniSeState *s, hwaddr offset, uint32_t *value)
@@ -511,4 +666,5 @@ const QupGeniSeProtocol qup_geni_uart_protocol = {
     .rx_popped = qup_uart_rx_popped,
     .rx_watermark_changed = qup_uart_rx_watermark_changed,
     .rx_ready = qup_uart_rx_ready,
+    .run = qup_uart_run,
 };

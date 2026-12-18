@@ -58,6 +58,7 @@
 #define SE_HW_PARAM1                    0xe28
 
 /* DMA registers: the two directions are laid out alike */
+#define SE_DMA_TX_BASE                  0xc30
 #define SE_DMA_RX_BASE                  0xd30
 #define DMA_PTR_L                       0x00
 #define DMA_PTR_H                       0x04
@@ -161,6 +162,7 @@ typedef struct QupGeniSeRegs {
 
     bool dma_mode_enabled;
     QupGeniSeDma dma_rx;
+    QupGeniSeDma dma_tx;
 } QupGeniSeRegs;
 
 typedef struct QupGeniUartRegs {
@@ -222,6 +224,8 @@ typedef struct QupGeniSeProtocol {
     void (*rx_watermark_changed)(QupGeniSeState *s);
     /* There may be room to receive again */
     void (*rx_ready)(QupGeniSeState *s);
+    /* A command or a DMA buffer was set up: move what can be moved */
+    void (*run)(QupGeniSeState *s);
 } QupGeniSeProtocol;
 
 struct QupGeniSeState {
@@ -256,5 +260,12 @@ hwaddr qup_geni_se_dma_addr(const QupGeniSeDma *dma);
 void qup_geni_se_dma_finish(QupGeniSeDma *dma, bool ok);
 bool qup_geni_se_dma_write(QupGeniSeState *s, hwaddr addr,
                            const uint8_t *data, size_t len);
+bool qup_geni_se_dma_read(QupGeniSeState *s, hwaddr addr, uint8_t *buf,
+                          size_t len);
+/*
+ * Call @fn to move DMA data, unless one of its accesses is what got here, in
+ * which case return false.
+ */
+bool qup_geni_se_run_dma(QupGeniSeState *s, void (*fn)(QupGeniSeState *));
 
 #endif /* HW_MISC_QUP_GENI_SE_INTERNAL_H */

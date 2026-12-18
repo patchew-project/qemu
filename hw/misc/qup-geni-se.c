@@ -39,6 +39,7 @@ void qup_geni_se_update_irq(QupGeniSeState *s)
                   (r->geni_s_irq_status & r->geni_s_irq_en);
 
     active = active || (r->dma_rx.irq_stat & r->dma_rx.irq_en);
+    active = active || (r->dma_tx.irq_stat & r->dma_tx.irq_en);
     qemu_set_irq(s->irq, active);
 }
 
@@ -113,6 +114,24 @@ bool qup_geni_se_dma_write(QupGeniSeState *s, hwaddr addr,
 {
     return address_space_write(&s->dma_as, addr, MEMTXATTRS_UNSPECIFIED,
                                data, len) == MEMTX_OK;
+}
+
+bool qup_geni_se_dma_read(QupGeniSeState *s, hwaddr addr, uint8_t *buf,
+                          size_t len)
+{
+    return address_space_read(&s->dma_as, addr, MEMTXATTRS_UNSPECIFIED,
+                              buf, len) == MEMTX_OK;
+}
+
+bool qup_geni_se_run_dma(QupGeniSeState *s, void (*fn)(QupGeniSeState *))
+{
+    if (s->dma_busy) {
+        return false;
+    }
+    s->dma_busy = true;
+    fn(s);
+    s->dma_busy = false;
+    return true;
 }
 
 /* @reg is the offset from the start of one direction's registers */
@@ -284,6 +303,9 @@ static uint64_t qup_read(void *opaque, hwaddr offset, unsigned size)
         if (qup_dma_reg_read(&r->dma_rx, offset - SE_DMA_RX_BASE, &value)) {
             return value;
         }
+        if (qup_dma_reg_read(&r->dma_tx, offset - SE_DMA_TX_BASE, &value)) {
+            return value;
+        }
         if (p->read && p->read(s, offset, &value)) {
             return value;
         }
@@ -403,10 +425,15 @@ static bool qup_reg_write(QupGeniSeState *s, hwaddr offset, uint32_t value)
         if (!r->dma_mode_enabled) {
             /* Leaving DMA mode drops any armed or running transfer */
             r->dma_rx.armed = false;
+            r->dma_tx.armed = false;
         }
         return false;
     default:
         if (qup_dma_reg_write(s, &r->dma_rx, offset - SE_DMA_RX_BASE, value,
+                              &update_irq)) {
+            return update_irq;
+        }
+        if (qup_dma_reg_write(s, &r->dma_tx, offset - SE_DMA_TX_BASE, value,
                               &update_irq)) {
             return update_irq;
         }
@@ -445,6 +472,12 @@ static void qup_write(void *opaque, hwaddr offset, uint64_t value,
     }
     /* The write may have loaded another protocol */
     p = qup_geni_se_protocol(s);
+    if (p->run && (offset == SE_GENI_M_CMD0 ||
+                   offset == SE_DMA_TX_BASE + DMA_LEN ||
+                   offset == SE_DMA_RX_BASE + DMA_LEN)) {
+        p->run(s);
+        qup_geni_se_update_irq(s);
+    }
     if (p->written) {
         p->written(s);
     }
@@ -476,6 +509,7 @@ static void qup_reset_hold(Object *obj, ResetType type)
     if (p->stop) {
         p->stop(s);
     }
+    s->dma_busy = false;
     memset(r, 0, sizeof(*r));
     r->fw_revision = (GENI_SE_UART << FW_REV_PROTOCOL_SHFT) | FW_REV_VERSION;
     r->geni_tx_watermark = DEF_TX_WM;
@@ -486,6 +520,7 @@ static void qup_reset_hold(Object *obj, ResetType type)
      * loader having done that for the one that ends an FSM reset.
      */
     r->dma_rx.irq_en = QUP_DMA_IRQS;
+    r->dma_tx.irq_en = QUP_DMA_IRQS;
     qup_geni_uart_protocol.reset(s);
     p = qup_geni_se_protocol(s);
     if (p->latch_irqs) {
