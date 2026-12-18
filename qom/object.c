@@ -367,9 +367,12 @@ static void type_initialize(TypeImpl *ti)
         type_initialize(parent);
         GSList *e;
         int i;
+        bool parent_is_secure_if_object_is_secure =
+            parent->secure || !ti->secure;
 
         g_assert(parent->class_size <= ti->class_size);
         g_assert(parent->instance_size <= ti->instance_size);
+        g_assert(parent_is_secure_if_object_is_secure);
         memcpy(ti->class, parent->class, parent->class_size);
         ti->class->interfaces = NULL;
 
