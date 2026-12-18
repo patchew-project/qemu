@@ -42,6 +42,9 @@ void physical_memory_unmap(void *buffer, hwaddr len,
  *
  * This function access the legacy global #address_space_memory address
  * space and does not say whether the operation succeeded or failed.
+ * Avoid in new code: use address_space_read() on an #AddressSpace the
+ * device owns. See the "physical_memory_*" section of
+ * docs/devel/loads-stores.rst.
  *
  * @addr: address within the legacy global address space
  * @buf: buffer with the data transferred
@@ -54,6 +57,9 @@ void physical_memory_read(hwaddr addr, void *buf, hwaddr len);
  *
  * This function access the legacy global #address_space_memory address
  * space and does not say whether the operation succeeded or failed.
+ * Avoid in new code: use address_space_write() on an #AddressSpace the
+ * device owns. See the "physical_memory_*" section of
+ * docs/devel/loads-stores.rst.
  *
  * @addr: address within the legacy global address space
  * @buf: buffer with the data transferred
