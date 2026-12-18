@@ -20,6 +20,7 @@
 #include "qobject/qobject.h"
 #include "qobject/qdict.h"
 #include "qobject/qlist.h"
+#include "qapi/qapi-types-machine.h"
 #include "libqmp.h"
 
 typedef struct QTestState QTestState;
@@ -1034,9 +1035,9 @@ void qtest_qmp_fds_assert_success(QTestState *qts, int *fds, size_t nfds,
  * @cb: Pointer to the callback function
  * @skip_old_versioned: true if versioned old machine types should be skipped
  *
- * Call a callback function for every name of all available machines.
+ * Call a callback function with MachineInfo for every available machine.
  */
-void qtest_cb_for_every_machine(void (*cb)(const char *machine),
+void qtest_cb_for_every_machine(void (*cb)(const MachineInfo *machine),
                                 bool skip_old_versioned);
 
 /**

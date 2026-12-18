@@ -218,13 +218,10 @@ static void test_machine(gconstpointer data)
     qtest_quit(qts);
 }
 
-static void add_machine_test_case(const char *mname)
+static void add_machine_test_case(const MachineInfo *machine)
 {
-    char *path;
-
-    path = g_strdup_printf("qom/%s", mname);
-    qtest_add_data_func(path, mname, test_machine);
-    g_free(path);
+    g_autofree char *path = g_strdup_printf("qom/%s", machine->name);
+    qtest_add_data_func(path, machine->name, test_machine);
 }
 
 static void test_qom_qtests(void)

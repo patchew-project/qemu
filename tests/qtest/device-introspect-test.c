@@ -368,17 +368,19 @@ static void test_abstract_interfaces(void)
     qtest_quit(qts);
 }
 
-static void add_machine_test_case(const char *mname)
+static void add_machine_test_case(const MachineInfo *machine)
 {
     char *path, *args;
 
-    path = g_strdup_printf("device/introspect/concrete/defaults/%s", mname);
-    args = g_strdup_printf("-M %s", mname);
+    path = g_strdup_printf("device/introspect/concrete/defaults/%s",
+                           machine->name);
+    args = g_strdup_printf("-M %s", machine->name);
     qtest_add_data_func_full(path, args, test_device_intro_concrete, g_free);
     g_free(path);
 
-    path = g_strdup_printf("device/introspect/concrete/nodefaults/%s", mname);
-    args = g_strdup_printf("-nodefaults -M %s", mname);
+    path = g_strdup_printf("device/introspect/concrete/nodefaults/%s",
+                           machine->name);
+    args = g_strdup_printf("-nodefaults -M %s", machine->name);
     qtest_add_data_func_full(path, args, test_device_intro_concrete, g_free);
     g_free(path);
 }

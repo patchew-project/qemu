@@ -38,7 +38,6 @@
 #include "qapi/error.h"
 #include "qapi/qapi-visit-machine.h"
 #include "qapi/qobject-input-visitor.h"
-#include "qapi/qapi-types-machine.h"
 
 #define ACCEPT_TIMEOUT_MS 250
 #define ACCEPT_RETRIES (4 * 50)
@@ -1848,7 +1847,7 @@ bool qtest_has_cpu_model(const char *cpu)
     return false;
 }
 
-void qtest_cb_for_every_machine(void (*cb)(const char *machine),
+void qtest_cb_for_every_machine(void (*cb)(const MachineInfo *machine),
                                 bool skip_old_versioned)
 {
     MachineInfoList *machines = qtest_get_machines(NULL);
@@ -1867,7 +1866,7 @@ void qtest_cb_for_every_machine(void (*cb)(const char *machine),
         }
         if (!skip_old_versioned ||
             !qtest_is_old_versioned_machine(machine->name)) {
-            cb(machine->name);
+            cb(machine);
         }
     }
 }

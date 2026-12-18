@@ -137,13 +137,10 @@ static void test_machine(gconstpointer data)
     g_free(args);
 }
 
-static void add_machine_test_case(const char *mname)
+static void add_machine_test_case(const MachineInfo *machine)
 {
-    char *path;
-
-    path = g_strdup_printf("hmp/%s", mname);
-    qtest_add_data_func(path, mname, test_machine);
-    g_free(path);
+    char *path = g_strdup_printf("hmp/%s", machine->name);
+    qtest_add_data_func(path, machine->name, test_machine);
 }
 
 int main(int argc, char **argv)
