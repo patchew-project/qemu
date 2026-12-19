@@ -49,6 +49,7 @@ struct VDAgentChardev {
     uint8_t *xbuf;
     uint32_t xoff, xsize;
     GByteArray *outbuf;
+    uint32_t outoff; /* bytes of outbuf already written */
     bool protocol_error;
     QEMUBH *protocol_error_bh;
     VMChangeStateEntry *vmse;
@@ -139,21 +140,31 @@ static const char *type_name[] = {
 /* ------------------------------------------------------------------ */
 /* send messages                                                      */
 
+static void vdagent_outbuf_compact(VDAgentChardev *vd, bool force)
+{
+    /* drop the written bytes once they outweigh the pending ones */
+    if (force || vd->outoff >= vd->outbuf->len - vd->outoff) {
+        g_byte_array_remove_range(vd->outbuf, 0, vd->outoff);
+        vd->outoff = 0;
+    }
+}
+
 static void vdagent_send_buf(VDAgentChardev *vd)
 {
     uint32_t len;
 
-    while (vd->outbuf->len) {
+    while (vd->outoff < vd->outbuf->len) {
         len = qemu_chr_be_can_write(CHARDEV(vd));
         if (len == 0) {
-            return;
+            break;
         }
-        if (len > vd->outbuf->len) {
-            len = vd->outbuf->len;
+        if (len > vd->outbuf->len - vd->outoff) {
+            len = vd->outbuf->len - vd->outoff;
         }
-        qemu_chr_be_write(CHARDEV(vd), vd->outbuf->data, len);
-        g_byte_array_remove_range(vd->outbuf, 0, len);
+        qemu_chr_be_write(CHARDEV(vd), vd->outbuf->data + vd->outoff, len);
+        vd->outoff += len;
     }
+    vdagent_outbuf_compact(vd, false);
 }
 
 static void vdagent_send_msg(VDAgentChardev *vd, VDAgentMessage *msg)
@@ -174,7 +185,7 @@ static void vdagent_send_msg(VDAgentChardev *vd, VDAgentMessage *msg)
     }
 
     if (msgsize64 > VDAGENT_BUFFER_LIMIT ||
-        vd->outbuf->len > outbuf_limit - msgsize64) {
+        vd->outbuf->len - vd->outoff > outbuf_limit - msgsize64) {
         error_report("buffer full, dropping message");
         return;
     }
@@ -984,6 +995,7 @@ static void vdagent_disconnect(VDAgentChardev *vd)
 
     vd->connected = false;
     g_byte_array_set_size(vd->outbuf, 0);
+    vd->outoff = 0;
     vdagent_reset_bufs(vd);
     vdagent_reset_xbuf(vd);
     vd->caps = 0;
@@ -1061,12 +1073,24 @@ static void vdagent_chr_class_init(ObjectClass *oc, const void *data)
                                    set_migration_blocked);
 }
 
+static int pre_save(void *opaque)
+{
+    VDAgentChardev *vd = QEMU_VDAGENT_CHARDEV(opaque);
+
+    /* only the pending bytes of outbuf are migrated */
+    vdagent_outbuf_compact(vd, true);
+
+    return 0;
+}
+
 static int pre_load(void *opaque)
 {
     VDAgentChardev *vd = QEMU_VDAGENT_CHARDEV(opaque);
 
     vdagent_reset_bufs(vd);
     vdagent_reset_xbuf(vd);
+    /* outbuf is replaced by the loaded one */
+    vd->outoff = 0;
     /* set again by the protocol_error subsection, if present */
     qemu_bh_cancel(vd->protocol_error_bh);
     vd->protocol_error = false;
@@ -1218,6 +1242,7 @@ static const VMStateDescription vmstate_vdagent = {
     .name = "vdagent",
     .version_id = 0,
     .minimum_version_id = 0,
+    .pre_save = pre_save,
     .pre_load = pre_load,
     .post_load = post_load,
     .subsections = (const VMStateDescription * const []) {
