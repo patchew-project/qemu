@@ -1058,6 +1058,9 @@ QemuOptsList qemu_chardev_opts = {
         },{
             .name = "clipboard",
             .type = QEMU_OPT_BOOL,
+        },{
+            .name = "max-clipboard",
+            .type = QEMU_OPT_SIZE,
 #ifdef CONFIG_LINUX
         },{
             .name = "tight",
