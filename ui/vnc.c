@@ -1342,7 +1342,7 @@ static void vnc_disconnect_finish(VncState *vs)
     vnc_unlock_output(vs);
 
     if (vs->cbpeer.notifier.notify) {
-        qemu_clipboard_peer_unregister(&vs->cbpeer);
+        vnc_clipboard_peer_unregister(vs);
     }
 
     qemu_mutex_destroy(&vs->output_mutex);
