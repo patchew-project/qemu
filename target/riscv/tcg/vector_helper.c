@@ -214,7 +214,8 @@ static inline MemOpIdx vext_make_memop_idx(CPURISCVState *env, size_t size)
 /* elements operations for load and store */
 typedef void vext_ldst_elem_fn_tlb(CPURISCVState *env, abi_ptr addr,
                                    uint32_t idx, void *vd, uintptr_t retaddr);
-typedef void vext_ldst_elem_fn_host(void *vd, uint32_t idx, void *host);
+typedef void VextLdStElemHostFn(void *vd, uint32_t idx, void *host,
+                               MemOp endian);
 
 #define GEN_VEXT_TLB_LD_ELEM(NAME, ETYPE, H, LDSUF)         \
 static inline QEMU_ALWAYS_INLINE                            \
@@ -226,12 +227,16 @@ void NAME##_tlb(CPURISCVState *env, abi_ptr addr,           \
     *cur = cpu_##LDSUF##_mmu(env, addr, oi, retaddr);       \
 }                                                           \
 
-#define GEN_VEXT_HOST_LD_ELEM(NAME, ETYPE, H, LDSUF)        \
+#define GEN_VEXT_HOST_LD_ELEM(NAME, ETYPE, H)               \
 static inline QEMU_ALWAYS_INLINE                            \
-void NAME##_host(void *vd, uint32_t idx, void *host)        \
+void NAME##_host(void *vd, uint32_t idx, void *host,        \
+                 MemOp endian)                              \
 {                                                           \
-    ETYPE *cur = ((ETYPE *)vd + H(idx));                    \
-    *cur = (ETYPE)LDSUF##_p(host);                          \
+    ETYPE *cur = (ETYPE *)vd + H(idx);                      \
+    MemOp mop = sizeof(ETYPE) == 1 ? MO_8 :                 \
+                size_memop(sizeof(ETYPE)) | endian;         \
+                                                            \
+    *cur = ldm_p(host, mop);                                \
 }
 
 GEN_VEXT_TLB_LD_ELEM(lde_b, uint8_t,  H1, ldb)
@@ -239,10 +244,10 @@ GEN_VEXT_TLB_LD_ELEM(lde_h, uint16_t, H2, ldw)
 GEN_VEXT_TLB_LD_ELEM(lde_w, uint32_t, H4, ldl)
 GEN_VEXT_TLB_LD_ELEM(lde_d, uint64_t, H8, ldq)
 
-GEN_VEXT_HOST_LD_ELEM(lde_b, uint8_t,  H1, ldub)
-GEN_VEXT_HOST_LD_ELEM(lde_h, uint16_t, H2, lduw_le)
-GEN_VEXT_HOST_LD_ELEM(lde_w, uint32_t, H4, ldl_le)
-GEN_VEXT_HOST_LD_ELEM(lde_d, uint64_t, H8, ldq_le)
+GEN_VEXT_HOST_LD_ELEM(lde_b, uint8_t,  H1)
+GEN_VEXT_HOST_LD_ELEM(lde_h, uint16_t, H2)
+GEN_VEXT_HOST_LD_ELEM(lde_w, uint32_t, H4)
+GEN_VEXT_HOST_LD_ELEM(lde_d, uint64_t, H8)
 
 #define GEN_VEXT_TLB_ST_ELEM(NAME, ETYPE, H, STSUF)         \
 static inline QEMU_ALWAYS_INLINE                            \
@@ -254,12 +259,16 @@ void NAME##_tlb(CPURISCVState *env, abi_ptr addr,           \
     cpu_##STSUF##_mmu(env, addr, data, oi, retaddr);        \
 }                                                           \
 
-#define GEN_VEXT_HOST_ST_ELEM(NAME, ETYPE, H, STSUF)        \
+#define GEN_VEXT_HOST_ST_ELEM(NAME, ETYPE, H)               \
 static inline QEMU_ALWAYS_INLINE                            \
-void NAME##_host(void *vd, uint32_t idx, void *host)        \
+void NAME##_host(void *vd, uint32_t idx, void *host,        \
+                 MemOp endian)                              \
 {                                                           \
-    ETYPE data = *((ETYPE *)vd + H(idx));                   \
-    STSUF##_p(host, data);                                  \
+    ETYPE data = ((ETYPE *)vd)[H(idx)];                     \
+    MemOp mop = sizeof(ETYPE) == 1 ? MO_8 :                 \
+                size_memop(sizeof(ETYPE)) | endian;         \
+                                                            \
+    stm_p(host, mop, data);                                 \
 }
 
 GEN_VEXT_TLB_ST_ELEM(ste_b, uint8_t,  H1, stb)
@@ -267,10 +276,10 @@ GEN_VEXT_TLB_ST_ELEM(ste_h, uint16_t, H2, stw)
 GEN_VEXT_TLB_ST_ELEM(ste_w, uint32_t, H4, stl)
 GEN_VEXT_TLB_ST_ELEM(ste_d, uint64_t, H8, stq)
 
-GEN_VEXT_HOST_ST_ELEM(ste_b, uint8_t,  H1, stb)
-GEN_VEXT_HOST_ST_ELEM(ste_h, uint16_t, H2, stw_le)
-GEN_VEXT_HOST_ST_ELEM(ste_w, uint32_t, H4, stl_le)
-GEN_VEXT_HOST_ST_ELEM(ste_d, uint64_t, H8, stq_le)
+GEN_VEXT_HOST_ST_ELEM(ste_b, uint8_t,  H1)
+GEN_VEXT_HOST_ST_ELEM(ste_h, uint16_t, H2)
+GEN_VEXT_HOST_ST_ELEM(ste_w, uint32_t, H4)
+GEN_VEXT_HOST_ST_ELEM(ste_d, uint64_t, H8)
 
 static inline QEMU_ALWAYS_INLINE void
 vext_continuous_ldst_tlb(CPURISCVState *env, vext_ldst_elem_fn_tlb *ldst_tlb,
@@ -285,13 +294,13 @@ vext_continuous_ldst_tlb(CPURISCVState *env, vext_ldst_elem_fn_tlb *ldst_tlb,
 }
 
 static inline QEMU_ALWAYS_INLINE void
-vext_continuous_ldst_host(CPURISCVState *env, vext_ldst_elem_fn_host *ldst_host,
+vext_continuous_ldst_host(CPURISCVState *env, VextLdStElemHostFn *ldst_host,
                         void *vd, uint32_t evl, uint32_t reg_start, void *host,
-                        uint32_t esz, bool is_load)
+                        uint32_t esz, bool is_load, MemOp endian)
 {
     if (HOST_BIG_ENDIAN) {
         for (; reg_start < evl; reg_start++, host += esz) {
-            ldst_host(vd, reg_start, host);
+            ldst_host(vd, reg_start, host, endian);
         }
     } else {
         if (esz == 1) {
@@ -305,7 +314,7 @@ vext_continuous_ldst_host(CPURISCVState *env, vext_ldst_elem_fn_host *ldst_host,
             }
         } else {
             for (; reg_start < evl; reg_start++, host += esz) {
-                ldst_host(vd, reg_start, host);
+                ldst_host(vd, reg_start, host, endian);
             }
         }
     }
@@ -399,13 +408,33 @@ GEN_VEXT_ST_STRIDE(vsse64_v, int64_t, ste_d_tlb)
  * unit-stride: access elements stored contiguously in memory
  */
 
+static inline QEMU_ALWAYS_INLINE void
+vext_page_ldst_host(CPURISCVState *env, void *vd, void *host, uint32_t evl,
+                    uint32_t nf, uint32_t max_elems, uint32_t esz,
+                    bool is_load, VextLdStElemHostFn *ldst_host,
+                    MemOp endian)
+{
+    if (nf == 1) {
+        vext_continuous_ldst_host(env, ldst_host, vd, evl, env->vstart,
+                                  host, esz, is_load, endian);
+    } else {
+        for (uint32_t i = env->vstart; i < evl; ++i) {
+            for (uint32_t k = 0; k < nf; ++k) {
+                ldst_host(vd, i + k * max_elems, host, endian);
+                host += esz;
+            }
+        }
+    }
+}
+
 /* unmasked unit-stride load and store operation */
 static inline QEMU_ALWAYS_INLINE void
 vext_page_ldst_us(CPURISCVState *env, void *vd, target_ulong addr,
                   uint32_t elems, uint32_t nf, uint32_t max_elems,
                   uint32_t log2_esz, bool is_load, int mmu_index,
                   vext_ldst_elem_fn_tlb *ldst_tlb,
-                  vext_ldst_elem_fn_host *ldst_host, uintptr_t ra)
+                  VextLdStElemHostFn *ldst_host, uintptr_t ra,
+                  bool element_endian)
 {
     void *host;
     int i, k, flags;
@@ -434,18 +463,13 @@ vext_page_ldst_us(CPURISCVState *env, void *vd, target_ulong addr,
      * Otherwise, we will fall back to the slow TLB-path.
      */
     if (flags == 0 && (riscv_cpu_cfg(env)->ext_zicclsm || !misaligned)) {
-        if (nf == 1) {
-            vext_continuous_ldst_host(env, ldst_host, vd, evl, env->vstart,
-                                      host, esz, is_load);
+        /* Use a constant byte order in the element loop. */
+        if (element_endian && log2_esz && mo_endian_env(env) == MO_BE) {
+            vext_page_ldst_host(env, vd, host, evl, nf, max_elems, esz,
+                                is_load, ldst_host, MO_BE);
         } else {
-            for (i = env->vstart; i < evl; ++i) {
-                k = 0;
-                while (k < nf) {
-                    ldst_host(vd, i + k * max_elems, host);
-                    host += esz;
-                    k++;
-                }
-            }
+            vext_page_ldst_host(env, vd, host, evl, nf, max_elems, esz,
+                                is_load, ldst_host, MO_LE);
         }
         env->vstart += elems;
     } else {
@@ -470,7 +494,7 @@ vext_page_ldst_us(CPURISCVState *env, void *vd, target_ulong addr,
 static inline QEMU_ALWAYS_INLINE void
 vext_ldst_us(void *vd, target_ulong base, CPURISCVState *env, uint32_t desc,
              vext_ldst_elem_fn_tlb *ldst_tlb,
-             vext_ldst_elem_fn_host *ldst_host, uint32_t log2_esz,
+             VextLdStElemHostFn *ldst_host, uint32_t log2_esz,
              uint32_t evl, uintptr_t ra, bool is_load)
 {
     uint32_t k;
@@ -511,7 +535,7 @@ vext_ldst_us(void *vd, target_ulong base, CPURISCVState *env, uint32_t desc,
     /* Load/store elements in the first page */
     if (likely(elems)) {
         vext_page_ldst_us(env, vd, addr, elems, nf, max_elems, log2_esz,
-                          is_load, mmu_index, ldst_tlb, ldst_host, ra);
+                          is_load, mmu_index, ldst_tlb, ldst_host, ra, true);
     }
 
     /* Load/store elements in the second page */
@@ -532,7 +556,7 @@ vext_ldst_us(void *vd, target_ulong base, CPURISCVState *env, uint32_t desc,
 
         /* Load/store elements in the second page */
         vext_page_ldst_us(env, vd, addr, elems, nf, max_elems, log2_esz,
-                          is_load, mmu_index, ldst_tlb, ldst_host, ra);
+                          is_load, mmu_index, ldst_tlb, ldst_host, ra, true);
     }
 
     env->vstart = 0;
@@ -719,7 +743,7 @@ GEN_VEXT_ST_INDEX(vsxei64_64_v, int64_t, idx_d, ste_d_tlb)
 static inline void
 vext_ldff(void *vd, void *v0, target_ulong base, CPURISCVState *env,
           uint32_t desc, vext_ldst_elem_fn_tlb *ldst_tlb,
-          vext_ldst_elem_fn_host *ldst_host, uint32_t log2_esz, uintptr_t ra)
+          VextLdStElemHostFn *ldst_host, uint32_t log2_esz, uintptr_t ra)
 {
     uint32_t i, k, vl = 0, load_vl;
     uint32_t nf = vext_nf(desc);
@@ -800,7 +824,7 @@ ProbeSuccess:
                 elems = MIN(elems, load_vl - env->vstart);
                 vext_page_ldst_us(env, vd, addr, elems, nf, max_elems,
                                   log2_esz, true, mmu_index, ldst_tlb,
-                                  ldst_host, ra);
+                                  ldst_host, ra, true);
             }
 
             /* Load/store elements in the second page */
@@ -822,7 +846,7 @@ ProbeSuccess:
                 /* Load/store elements in the second page */
                 vext_page_ldst_us(env, vd, addr, elems, nf, max_elems,
                                   log2_esz, true, mmu_index, ldst_tlb,
-                                  ldst_host, ra);
+                                  ldst_host, ra, true);
             }
         } else {
             for (i = env->vstart; i < load_vl; i++) {
@@ -880,7 +904,7 @@ GEN_VEXT_LDFF(vle64ff_v, int64_t, lde_d_tlb, lde_d_host)
 static inline QEMU_ALWAYS_INLINE void
 vext_ldst_whole(void *vd, target_ulong base, CPURISCVState *env, uint32_t desc,
                 vext_ldst_elem_fn_tlb *ldst_tlb,
-                vext_ldst_elem_fn_host *ldst_host, uint32_t log2_esz,
+                VextLdStElemHostFn *ldst_host, uint32_t log2_esz,
                 uintptr_t ra, bool is_load)
 {
     target_ulong page_split, elems, addr;
@@ -903,7 +927,7 @@ vext_ldst_whole(void *vd, target_ulong base, CPURISCVState *env, uint32_t desc,
     /* Load/store elements in the first page */
     if (likely(elems)) {
         vext_page_ldst_us(env, vd, addr, elems, 1, max_elems, log2_esz,
-                          is_load, mmu_index, ldst_tlb, ldst_host, ra);
+                          is_load, mmu_index, ldst_tlb, ldst_host, ra, false);
     }
 
     /* Load/store elements in the second page */
@@ -921,7 +945,7 @@ vext_ldst_whole(void *vd, target_ulong base, CPURISCVState *env, uint32_t desc,
 
         /* Load/store elements in the second page */
         vext_page_ldst_us(env, vd, addr, elems, 1, max_elems, log2_esz,
-                          is_load, mmu_index, ldst_tlb, ldst_host, ra);
+                          is_load, mmu_index, ldst_tlb, ldst_host, ra, false);
     }
 
     env->vstart = 0;

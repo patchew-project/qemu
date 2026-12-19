@@ -57,6 +57,10 @@ tests += {
   'test-vle32ff.S': {
     'cflags': cflags + ['-march=rv64gcv'],
     'qemu_args': ['-cpu', 'rv64,v=true', qemu_args],
+  },
+  'test-rvv-endianness.S': {
+    'cflags': cflags + ['-march=rv64gcv'],
+    'qemu_args': ['-cpu', 'rv64,v=true,big-endian=true', qemu_args],
   }
 }
 
