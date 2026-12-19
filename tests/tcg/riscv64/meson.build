@@ -19,6 +19,23 @@ tests += {
   },
 }
 
+tests += {
+  'test-ztso.c': {
+    'exe_name': 'test-ztso-fp',
+    'cflags': ['-pthread', '-DTEST_FP'],
+    'qemu_args': ['-cpu', 'rv64,ztso=true'],
+  },
+}
+
+tests += {
+  'test-ztso.c': {
+    'exe_name': 'test-ztso-vec',
+    'cflags': ['-pthread', '-DTEST_VECTOR'],
+    'cc_feat': 'v',
+    'qemu_args': ['-cpu', 'rv64,ztso=true,v=true,vlen=128'],
+  },
+}
+
 if 'qemu-riscv64' in emulators
   tcg_tests += {
     'riscv64-linux-user': {
@@ -28,6 +45,9 @@ if 'qemu-riscv64' in emulators
       'folder': 'riscv64',
       'gdb_arch': 'riscv64',
       'qemu': emulators['qemu-riscv64'],
+      'cc_feat_cflags': {
+        'v': ['-march=rv64gcv'],
+      },
       'tests': tests,
     }
   }
