@@ -782,8 +782,9 @@ static void vdagent_chr_recv_chunk(VDAgentChardev *vd)
         vd->xbuf = g_malloc0(vd->xsize);
     }
 
-    if (vd->xoff + vd->msgsize > vd->xsize) {
-        error_report("%s: Oops: %d+%d > %d", __func__,
+    if (vd->msgsize > vd->xsize ||
+        vd->xoff > vd->xsize - vd->msgsize) {
+        error_report("%s: Oops: %u+%u > %u", __func__,
                      vd->xoff, vd->msgsize, vd->xsize);
         vdagent_reset_xbuf(vd);
         return;
