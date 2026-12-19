@@ -263,6 +263,17 @@ static void vnc_clipboard_notify(Notifier *notifier, void *data)
         /* ignore */
         return;
     case QEMU_CLIPBOARD_PEER_UPDATE:
+        if (!notify->peer_update.registered &&
+            vs->cbinfo && vs->cbinfo->owner == notify->peer_update.peer) {
+            /*
+             * The owner is going away. Clipboard updates are deferred
+             * while the VM is not running, so we may still hold the
+             * last info without having been notified about its release.
+             */
+            g_clear_pointer(&vs->cbinfo, qemu_clipboard_info_unref);
+            vs->cbpending = 0;
+        }
+
         /* only guest side peers affect the status we relay to the client */
         if (!notify->peer_update.peer->guest) {
             return;
