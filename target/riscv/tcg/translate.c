@@ -1413,7 +1413,8 @@ static void riscv_tr_translate_insn(DisasContextBase *dcbase, CPUState *cpu)
 
     /* Only the first insn within a TB is allowed to cross a page boundary. */
     if (ctx->base.is_jmp == DISAS_NEXT) {
-        if (ctx->itrigger || ctx->sdext_step ||
+        if (ctx->base.num_insns >= ctx->base.max_insns ||
+            ctx->itrigger || ctx->sdext_step ||
             !translator_is_same_page(&ctx->base, ctx->base.pc_next)) {
             ctx->base.is_jmp = DISAS_TOO_MANY;
         } else {
