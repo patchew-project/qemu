@@ -731,6 +731,29 @@ static void vdagent_clipboard_peer_register(VDAgentChardev *vd)
     qemu_clipboard_peer_register(&vd->cbpeer);
 }
 
+static void vdagent_update_mouse(VDAgentChardev *vd)
+{
+    if (!vd->mouse_hs) {
+        return;
+    }
+
+    if (have_mouse(vd)) {
+        qemu_input_handler_activate(vd->mouse_hs);
+    } else {
+        qemu_input_handler_deactivate(vd->mouse_hs);
+    }
+}
+
+static void vdagent_update_clipboard_peer(VDAgentChardev *vd)
+{
+    if (have_clipboard(vd)) {
+        vdagent_clipboard_peer_register(vd);
+    } else if (vd->cbpeer.notifier.notify) {
+        qemu_clipboard_peer_unregister(&vd->cbpeer);
+        memset(&vd->cbpeer, 0, sizeof(vd->cbpeer));
+    }
+}
+
 static void vdagent_chr_recv_caps(VDAgentChardev *vd, VDAgentMessage *msg)
 {
     VDAgentAnnounceCapabilities *caps = (void *)msg->data;
@@ -752,12 +775,8 @@ static void vdagent_chr_recv_caps(VDAgentChardev *vd, VDAgentMessage *msg)
     if (caps->request) {
         vdagent_send_caps(vd, false);
     }
-    if (have_mouse(vd)) {
-        if (vd->mouse_hs) {
-            qemu_input_handler_activate(vd->mouse_hs);
-        }
-    } else if (had_mouse && vd->mouse_hs) {
-        qemu_input_handler_deactivate(vd->mouse_hs);
+    if (have_mouse(vd) || had_mouse) {
+        vdagent_update_mouse(vd);
     }
 
     memset(vd->last_serial, 0, sizeof(vd->last_serial));
@@ -766,11 +785,8 @@ static void vdagent_chr_recv_caps(VDAgentChardev *vd, VDAgentMessage *msg)
         vd->resetting_serial = true;
         qemu_clipboard_reset_serial();
         vd->resetting_serial = false;
-        vdagent_clipboard_peer_register(vd);
-    } else if (vd->cbpeer.notifier.notify) {
-        qemu_clipboard_peer_unregister(&vd->cbpeer);
-        memset(&vd->cbpeer, 0, sizeof(vd->cbpeer));
     }
+    vdagent_update_clipboard_peer(vd);
 }
 
 static void vdagent_chr_recv_msg(VDAgentChardev *vd, VDAgentMessage *msg)
@@ -960,13 +976,8 @@ static void vdagent_disconnect(VDAgentChardev *vd)
     vdagent_reset_bufs(vd);
     vdagent_reset_xbuf(vd);
     vd->caps = 0;
-    if (vd->mouse_hs) {
-        qemu_input_handler_deactivate(vd->mouse_hs);
-    }
-    if (vd->cbpeer.notifier.notify) {
-        qemu_clipboard_peer_unregister(&vd->cbpeer);
-        memset(&vd->cbpeer, 0, sizeof(vd->cbpeer));
-    }
+    vdagent_update_mouse(vd);
+    vdagent_update_clipboard_peer(vd);
 }
 
 static void vdagent_chr_set_fe_open(struct Chardev *chr, int fe_open)
