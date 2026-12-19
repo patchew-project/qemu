@@ -2213,7 +2213,7 @@ static target_ulong get_next_pc(CPURISCVState *env, uintptr_t ra)
     }
 
     /* Within unwind data, [0] is pc and [1] is the opcode. */
-    return data[0] + insn_len(data[1]);
+    return data[0] + riscv_insn_len(data[1]);
 }
 
 static RISCVException write_misa(CPURISCVState *env, int csrno,
