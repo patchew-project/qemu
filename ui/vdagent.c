@@ -25,6 +25,8 @@
 #define VDAGENT_BUFFER_LIMIT (1 * MiB)
 #define VDAGENT_MOUSE_DEFAULT true
 #define VDAGENT_CLIPBOARD_DEFAULT false
+/* one pending clipboard message, on top of the other messages */
+#define VDAGENT_CLIPBOARD_LIMIT (1 * MiB)
 
 struct VDAgentChardev {
     Chardev parent;
@@ -158,6 +160,7 @@ static void vdagent_send_msg(VDAgentChardev *vd, VDAgentMessage *msg)
 {
     uint8_t *msgbuf = (void *)msg;
     uint64_t msgsize64 = sizeof(VDAgentMessage) + (uint64_t)msg->size;
+    uint64_t outbuf_limit = VDAGENT_BUFFER_LIMIT;
     uint32_t msgsize;
     uint32_t msgoff = 0;
     VDIChunkHeader chunk;
@@ -166,8 +169,12 @@ static void vdagent_send_msg(VDAgentChardev *vd, VDAgentMessage *msg)
 
     msg->protocol = VD_AGENT_PROTOCOL;
 
+    if (vd->clipboard) {
+        outbuf_limit += VDAGENT_CLIPBOARD_LIMIT;
+    }
+
     if (msgsize64 > VDAGENT_BUFFER_LIMIT ||
-        vd->outbuf->len > VDAGENT_BUFFER_LIMIT - msgsize64) {
+        vd->outbuf->len > outbuf_limit - msgsize64) {
         error_report("buffer full, dropping message");
         return;
     }
