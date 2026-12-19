@@ -424,7 +424,9 @@ static void vdagent_send_clipboard_data(VDAgentChardev *vd,
     data++;
     msg->size += sizeof(uint32_t);
 
-    memcpy(data, info->types[type].data, size);
+    if (size) {
+        memcpy(data, info->types[type].data, size);
+    }
     msg->size += size;
 
     msg->type = VD_AGENT_CLIPBOARD;
