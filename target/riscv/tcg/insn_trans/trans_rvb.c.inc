@@ -481,16 +481,29 @@ static void gen_clmulh(TCGv dst, TCGv src1, TCGv src2)
      tcg_gen_shri_tl(dst, dst, 1);
 }
 
+static void gen_clmulh_w(TCGv dst, TCGv src1, TCGv src2)
+{
+    gen_helper_clmul(dst, src1, src2);
+    tcg_gen_extract_tl(dst, dst, 32, 32);
+}
+
 static bool trans_clmulh(DisasContext *ctx, arg_clmulr *a)
 {
     REQUIRE_EITHER_EXT(ctx, zbc, zbkc);
-    return gen_arith(ctx, a, EXT_NONE, gen_clmulh, NULL);
+    return gen_arith_per_ol(ctx, a, EXT_ZERO, gen_clmulh, gen_clmulh_w, NULL);
+}
+
+static void gen_clmulr_w(TCGv dst, TCGv src1, TCGv src2)
+{
+    gen_helper_clmul(dst, src1, src2);
+    tcg_gen_extract_tl(dst, dst, 31, 32);
 }
 
 static bool trans_clmulr(DisasContext *ctx, arg_clmulh *a)
 {
     REQUIRE_ZBC(ctx);
-    return gen_arith(ctx, a, EXT_NONE, gen_helper_clmulr, NULL);
+    return gen_arith_per_ol(ctx, a, EXT_ZERO, gen_helper_clmulr,
+                            gen_clmulr_w, NULL);
 }
 
 static void gen_pack(TCGv ret, TCGv src1, TCGv src2)
@@ -525,7 +538,7 @@ static bool trans_brev8(DisasContext *ctx, arg_brev8 *a)
 static bool trans_pack(DisasContext *ctx, arg_pack *a)
 {
     REQUIRE_ZBKB(ctx);
-    return gen_arith(ctx, a, EXT_NONE, gen_pack, NULL);
+    return gen_arith_per_ol(ctx, a, EXT_NONE, gen_pack, gen_packw, NULL);
 }
 
 static bool trans_packh(DisasContext *ctx, arg_packh *a)
@@ -558,11 +571,11 @@ static bool trans_zip(DisasContext *ctx, arg_zip *a)
 static bool trans_xperm4(DisasContext *ctx, arg_xperm4 *a)
 {
     REQUIRE_ZBKX(ctx);
-    return gen_arith(ctx, a, EXT_NONE, gen_helper_xperm4, NULL);
+    return gen_arith(ctx, a, EXT_ZERO, gen_helper_xperm4, NULL);
 }
 
 static bool trans_xperm8(DisasContext *ctx, arg_xperm8 *a)
 {
     REQUIRE_ZBKX(ctx);
-    return gen_arith(ctx, a, EXT_NONE, gen_helper_xperm8, NULL);
+    return gen_arith(ctx, a, EXT_ZERO, gen_helper_xperm8, NULL);
 }
