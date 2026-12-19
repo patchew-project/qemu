@@ -17,6 +17,10 @@ tests += {
     'cflags': ['-nostdlib'],
     'qemu_args': ['-cpu', 'rv64,c=false'],
   },
+  'test-zalasr.c': {
+    'cflags': ['-pthread'],
+    'qemu_args': ['-cpu', 'rv64,zalasr=true,ztso=false'],
+  },
 }
 
 tests += {
