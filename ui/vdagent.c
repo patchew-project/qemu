@@ -3,6 +3,7 @@
 #include "chardev/char.h"
 #include "qemu/buffer.h"
 #include "qemu/error-report.h"
+#include "qemu/main-loop.h"
 #include "qemu/option.h"
 #include "qemu/units.h"
 #include "qom/compat-properties.h"
@@ -13,6 +14,7 @@
 #include "ui/console.h"
 #include "ui/input.h"
 #include "migration/vmstate.h"
+#include "system/runstate.h"
 #include "trace.h"
 
 #include "qapi/qapi-types-char.h"
@@ -45,6 +47,9 @@ struct VDAgentChardev {
     uint8_t *xbuf;
     uint32_t xoff, xsize;
     GByteArray *outbuf;
+    bool protocol_error;
+    QEMUBH *protocol_error_bh;
+    VMChangeStateEntry *vmse;
 
     /* mouse */
     DeviceState mouse_dev;
@@ -761,44 +766,55 @@ static void vdagent_reset_xbuf(VDAgentChardev *vd)
     vd->xsize = 0;
 }
 
-static void vdagent_chr_recv_chunk(VDAgentChardev *vd)
+/* Returns false on a protocol error, the connection must then be reset */
+static bool vdagent_chr_recv_chunk(VDAgentChardev *vd)
 {
     VDAgentMessage *msg = (void *)vd->msgbuf;
 
     if (!vd->xsize) {
+        uint64_t msgsize;
+
         if (vd->msgsize < sizeof(*msg)) {
             error_report("%s: message too small: %d < %zd", __func__,
                          vd->msgsize, sizeof(*msg));
-            return;
+            return true;
         }
-        if (vd->msgsize == msg->size + sizeof(*msg)) {
+        msgsize = (uint64_t)msg->size + sizeof(*msg);
+        if (msgsize > VDAGENT_BUFFER_LIMIT) {
+            error_report("%s: message too large: %" PRIu64 " > %u",
+                         __func__, msgsize,
+                         (uint32_t)VDAGENT_BUFFER_LIMIT);
+            return false;
+        }
+        if (vd->msgsize == msgsize) {
             vdagent_chr_recv_msg(vd, msg);
-            return;
+            return true;
         }
-    }
-
-    if (!vd->xsize) {
-        vd->xsize = msg->size + sizeof(*msg);
+        if (vd->msgsize > msgsize) {
+            error_report("%s: chunk larger than message: %u > %" PRIu64,
+                         __func__, vd->msgsize, msgsize);
+            return true;
+        }
+        vd->xsize = msgsize;
         vd->xbuf = g_malloc0(vd->xsize);
-    }
-
-    if (vd->msgsize > vd->xsize ||
-        vd->xoff > vd->xsize - vd->msgsize) {
+    } else if (vd->msgsize > vd->xsize ||
+               vd->xoff > vd->xsize - vd->msgsize) {
         error_report("%s: Oops: %u+%u > %u", __func__,
                      vd->xoff, vd->msgsize, vd->xsize);
         vdagent_reset_xbuf(vd);
-        return;
+        return true;
     }
 
     memcpy(vd->xbuf + vd->xoff, vd->msgbuf, vd->msgsize);
     vd->xoff += vd->msgsize;
     if (vd->xoff < vd->xsize) {
-        return;
+        return true;
     }
 
     msg = (void *)vd->xbuf;
     vdagent_chr_recv_msg(vd, msg);
     vdagent_reset_xbuf(vd);
+    return true;
 }
 
 static void vdagent_reset_bufs(VDAgentChardev *vd)
@@ -810,10 +826,39 @@ static void vdagent_reset_bufs(VDAgentChardev *vd)
     vd->msgsize = 0;
 }
 
+static void vdagent_protocol_error_bh(void *opaque)
+{
+    VDAgentChardev *vd = opaque;
+
+    if (!runstate_is_running()) {
+        /* rescheduled on resume, see vdagent_vm_state_change */
+        return;
+    }
+    vd->protocol_error = false;
+    qemu_chr_be_event(CHARDEV(vd), CHR_EVENT_CLOSED);
+}
+
+/*
+ * Close the port so that the guest agent reconnects, see set_fe_open.
+ * Closing the port releases the virtio-serial buffer being written, so
+ * do it from a bottom half and drop the input until then.
+ */
+static void vdagent_protocol_error(VDAgentChardev *vd)
+{
+    vdagent_reset_bufs(vd);
+    vdagent_reset_xbuf(vd);
+    vd->protocol_error = true;
+    qemu_bh_schedule(vd->protocol_error_bh);
+}
+
 static int vdagent_chr_write(Chardev *chr, const uint8_t *buf, int len)
 {
     VDAgentChardev *vd = QEMU_VDAGENT_CHARDEV(chr);
     uint32_t copy, ret = len;
+
+    if (vd->protocol_error) {
+        return len;
+    }
 
     while (len) {
         if (vd->chunksize < sizeof(vd->chunk)) {
@@ -844,7 +889,10 @@ static int vdagent_chr_write(Chardev *chr, const uint8_t *buf, int len)
 
         if (vd->msgsize == vd->chunk.size) {
             trace_vdagent_recv_chunk(vd->chunk.size);
-            vdagent_chr_recv_chunk(vd);
+            if (!vdagent_chr_recv_chunk(vd)) {
+                vdagent_protocol_error(vd);
+                break;
+            }
             vdagent_reset_bufs(vd);
         }
     }
@@ -888,6 +936,9 @@ static void vdagent_chr_set_fe_open(struct Chardev *chr, int fe_open)
 
     if (!fe_open) {
         trace_vdagent_close();
+        /* the guest closed first, no need to close our side anymore */
+        qemu_bh_cancel(vd->protocol_error_bh);
+        vd->protocol_error = false;
         vdagent_disconnect(vd);
         /* To reset_serial, we CLOSED our side. Make sure the other end knows we
          * are ready again. */
@@ -1063,11 +1114,38 @@ static const VMStateInfo vmstate_cbinfos = {
     .put  = put_cbinfo,
 };
 
+static bool protocol_error_needed(void *opaque)
+{
+    VDAgentChardev *vd = QEMU_VDAGENT_CHARDEV(opaque);
+
+    return vd->protocol_error;
+}
+
+/*
+ * A port close still pending on the source. It is sent once the VM
+ * runs, see vdagent_vm_state_change: closing the port during load would
+ * touch the virtio-serial queues before their state is loaded.
+ */
+static const VMStateDescription vmstate_vdagent_protocol_error = {
+    .name = "vdagent/protocol_error",
+    .version_id = 0,
+    .minimum_version_id = 0,
+    .needed = protocol_error_needed,
+    .fields = (const VMStateField[]) {
+        VMSTATE_BOOL(protocol_error, VDAgentChardev),
+        VMSTATE_END_OF_LIST()
+    }
+};
+
 static const VMStateDescription vmstate_vdagent = {
     .name = "vdagent",
     .version_id = 0,
     .minimum_version_id = 0,
     .post_load = post_load,
+    .subsections = (const VMStateDescription * const []) {
+        &vmstate_vdagent_protocol_error,
+        NULL
+    },
     .fields = (const VMStateField[]) {
         VMSTATE_BOOL(connected, VDAgentChardev),
         VMSTATE_UINT32(caps, VDAgentChardev),
@@ -1096,11 +1174,23 @@ static const VMStateDescription vmstate_vdagent = {
     }
 };
 
+static void vdagent_vm_state_change(void *opaque, bool running,
+                                    RunState state)
+{
+    VDAgentChardev *vd = opaque;
+
+    if (running && vd->protocol_error) {
+        qemu_bh_schedule(vd->protocol_error_bh);
+    }
+}
+
 static void vdagent_chr_instance_init(Object *obj)
 {
     VDAgentChardev *vd = QEMU_VDAGENT_CHARDEV(obj);
 
     vd->outbuf = g_byte_array_new();
+    vd->protocol_error_bh = qemu_bh_new(vdagent_protocol_error_bh, vd);
+    vd->vmse = qemu_add_vm_change_state_handler(vdagent_vm_state_change, vd);
     vmstate_register_any(NULL, &vmstate_vdagent, vd);
 }
 
@@ -1129,6 +1219,8 @@ static void vdagent_chr_fini(Object *obj)
         qemu_input_handler_unregister(vd->mouse_hs);
     }
     g_clear_pointer(&vd->outbuf, g_byte_array_unref);
+    g_clear_pointer(&vd->vmse, qemu_del_vm_change_state_handler);
+    g_clear_pointer(&vd->protocol_error_bh, qemu_bh_delete);
 }
 
 static const TypeInfo vdagent_chr_type_info = {
