@@ -157,7 +157,8 @@ static void vdagent_send_buf(VDAgentChardev *vd)
 static void vdagent_send_msg(VDAgentChardev *vd, VDAgentMessage *msg)
 {
     uint8_t *msgbuf = (void *)msg;
-    uint32_t msgsize = sizeof(VDAgentMessage) + msg->size;
+    uint64_t msgsize64 = sizeof(VDAgentMessage) + (uint64_t)msg->size;
+    uint32_t msgsize;
     uint32_t msgoff = 0;
     VDIChunkHeader chunk;
 
@@ -165,10 +166,12 @@ static void vdagent_send_msg(VDAgentChardev *vd, VDAgentMessage *msg)
 
     msg->protocol = VD_AGENT_PROTOCOL;
 
-    if (vd->outbuf->len + msgsize > VDAGENT_BUFFER_LIMIT) {
+    if (msgsize64 > VDAGENT_BUFFER_LIMIT ||
+        vd->outbuf->len > VDAGENT_BUFFER_LIMIT - msgsize64) {
         error_report("buffer full, dropping message");
         return;
     }
+    msgsize = msgsize64;
 
     while (msgoff < msgsize) {
         chunk.port = VDP_CLIENT_PORT;
