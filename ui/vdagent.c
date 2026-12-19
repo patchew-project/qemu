@@ -52,6 +52,7 @@ struct VDAgentChardev {
     GByteArray *outbuf;
     uint32_t outoff; /* bytes of outbuf already written */
     bool protocol_error;
+    bool chunk_warned;
     QEMUBH *protocol_error_bh;
     VMChangeStateEntry *vmse;
 
@@ -404,6 +405,18 @@ static void vdagent_send_clipboard_grab(VDAgentChardev *vd,
     }
 
     msg->type = VD_AGENT_CLIPBOARD_GRAB;
+    vdagent_send_msg(vd, msg);
+}
+
+static void vdagent_send_max_clipboard(VDAgentChardev *vd)
+{
+    g_autofree VDAgentMessage *msg = g_malloc0(sizeof(VDAgentMessage) +
+                                               sizeof(VDAgentMaxClipboard));
+    VDAgentMaxClipboard *max = (void *)msg->data;
+
+    max->max = vd->max_clipboard;
+    msg->size = sizeof(VDAgentMaxClipboard);
+    msg->type = VD_AGENT_MAX_CLIPBOARD;
     vdagent_send_msg(vd, msg);
 }
 
@@ -834,6 +847,9 @@ static void vdagent_chr_recv_caps(VDAgentChardev *vd, VDAgentMessage *msg)
         vd->resetting_serial = true;
         qemu_clipboard_reset_serial();
         vd->resetting_serial = false;
+        if (vd->caps & (1 << VD_AGENT_CAP_MAX_CLIPBOARD)) {
+            vdagent_send_max_clipboard(vd);
+        }
     }
     vdagent_update_clipboard_peer(vd);
 }
@@ -872,7 +888,7 @@ static bool vdagent_chr_recv_chunk(VDAgentChardev *vd)
     VDAgentMessage *msg = (void *)vd->msgbuf;
 
     if (!vd->xsize) {
-        uint64_t msgsize;
+        uint64_t msgsize, limit;
 
         if (vd->msgsize < sizeof(*msg)) {
             error_report("%s: message too small: %u < %zu", __func__,
@@ -880,10 +896,13 @@ static bool vdagent_chr_recv_chunk(VDAgentChardev *vd)
             return true;
         }
         msgsize = (uint64_t)msg->size + sizeof(*msg);
-        if (msgsize > VDAGENT_BUFFER_LIMIT) {
-            error_report("%s: message too large: %" PRIu64 " > %u",
-                         __func__, msgsize,
-                         (uint32_t)VDAGENT_BUFFER_LIMIT);
+        limit = VDAGENT_BUFFER_LIMIT;
+        if (msg->type == VD_AGENT_CLIPBOARD && have_clipboard(vd)) {
+            limit = vdagent_clipboard_msg_limit(vd);
+        }
+        if (msgsize > limit) {
+            error_report("%s: message too large: %" PRIu64 " > %" PRIu64,
+                         __func__, msgsize, limit);
             return false;
         }
         if (vd->msgsize == msgsize) {
@@ -951,10 +970,27 @@ static void vdagent_protocol_error(VDAgentChardev *vd)
     qemu_bh_schedule(vd->protocol_error_bh);
 }
 
+/*
+ * The protocol asks messages to be split in VD_AGENT_MAX_DATA_SIZE chunks,
+ * and spice-vdagent does not split clipboard data: it sends the whole
+ * message as a single chunk. The chunk header comes before the message
+ * type, so the only bound available here is the largest message accepted
+ * when the clipboard is enabled.
+ */
+static uint64_t vdagent_chunk_limit(VDAgentChardev *vd)
+{
+    if (have_clipboard(vd)) {
+        return MAX((uint64_t)VDAGENT_BUFFER_LIMIT,
+                   vdagent_clipboard_msg_limit(vd));
+    }
+    return VDAGENT_BUFFER_LIMIT;
+}
+
 static int vdagent_chr_write(Chardev *chr, const uint8_t *buf, int len)
 {
     VDAgentChardev *vd = QEMU_VDAGENT_CHARDEV(chr);
     uint32_t copy, ret = len;
+    uint64_t limit;
 
     if (vd->protocol_error) {
         return len;
@@ -975,11 +1011,19 @@ static int vdagent_chr_write(Chardev *chr, const uint8_t *buf, int len)
             }
 
             assert(vd->msgbuf == NULL);
-            if (vd->chunk.size > VDAGENT_BUFFER_LIMIT) {
-                error_report("%s: chunk too large: %u > %u", __func__,
-                             vd->chunk.size, (uint32_t)VDAGENT_BUFFER_LIMIT);
+            limit = vdagent_chunk_limit(vd);
+            if (vd->chunk.size > limit) {
+                error_report("%s: chunk too large: %u > %" PRIu64,
+                             __func__, vd->chunk.size, limit);
                 vdagent_protocol_error(vd);
                 break;
+            }
+            if (!vd->chunk_warned && vd->chunk.size > VDAGENT_BUFFER_LIMIT) {
+                vd->chunk_warned = true;
+                error_report("%s: guest agent sent a single %u byte chunk, "
+                             "messages should be split in %u byte chunks",
+                             __func__, vd->chunk.size,
+                             VD_AGENT_MAX_DATA_SIZE);
             }
             /* NULL for an empty chunk */
             vd->msgbuf = g_malloc0(vd->chunk.size);
@@ -1142,7 +1186,7 @@ static int post_load(void *opaque, int version_id)
     if (vd->chunksize > sizeof(vd->chunk) ||
         (vd->chunksize < sizeof(vd->chunk) && vd->msgsize) ||
         (vd->chunksize == sizeof(vd->chunk) &&
-         (vd->chunk.size > VDAGENT_BUFFER_LIMIT ||
+         (vd->chunk.size > vdagent_chunk_limit(vd) ||
           vd->msgsize > vd->chunk.size))) {
         error_report("%s: invalid chunk state: chunksize=%u size=%u "
                      "msgsize=%u", __func__, vd->chunksize,
