@@ -1054,6 +1054,19 @@ static void vdagent_chr_class_init(ObjectClass *oc, const void *data)
                                    set_migration_blocked);
 }
 
+static int pre_load(void *opaque)
+{
+    VDAgentChardev *vd = QEMU_VDAGENT_CHARDEV(opaque);
+
+    vdagent_reset_bufs(vd);
+    vdagent_reset_xbuf(vd);
+    /* set again by the protocol_error subsection, if present */
+    qemu_bh_cancel(vd->protocol_error_bh);
+    vd->protocol_error = false;
+
+    return 0;
+}
+
 static int post_load(void *opaque, int version_id)
 {
     VDAgentChardev *vd = QEMU_VDAGENT_CHARDEV(opaque);
@@ -1198,6 +1211,7 @@ static const VMStateDescription vmstate_vdagent = {
     .name = "vdagent",
     .version_id = 0,
     .minimum_version_id = 0,
+    .pre_load = pre_load,
     .post_load = post_load,
     .subsections = (const VMStateDescription * const []) {
         &vmstate_vdagent_protocol_error,
