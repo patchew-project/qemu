@@ -168,7 +168,7 @@ static void v9p_internals_local_open_nofollow_legal_paths(void *data)
         const char *path = v9p_internals_legal_paths[i];
 
         fd = local_open_nofollow(&s->ctx, path, O_RDONLY, 0);
-        g_assert_cmpint(fd, !=, -1);
+        g_assert_cmpint(fd, >=, 0);
         close(fd);
     }
 }
