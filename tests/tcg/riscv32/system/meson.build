@@ -22,6 +22,13 @@ tests += {
   },
 }
 
+tests += {
+  '../riscv/test-zl.S': {
+    'cflags': cflags + ['-march=rv32i_zicsr_zifencei'],
+    'qemu_args': ['-cpu', 'rv32,x-zl=true,c=false,zca=false', qemu_args],
+  },
+}
+
 if 'qemu-system-riscv32' in emulators
   tcg_tests += {
     'riscv32-softmmu': {
