@@ -923,6 +923,7 @@ static void vdagent_disconnect(VDAgentChardev *vd)
     vd->connected = false;
     g_byte_array_set_size(vd->outbuf, 0);
     vdagent_reset_bufs(vd);
+    vdagent_reset_xbuf(vd);
     vd->caps = 0;
     if (vd->mouse_hs) {
         qemu_input_handler_deactivate(vd->mouse_hs);
