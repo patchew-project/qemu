@@ -63,6 +63,7 @@ struct VDAgentChardev {
     QemuClipboardPeer cbpeer;
     uint32_t last_serial[QEMU_CLIPBOARD_SELECTION__COUNT];
     uint32_t cbpending[QEMU_CLIPBOARD_SELECTION__COUNT];
+    bool resetting_serial;
 };
 typedef struct VDAgentChardev VDAgentChardev;
 
@@ -464,6 +465,10 @@ static void vdagent_clipboard_reset_serial(VDAgentChardev *vd)
     if (!have_clipboard_serial(vd)) {
         return;
     }
+    if (vd->resetting_serial) {
+        /* triggered by our own capability announcement, stay connected */
+        return;
+    }
     /* reopen the agent connection to reset the serial state */
     qemu_chr_be_event(chr, CHR_EVENT_CLOSED);
     /* OPENED again after the guest disconnected, see set_fe_open */
@@ -738,7 +743,9 @@ static void vdagent_chr_recv_caps(VDAgentChardev *vd, VDAgentMessage *msg)
     memset(vd->last_serial, 0, sizeof(vd->last_serial));
 
     if (have_clipboard(vd)) {
+        vd->resetting_serial = true;
         qemu_clipboard_reset_serial();
+        vd->resetting_serial = false;
         vdagent_clipboard_peer_register(vd);
     } else if (vd->cbpeer.notifier.notify) {
         qemu_clipboard_peer_unregister(&vd->cbpeer);
