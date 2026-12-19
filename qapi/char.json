@@ -443,11 +443,16 @@
 #
 # @clipboard: enable/disable clipboard, default is disabled.
 #
+# @max-clipboard: maximum clipboard data size in bytes, default is
+#     100 MiB.  The limit is sent to the agent, which drops larger
+#     clipboard data.  (since 12.0)
+#
 # Since: 6.1
 ##
 { 'struct': 'ChardevQemuVDAgent',
   'data': { '*mouse': 'bool',
-            '*clipboard': 'bool' },
+            '*clipboard': 'bool',
+            '*max-clipboard': 'size' },
   'base': 'ChardevCommon',
   'if': 'CONFIG_SPICE_PROTOCOL' }
 

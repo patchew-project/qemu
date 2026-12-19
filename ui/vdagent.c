@@ -23,10 +23,10 @@
 #include "spice/vd_agent.h"
 
 #define VDAGENT_BUFFER_LIMIT (1 * MiB)
+#define VDAGENT_SEND_CHUNK_SIZE 1024
 #define VDAGENT_MOUSE_DEFAULT true
 #define VDAGENT_CLIPBOARD_DEFAULT false
-/* one pending clipboard message, on top of the other messages */
-#define VDAGENT_CLIPBOARD_LIMIT (1 * MiB)
+#define VDAGENT_MAX_CLIPBOARD_DEFAULT (100 * MiB)
 
 struct VDAgentChardev {
     Chardev parent;
@@ -38,6 +38,7 @@ struct VDAgentChardev {
     /* config */
     bool mouse;
     bool clipboard;
+    uint32_t max_clipboard;
 
     /* guest vdagent */
     bool connected;
@@ -74,6 +75,13 @@ typedef struct VDAgentChardev VDAgentChardev;
 
 DECLARE_INSTANCE_CHECKER(VDAgentChardev, QEMU_VDAGENT_CHARDEV,
                          TYPE_CHARDEV_QEMU_VDAGENT);
+
+/* VD_AGENT_CLIPBOARD: header, selection, type and max_clipboard of data */
+static uint64_t vdagent_clipboard_msg_limit(VDAgentChardev *vd)
+{
+    return sizeof(VDAgentMessage) + sizeof(uint32_t) * 2 +
+        (uint64_t)vd->max_clipboard;
+}
 
 /* ------------------------------------------------------------------ */
 /* names, for debug logging                                           */
@@ -167,10 +175,17 @@ static void vdagent_send_buf(VDAgentChardev *vd)
     vdagent_outbuf_compact(vd, false);
 }
 
+static uint64_t vdagent_wire_size(uint64_t size)
+{
+    return size + DIV_ROUND_UP(size, VDAGENT_SEND_CHUNK_SIZE) *
+        sizeof(VDIChunkHeader);
+}
+
 static void vdagent_send_msg(VDAgentChardev *vd, VDAgentMessage *msg)
 {
     uint8_t *msgbuf = (void *)msg;
     uint64_t msgsize64 = sizeof(VDAgentMessage) + (uint64_t)msg->size;
+    uint64_t limit = VDAGENT_BUFFER_LIMIT;
     uint64_t outbuf_limit = VDAGENT_BUFFER_LIMIT;
     uint32_t msgsize;
     uint32_t msgoff = 0;
@@ -180,12 +195,17 @@ static void vdagent_send_msg(VDAgentChardev *vd, VDAgentMessage *msg)
 
     msg->protocol = VD_AGENT_PROTOCOL;
 
+    /* room for one clipboard message on top of the other messages */
     if (vd->clipboard) {
-        outbuf_limit += VDAGENT_CLIPBOARD_LIMIT;
+        outbuf_limit += vdagent_wire_size(vdagent_clipboard_msg_limit(vd));
+        if (msg->type == VD_AGENT_CLIPBOARD) {
+            limit = vdagent_clipboard_msg_limit(vd);
+        }
     }
 
-    if (msgsize64 > VDAGENT_BUFFER_LIMIT ||
-        vd->outbuf->len - vd->outoff > outbuf_limit - msgsize64) {
+    if (msgsize64 > limit ||
+        vd->outbuf->len - vd->outoff + vdagent_wire_size(msgsize64) >
+        outbuf_limit) {
         error_report("buffer full, dropping message");
         return;
     }
@@ -193,10 +213,7 @@ static void vdagent_send_msg(VDAgentChardev *vd, VDAgentMessage *msg)
 
     while (msgoff < msgsize) {
         chunk.port = VDP_CLIENT_PORT;
-        chunk.size = msgsize - msgoff;
-        if (chunk.size > 1024) {
-            chunk.size = 1024;
-        }
+        chunk.size = MIN(msgsize - msgoff, VDAGENT_SEND_CHUNK_SIZE);
         g_byte_array_append(vd->outbuf, (void *)&chunk, sizeof(chunk));
         g_byte_array_append(vd->outbuf, msgbuf + msgoff, chunk.size);
         msgoff += chunk.size;
@@ -419,7 +436,7 @@ static void vdagent_send_clipboard_data(VDAgentChardev *vd,
     uint8_t *s;
     uint32_t *data;
 
-    if (msgsize > VDAGENT_BUFFER_LIMIT) {
+    if (msgsize > vdagent_clipboard_msg_limit(vd)) {
         error_report("clipboard data too large, sending empty clipboard");
         trace_vdagent_send_empty_clipboard();
         size = 0;
@@ -710,6 +727,16 @@ static bool vdagent_chr_open(Chardev *chr, ChardevBackend *backend,
     error_setg(errp, "vdagent is not supported on bigendian hosts");
     return false;
 #endif
+
+    vd->max_clipboard = VDAGENT_MAX_CLIPBOARD_DEFAULT;
+    if (cfg->has_max_clipboard) {
+        /* VDAgentMaxClipboard.max is an int32_t */
+        if (cfg->max_clipboard > INT32_MAX) {
+            error_setg(errp, "max-clipboard must not exceed %d", INT32_MAX);
+            return false;
+        }
+        vd->max_clipboard = cfg->max_clipboard;
+    }
 
     if (vd->migration_blocked) {
         if (migrate_add_blocker(&vd->migration_blocker, errp) != 0) {
@@ -1041,6 +1068,9 @@ static void vdagent_chr_parse(QemuOpts *opts, ChardevBackend *backend,
     cfg->mouse = qemu_opt_get_bool(opts, "mouse", VDAGENT_MOUSE_DEFAULT);
     cfg->has_clipboard = true;
     cfg->clipboard = qemu_opt_get_bool(opts, "clipboard", VDAGENT_CLIPBOARD_DEFAULT);
+    cfg->has_max_clipboard = true;
+    cfg->max_clipboard = qemu_opt_get_size(opts, "max-clipboard",
+                                           VDAGENT_MAX_CLIPBOARD_DEFAULT);
 }
 
 /* ------------------------------------------------------------------ */
