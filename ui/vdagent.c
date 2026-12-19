@@ -709,6 +709,7 @@ static void vdagent_clipboard_peer_register(VDAgentChardev *vd)
 static void vdagent_chr_recv_caps(VDAgentChardev *vd, VDAgentMessage *msg)
 {
     VDAgentAnnounceCapabilities *caps = (void *)msg->data;
+    bool had_mouse = have_mouse(vd);
     int i;
 
     if (msg->size < (sizeof(VDAgentAnnounceCapabilities) +
@@ -726,8 +727,12 @@ static void vdagent_chr_recv_caps(VDAgentChardev *vd, VDAgentMessage *msg)
     if (caps->request) {
         vdagent_send_caps(vd, false);
     }
-    if (have_mouse(vd) && vd->mouse_hs) {
-        qemu_input_handler_activate(vd->mouse_hs);
+    if (have_mouse(vd)) {
+        if (vd->mouse_hs) {
+            qemu_input_handler_activate(vd->mouse_hs);
+        }
+    } else if (had_mouse && vd->mouse_hs) {
+        qemu_input_handler_deactivate(vd->mouse_hs);
     }
 
     memset(vd->last_serial, 0, sizeof(vd->last_serial));
@@ -735,6 +740,9 @@ static void vdagent_chr_recv_caps(VDAgentChardev *vd, VDAgentMessage *msg)
     if (have_clipboard(vd)) {
         qemu_clipboard_reset_serial();
         vdagent_clipboard_peer_register(vd);
+    } else if (vd->cbpeer.notifier.notify) {
+        qemu_clipboard_peer_unregister(&vd->cbpeer);
+        memset(&vd->cbpeer, 0, sizeof(vd->cbpeer));
     }
 }
 
