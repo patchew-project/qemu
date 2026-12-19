@@ -394,12 +394,23 @@ static void vdagent_send_clipboard_data(VDAgentChardev *vd,
                                         QemuClipboardInfo *info,
                                         QemuClipboardType type)
 {
-    g_autofree VDAgentMessage *msg = g_malloc0(sizeof(VDAgentMessage) +
-                                               sizeof(uint32_t) * 2 +
-                                               info->types[type].size);
+    uint32_t size = info->types[type].size;
+    uint64_t msgsize = sizeof(VDAgentMessage) + sizeof(uint32_t) * 2 +
+        (uint64_t)size;
+    g_autofree VDAgentMessage *msg = NULL;
+    uint8_t *s;
+    uint32_t *data;
 
-    uint8_t *s = msg->data;
-    uint32_t *data = (uint32_t *)msg->data;
+    if (msgsize > VDAGENT_BUFFER_LIMIT) {
+        error_report("clipboard data too large, sending empty clipboard");
+        trace_vdagent_send_empty_clipboard();
+        size = 0;
+        msgsize = sizeof(VDAgentMessage) + sizeof(uint32_t) * 2;
+    }
+
+    msg = g_malloc0(msgsize);
+    s = msg->data;
+    data = (uint32_t *)msg->data;
 
     if (have_selection(vd)) {
         *s = info->selection;
@@ -413,8 +424,8 @@ static void vdagent_send_clipboard_data(VDAgentChardev *vd,
     data++;
     msg->size += sizeof(uint32_t);
 
-    memcpy(data, info->types[type].data, info->types[type].size);
-    msg->size += info->types[type].size;
+    memcpy(data, info->types[type].data, size);
+    msg->size += size;
 
     msg->type = VD_AGENT_CLIPBOARD;
     vdagent_send_msg(vd, msg);
