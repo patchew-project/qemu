@@ -378,6 +378,12 @@ void vnc_clipboard_peer_register(VncState *vs)
     }
 }
 
+void vnc_clipboard_peer_unregister(VncState *vs)
+{
+    qemu_clipboard_peer_unregister(&vs->cbpeer);
+    g_clear_pointer(&vs->cbinfo, qemu_clipboard_info_unref);
+}
+
 void vnc_server_cut_text_caps(VncState *vs)
 {
     uint32_t caps[2];
