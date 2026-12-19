@@ -1112,6 +1112,8 @@ static int get_cbinfo(QEMUFile *f, void *pv, size_t size,
             qemu_clipboard_info_new(&vd->cbpeer, cbinfo.cbinfo[i].selection);
         /* this will steal clipboard data pointer from cbinfo.types */
         memcpy(info->types, cbinfo.cbinfo[i].types, sizeof(cbinfo.cbinfo[i].types));
+        info->has_serial = cbinfo.cbinfo[i].has_serial;
+        info->serial = cbinfo.cbinfo[i].serial;
         qemu_clipboard_update(info);
     }
 
