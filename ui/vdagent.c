@@ -875,6 +875,13 @@ static int vdagent_chr_write(Chardev *chr, const uint8_t *buf, int len)
             }
 
             assert(vd->msgbuf == NULL);
+            if (vd->chunk.size > VDAGENT_BUFFER_LIMIT) {
+                error_report("%s: chunk too large: %u > %u", __func__,
+                             vd->chunk.size, (uint32_t)VDAGENT_BUFFER_LIMIT);
+                vdagent_protocol_error(vd);
+                break;
+            }
+            /* NULL for an empty chunk */
             vd->msgbuf = g_malloc0(vd->chunk.size);
         }
 
@@ -882,14 +889,16 @@ static int vdagent_chr_write(Chardev *chr, const uint8_t *buf, int len)
         if (copy > len) {
             copy = len;
         }
-        memcpy(vd->msgbuf + vd->msgsize, buf, copy);
+        if (vd->msgbuf) {
+            memcpy(vd->msgbuf + vd->msgsize, buf, copy);
+        }
         vd->msgsize += copy;
         buf += copy;
         len -= copy;
 
         if (vd->msgsize == vd->chunk.size) {
             trace_vdagent_recv_chunk(vd->chunk.size);
-            if (!vdagent_chr_recv_chunk(vd)) {
+            if (vd->msgbuf && !vdagent_chr_recv_chunk(vd)) {
                 vdagent_protocol_error(vd);
                 break;
             }
