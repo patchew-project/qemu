@@ -947,6 +947,26 @@ static int post_load(void *opaque, int version_id)
 {
     VDAgentChardev *vd = QEMU_VDAGENT_CHARDEV(opaque);
 
+    /*
+     * A chunk header may be migrated before its payload is complete.
+     * msgbuf is then only sized for the bytes received so far, while
+     * vdagent_chr_write() appends to it up to chunk.size. Validate the
+     * migrated state and resize the buffer; g_realloc() keeps the bytes
+     * already received.
+     */
+    if (vd->chunksize > sizeof(vd->chunk) ||
+        (vd->chunksize < sizeof(vd->chunk) && vd->msgsize) ||
+        (vd->chunksize == sizeof(vd->chunk) &&
+         (vd->chunk.size > VDAGENT_BUFFER_LIMIT ||
+          vd->msgsize > vd->chunk.size))) {
+        error_report("%s: invalid chunk state: chunksize=%u size=%u "
+                     "msgsize=%u", __func__, vd->chunksize,
+                     vd->chunk.size, vd->msgsize);
+        vdagent_reset_bufs(vd);
+    } else if (vd->chunksize == sizeof(vd->chunk)) {
+        vd->msgbuf = g_realloc(vd->msgbuf, vd->chunk.size);
+    }
+
     if (have_mouse(vd) && vd->mouse_hs) {
         qemu_input_handler_activate(vd->mouse_hs);
     }
