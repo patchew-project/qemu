@@ -748,7 +748,11 @@ static void vdagent_update_clipboard_peer(VDAgentChardev *vd)
 {
     if (have_clipboard(vd)) {
         vdagent_clipboard_peer_register(vd);
-    } else if (vd->cbpeer.notifier.notify) {
+        return;
+    }
+
+    memset(vd->cbpending, 0, sizeof(vd->cbpending));
+    if (vd->cbpeer.notifier.notify) {
         qemu_clipboard_peer_unregister(&vd->cbpeer);
         memset(&vd->cbpeer, 0, sizeof(vd->cbpeer));
     }
@@ -1074,13 +1078,8 @@ static int post_load(void *opaque, int version_id)
         vd->msgbuf = g_realloc(vd->msgbuf, vd->chunk.size);
     }
 
-    if (have_mouse(vd) && vd->mouse_hs) {
-        qemu_input_handler_activate(vd->mouse_hs);
-    }
-
-    if (have_clipboard(vd)) {
-        vdagent_clipboard_peer_register(vd);
-    }
+    vdagent_update_mouse(vd);
+    vdagent_update_clipboard_peer(vd);
 
     return 0;
 }
