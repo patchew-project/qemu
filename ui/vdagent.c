@@ -810,7 +810,7 @@ static bool vdagent_chr_recv_chunk(VDAgentChardev *vd)
         uint64_t msgsize;
 
         if (vd->msgsize < sizeof(*msg)) {
-            error_report("%s: message too small: %d < %zd", __func__,
+            error_report("%s: message too small: %u < %zu", __func__,
                          vd->msgsize, sizeof(*msg));
             return true;
         }
