@@ -1264,7 +1264,7 @@ void riscv_tcg_cpu_finalize_dynamic_decoder(RISCVCPU *cpu)
         if (decoder_table[i].guard_func &&
             decoder_table[i].guard_func(&cpu->cfg)) {
             g_ptr_array_add(dynamic_decoders,
-                            (gpointer)decoder_table[i].riscv_cpu_decode_fn);
+                            (gpointer)&decoder_table[i]);
         }
     }
 

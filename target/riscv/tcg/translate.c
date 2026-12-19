@@ -1241,15 +1241,20 @@ static uint32_t opcode_at(DisasContextBase *dcbase, target_ulong pc)
 /* Include decoders for factored-out extensions */
 #include "decode-XVentanaCondOps.c.inc"
 
+#include "decode-insn48.c.inc"
+#include "decode-insn64.c.inc"
+
 #define MAX_INSN_LEN  8
 
 const RISCVDecoder decoder_table[] = {
-    { always_true_p, decode_insn32 },
-    { has_xmips_p, decode_xmips},
-    { has_xthead_p, decode_xthead},
-    { has_XVentanaCondOps_p, decode_XVentanaCodeOps},
-    { has_xlrbr_p, decode_xlrbr},
-    { has_xsf_p, decode_xsf },
+    { always_true_p, 4, { .decode32 = decode_insn32 } },
+    { has_xmips_p, 4, { .decode32 = decode_xmips } },
+    { has_xthead_p, 4, { .decode32 = decode_xthead } },
+    { has_XVentanaCondOps_p, 4, { .decode32 = decode_XVentanaCodeOps } },
+    { has_xlrbr_p, 4, { .decode32 = decode_xlrbr } },
+    { has_xsf_p, 4, { .decode32 = decode_xsf } },
+    { has_zl_p, 6, { .decode64 = decode_insn48 } },
+    { has_zl_p, 8, { .decode64 = decode_insn64 } },
 };
 
 const size_t decoder_table_size = ARRAY_SIZE(decoder_table);
@@ -1328,15 +1333,22 @@ static void decode_opc(CPURISCVState *env, DisasContext *ctx)
         }
         break;
     case 4:
+    case 6:
+    case 8:
         for (guint i = 0; i < ctx->decoders->len; ++i) {
-            riscv_cpu_decode_fn func = g_ptr_array_index(ctx->decoders, i);
-            if (func(ctx, (uint32_t)ctx->opcode)) {
+            const RISCVDecoder *decoder = g_ptr_array_index(ctx->decoders, i);
+            bool decoded;
+
+            if (decoder->insn_len != ctx->cur_insn_len) {
+                continue;
+            }
+            decoded = ctx->cur_insn_len == 4 ?
+                      decoder->decode32(ctx, (uint32_t)ctx->opcode) :
+                      decoder->decode64(ctx, ctx->opcode);
+            if (decoded) {
                 return;
             }
         }
-        break;
-    case 6:
-    case 8:
         break;
     default:
         g_assert_not_reached();

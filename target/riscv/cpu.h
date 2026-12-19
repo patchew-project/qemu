@@ -592,7 +592,7 @@ struct ArchCPU {
     GHashTable *user_options;
     GHashTable *misa_ext_user_opts;
     GHashTable *multi_ext_user_opts;
-    const GPtrArray *decoders;
+    const GPtrArray *decoders; /* Enabled RISCVDecoder entries. */
 };
 
 typedef struct RISCVCSR RISCVCSR;

@@ -30,12 +30,18 @@ extern const TCGCPUOps riscv_tcg_ops;
 
 struct DisasContext;
 struct RISCVCPUConfig;
+typedef bool (*riscv_cpu_decode32_fn)(struct DisasContext *, uint32_t);
+typedef bool (*riscv_cpu_decode64_fn)(struct DisasContext *, uint64_t);
+
 typedef struct RISCVDecoder {
     bool (*guard_func)(const struct RISCVCPUConfig *);
-    bool (*riscv_cpu_decode_fn)(struct DisasContext *, uint32_t);
+    unsigned insn_len; /* Instruction length in bytes. */
+    union {
+        riscv_cpu_decode32_fn decode32;
+        /* Both 48-bit and 64-bit encodings use a uint64_t argument. */
+        riscv_cpu_decode64_fn decode64;
+    };
 } RISCVDecoder;
-
-typedef bool (*riscv_cpu_decode_fn)(struct DisasContext *, uint32_t);
 
 extern const size_t decoder_table_size;
 
