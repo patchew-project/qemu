@@ -30,6 +30,7 @@
 #include "semihosting/semihost.h"
 
 #include "internals.h"
+#include "insn_length.h"
 
 #define HELPER_H "helper.h"
 #include "exec/helper-info.c.inc"
@@ -64,7 +65,7 @@ typedef struct DisasContext {
     RISCVMXL xl;
     RISCVMXL address_xl;
     uint32_t misa_ext;
-    uint32_t opcode;
+    uint64_t opcode;
     RISCVExtStatus mstatus_fs;
     RISCVExtStatus mstatus_vs;
     uint32_t mem_idx;
@@ -1240,8 +1241,7 @@ static uint32_t opcode_at(DisasContextBase *dcbase, target_ulong pc)
 /* Include decoders for factored-out extensions */
 #include "decode-XVentanaCondOps.c.inc"
 
-/* The specification allows for longer insns, but not supported by qemu. */
-#define MAX_INSN_LEN  4
+#define MAX_INSN_LEN  8
 
 const RISCVDecoder decoder_table[] = {
     { always_true_p, decode_insn32 },
@@ -1254,12 +1254,11 @@ const RISCVDecoder decoder_table[] = {
 
 const size_t decoder_table_size = ARRAY_SIZE(decoder_table);
 
-static void decode_opc(CPURISCVState *env, DisasContext *ctx)
+static void fetch_insn(CPURISCVState *env, DisasContext *ctx)
 {
-    uint32_t opcode;
+    uint64_t opcode;
     bool pc_is_4byte_align = ((ctx->base.pc_next % 4) == 0);
 
-    ctx->virt_inst_excp = false;
     if (pc_is_4byte_align) {
         /*
          * Load 4 bytes at once to make instruction fetch atomically.
@@ -1276,40 +1275,71 @@ static void decode_opc(CPURISCVState *env, DisasContext *ctx)
          * For unaligned pc, instruction preload may trigger additional
          * page fault so we only load 2 bytes here.
          */
-        opcode = (uint32_t) translator_lduw_end(env, &ctx->base,
-                                                ctx->base.pc_next,
-                                                MO_LE);
+        opcode = translator_lduw_end(env, &ctx->base, ctx->base.pc_next, MO_LE);
     }
-    ctx->ol = ctx->xl;
 
     ctx->cur_insn_len = riscv_insn_len((uint16_t)opcode);
     /* Check for compressed insn */
     if (ctx->cur_insn_len == 2) {
         ctx->opcode = (uint16_t)opcode;
+        return;
+    }
+
+    if (!pc_is_4byte_align) {
+        /* Load last 2 bytes of instruction here */
+        opcode = deposit64(opcode, 16, 16,
+                           translator_lduw_end(env, &ctx->base,
+                                               ctx->base.pc_next + 2, MO_LE));
+    }
+    ctx->opcode = opcode;
+
+    if (ctx->cfg_ptr->ext_zl && riscv_insn_is_long(opcode)) {
+        uint16_t third_parcel =
+            translator_lduw_end(env, &ctx->base, ctx->base.pc_next + 4, MO_LE);
+        unsigned len = riscv_zl_insn_length(third_parcel);
+
+        ctx->opcode = deposit64(ctx->opcode, 32, 16, third_parcel);
+        if (len == 8) {
+            uint16_t fourth_parcel =
+                translator_lduw_end(env, &ctx->base, ctx->base.pc_next + 6,
+                                    MO_LE);
+
+            ctx->opcode = deposit64(ctx->opcode, 48, 16, fourth_parcel);
+        }
+        ctx->cur_insn_len = len;
+    }
+}
+
+static void decode_opc(CPURISCVState *env, DisasContext *ctx)
+{
+    ctx->virt_inst_excp = false;
+    ctx->ol = ctx->xl;
+    fetch_insn(env, ctx);
+
+    switch (ctx->cur_insn_len) {
+    case 2:
         /*
          * The Zca extension is added as way to refer to instructions in the C
-         * extension that do not include the floating-point loads and stores
+         * extension that do not include the floating-point loads and stores.
          */
         if ((has_ext(ctx, RVC) || ctx->cfg_ptr->ext_zca) &&
-            decode_insn16(ctx, opcode)) {
+            decode_insn16(ctx, (uint16_t)ctx->opcode)) {
             return;
         }
-    } else {
-        if (!pc_is_4byte_align) {
-            /* Load last 2 bytes of instruction here */
-            opcode = deposit32(opcode, 16, 16,
-                               translator_lduw_end(env, &ctx->base,
-                                                   ctx->base.pc_next + 2,
-                                                   MO_LE));
-        }
-        ctx->opcode = opcode;
-
+        break;
+    case 4:
         for (guint i = 0; i < ctx->decoders->len; ++i) {
             riscv_cpu_decode_fn func = g_ptr_array_index(ctx->decoders, i);
-            if (func(ctx, opcode)) {
+            if (func(ctx, (uint32_t)ctx->opcode)) {
                 return;
             }
         }
+        break;
+    case 6:
+    case 8:
+        break;
+    default:
+        g_assert_not_reached();
     }
 
     gen_exception_illegal(ctx);
@@ -1419,14 +1449,27 @@ static void riscv_tr_translate_insn(DisasContextBase *dcbase, CPUState *cpu)
             ctx->base.is_jmp = DISAS_TOO_MANY;
         } else {
             unsigned page_ofs = ctx->base.pc_next & ~TARGET_PAGE_MASK;
+            unsigned max_len = ctx->cfg_ptr->ext_zl ? MAX_INSN_LEN : 4;
 
-            if (page_ofs > TARGET_PAGE_SIZE - MAX_INSN_LEN) {
+            if (page_ofs > TARGET_PAGE_SIZE - max_len) {
                 uint16_t next_insn =
                     translator_lduw_end(env, &ctx->base, ctx->base.pc_next,
                                         MO_LE);
-                int len = riscv_insn_len(next_insn);
+                int len = ctx->cfg_ptr->ext_zl &&
+                          riscv_insn_is_long(next_insn) ? MAX_INSN_LEN :
+                          riscv_insn_len(next_insn);
 
-                if (!translator_is_same_page(&ctx->base, ctx->base.pc_next + len - 1)) {
+                if (len == MAX_INSN_LEN &&
+                    page_ofs == TARGET_PAGE_SIZE - 6) {
+                    uint16_t third_parcel =
+                        translator_lduw_end(env, &ctx->base,
+                                            ctx->base.pc_next + 4, MO_LE);
+
+                    len = riscv_zl_insn_length(third_parcel);
+                }
+
+                if (!translator_is_same_page(&ctx->base,
+                                             ctx->base.pc_next + len - 1)) {
                     ctx->base.is_jmp = DISAS_TOO_MANY;
                 }
             }
