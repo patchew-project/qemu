@@ -1220,6 +1220,8 @@ static void vdagent_chr_fini(Object *obj)
 {
     VDAgentChardev *vd = QEMU_VDAGENT_CHARDEV(obj);
 
+    vmstate_unregister(NULL, &vmstate_vdagent, vd);
+
     if (vd->migration_blocked) {
         migrate_del_blocker(&vd->migration_blocker);
     }
