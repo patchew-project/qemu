@@ -468,6 +468,10 @@ static void vdagent_clipboard_update_info(VDAgentChardev *vd,
 
     for (type = 0; type < QEMU_CLIPBOARD_TYPE__COUNT; type++) {
         if (vd->cbpending[s] & (1 << type)) {
+            if (!info->types[type].data && info->types[type].available) {
+                /* request still in flight, don't send empty data */
+                continue;
+            }
             vd->cbpending[s] &= ~(1 << type);
             vdagent_send_clipboard_data(vd, info, type);
         }
