@@ -99,7 +99,7 @@ void sdl2_window_create(struct sdl2_console *scon)
     }
 #ifdef CONFIG_OPENGL
     if (scon->opengl) {
-        flags |= SDL_WINDOW_OPENGL;
+        flags |= SDL_WINDOW_OPENGL | SDL_WINDOW_ALLOW_HIGHDPI;
     }
 #endif
 
@@ -154,13 +154,28 @@ void sdl2_window_destroy(struct sdl2_console *scon)
 
 void sdl2_window_resize(struct sdl2_console *scon)
 {
+    int sw = surface_width(scon->surface);
+    int sh = surface_height(scon->surface);
+
     if (!scon->real_window) {
         return;
     }
 
-    SDL_SetWindowSize(scon->real_window,
-                      surface_width(scon->surface),
-                      surface_height(scon->surface));
+    if (scon->opengl) {
+        int win_w, win_h, draw_w, draw_h;
+
+        SDL_GetWindowSize(scon->real_window, &win_w, &win_h);
+        SDL_GL_GetDrawableSize(scon->real_window, &draw_w, &draw_h);
+        if (draw_w == sw && draw_h == sh) {
+            return;
+        }
+        if (draw_w > 0 && win_w > 0 && draw_w != win_w) {
+            sw = (sw * win_w) / draw_w;
+            sh = (sh * win_h) / draw_h;
+        }
+    }
+
+    SDL_SetWindowSize(scon->real_window, sw, sh);
 }
 
 static void sdl2_redraw(struct sdl2_console *scon)
@@ -606,6 +621,12 @@ static void handle_windowevent(SDL_Event *ev)
                 .width = ev->window.data1,
                 .height = ev->window.data2,
             };
+            if (scon->opengl) {
+                int dw, dh;
+                SDL_GL_GetDrawableSize(scon->real_window, &dw, &dh);
+                info.width = dw;
+                info.height = dh;
+            }
             qemu_console_set_ui_info(scon->dcl.con, &info, true);
         }
         sdl2_redraw(scon);
