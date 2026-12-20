@@ -57,4 +57,22 @@ struct target_shmid_ds {
     abi_ulong __unused6;
 };
 
+#define TARGET_SEMID64_DS
+
+/* On 32-bit, the high word of each time comes first. */
+struct target_semid64_ds {
+    struct target_ipc_perm sem_perm;
+#if TARGET_ABI_BITS == 32
+    abi_ulong __unused1;
+#endif
+    abi_ulong sem_otime;
+#if TARGET_ABI_BITS == 32
+    abi_ulong __unused2;
+#endif
+    abi_ulong sem_ctime;
+    abi_ulong sem_nsems;
+    abi_ulong __unused3;
+    abi_ulong __unused4;
+};
+
 #endif
