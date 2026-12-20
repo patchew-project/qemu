@@ -1037,8 +1037,8 @@ static uintptr_t host_sigbus_handler(CPUState *cpu, siginfo_t *info,
 static void host_signal_handler(int host_sig, siginfo_t *info, void *puc)
 {
     CPUState *cpu = thread_cpu;
-    CPUArchState *env = cpu_env(cpu);
-    TaskState *ts = get_task_state(cpu);
+    CPUArchState *env;
+    TaskState *ts;
     target_siginfo_t tinfo;
     host_sigcontext *uc = puc;
     struct emulated_sigtable *k;
@@ -1046,6 +1046,19 @@ static void host_signal_handler(int host_sig, siginfo_t *info, void *puc)
     uintptr_t pc = 0;
     bool sync_sig = false;
     void *sigmask;
+
+    /*
+     * The host may deliver a signal sent to the process to a QEMU
+     * helper thread, which has no guest CPU.  Block it there and send
+     * it again, so that it reaches a guest thread.
+     */
+    if (!cpu && info->si_code <= 0) {
+        sigaddset(host_signal_mask(uc), host_sig);
+        kill(getpid(), host_sig);
+        return;
+    }
+    env = cpu_env(cpu);
+    ts = get_task_state(cpu);
 
     if (host_sig == host_interrupt_signal) {
         ts->signal_pending = 1;
