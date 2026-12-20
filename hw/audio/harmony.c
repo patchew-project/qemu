@@ -17,6 +17,7 @@
 #include "qemu/osdep.h"
 #include <math.h>
 #include "qemu/bswap.h"
+#include "qemu/error-report.h"
 #include "qemu/log.h"
 #include "qapi/error.h"
 #include "hw/core/irq.h"
@@ -552,7 +553,8 @@ static void harmony_open_voices(HarmonyState *s)
         .big_endian = HOST_BIG_ENDIAN,
     };
 
-    if (s->voice_out && as.freq == s->freq) {
+    /* no retry of a failed open at the same rate */
+    if (as.freq == s->freq) {
         return;
     }
     s->freq = as.freq;
@@ -824,10 +826,10 @@ static void harmony_realize(DeviceState *dev, Error **errp)
         return;
     }
 
+    /* not fatal: without a voice there is no sample clock, DMA idles */
     harmony_open_voices(s);
     if (!s->voice_out) {
-        error_setg(errp, "harmony: initializing audio output failed");
-        return;
+        warn_report("harmony: no audio output voice, playback will stall");
     }
 }
 
