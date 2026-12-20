@@ -19,6 +19,8 @@
 #include "hw/sd/sdhci.h"
 #include "hw/misc/unimp.h"
 
+#define CV1800B_ACLINT_TIMEBASE_FREQ 25000000
+
 const MemMapEntry cv1800b_memmap[] = {
     [CV1800B_DEV_TOP_MISC]     = { 0x03000000,      0x1000 },
     [CV1800B_DEV_PINMUX]       = { 0x03001000,      0x1000 },
@@ -79,7 +81,7 @@ static void cv1800b_soc_realize(DeviceState *dev, Error **errp)
                                RISCV_ACLINT_DEFAULT_MTIMER_SIZE,
                                0, num_harts, RISCV_ACLINT_DEFAULT_MTIMECMP,
                                RISCV_ACLINT_DEFAULT_MTIME,
-                               RISCV_ACLINT_DEFAULT_TIMEBASE_FREQ, true);
+                               CV1800B_ACLINT_TIMEBASE_FREQ, true);
 
     plic_hart_config = riscv_plic_hart_config_string(num_harts);
     s->plic = sifive_plic_create(
