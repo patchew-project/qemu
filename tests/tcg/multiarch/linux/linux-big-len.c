@@ -4,8 +4,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
+#define _GNU_SOURCE
 #include <assert.h>
 #include <errno.h>
+#include <sched.h>
 #include <stdlib.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
@@ -31,6 +33,13 @@ static void test_sockaddr_len(void *buf)
     close(sv[1]);
 }
 
+static void test_affinity_len(void *buf)
+{
+    /* The kernel only uses the bytes that a CPU mask needs. */
+    assert(sched_getaffinity(0, BIG_LEN, buf) == 0);
+    assert(sched_setaffinity(0, BIG_LEN, buf) == 0);
+}
+
 int main(void)
 {
     void *buf;
@@ -39,5 +48,6 @@ int main(void)
                MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     assert(buf != MAP_FAILED);
     test_sockaddr_len(buf);
+    test_affinity_len(buf);
     return EXIT_SUCCESS;
 }
