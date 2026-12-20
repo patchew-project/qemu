@@ -50,7 +50,7 @@ void arm_set_cpu_power_state(ARMCPU *cpu, ARMPSCIState state)
     CPUARMState *env = &cpu->env;
 
     qatomic_set(&cpu->power_state, state);
-    qatomic_set(&env->halt_reason, state == PSCI_OFF ? HALT_PSCI : NOT_HALTED);
+    qatomic_set(&env->halt_reason, state == PSCI_ON ? NOT_HALTED : HALT_PSCI);
 }
 
 static void arm_set_cpu_on_async_work(CPUState *target_cpu_state,
@@ -175,6 +175,8 @@ int arm_set_cpu_on(uint64_t cpuid, uint64_t entry, uint64_t context_id,
     info->target_el = target_el;
     info->target_aa64 = target_aa64;
 
+    arm_set_cpu_power_state(target_cpu, PSCI_ON_PENDING);
+
     async_run_on_cpu(target_cpu_state, arm_set_cpu_on_async_work,
                      RUN_ON_CPU_HOST_PTR(info));
 
@@ -233,6 +235,8 @@ int arm_set_cpu_on_and_reset(uint64_t cpuid)
         return QEMU_ARM_POWERCTL_ON_PENDING;
     }
 
+    arm_set_cpu_power_state(target_cpu, PSCI_ON_PENDING);
+
     async_run_on_cpu(target_cpu_state, arm_set_cpu_on_and_reset_async_work,
                      RUN_ON_CPU_NULL);
 
@@ -271,6 +275,15 @@ int arm_set_cpu_off(uint64_t cpuid)
                       "[ARM]%s: CPU %" PRId64 " is already off\n",
                       __func__, cpuid);
         return QEMU_ARM_POWERCTL_IS_OFF;
+    }
+
+    /*
+     * If a power-on is still pending in the async queue, transition back to
+     * PSCI_OFF immediately so subsequent reset-controller or PSCI power-on
+     * requests do not fail with ON_PENDING while the FIFO async works drain.
+     */
+    if (target_cpu->power_state == PSCI_ON_PENDING) {
+        arm_set_cpu_power_state(target_cpu, PSCI_OFF);
     }
 
     /* Queue work to run under the target vCPUs context */
