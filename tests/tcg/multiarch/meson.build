@@ -61,6 +61,7 @@ tests += {
   multiarch/'linux/linux-shmat-maps.c': {},
   multiarch/'linux/linux-shmat-null.c': {},
   multiarch/'linux/linux-sigrtminmax.c': {},
+  multiarch/'linux/linux-socket-len.c': {},
   multiarch/'linux/linux-test.c': {},
   multiarch/'linux/test-vma.c': {},
 }

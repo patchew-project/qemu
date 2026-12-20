@@ -3303,7 +3303,7 @@ static abi_long do_bind(int sockfd, abi_ulong target_addr,
     void *addr;
     abi_long ret;
 
-    if ((int)addrlen < 0) {
+    if (addrlen > sizeof(struct sockaddr_storage)) {
         return -TARGET_EINVAL;
     }
 
@@ -3323,7 +3323,7 @@ static abi_long do_connect(int sockfd, abi_ulong target_addr,
     void *addr;
     abi_long ret;
 
-    if ((int)addrlen < 0) {
+    if (addrlen > sizeof(struct sockaddr_storage)) {
         return -TARGET_EINVAL;
     }
 
@@ -3674,6 +3674,10 @@ static abi_long do_sendto(int fd, abi_ulong msg, size_t len, int flags,
         }
     }
     if (target_addr) {
+        if (addrlen > sizeof(struct sockaddr_storage)) {
+            ret = -TARGET_EINVAL;
+            goto fail;
+        }
         addr = alloca(addrlen+1);
         ret = target_to_host_sockaddr(fd, addr, target_addr, addrlen);
         if (ret) {
