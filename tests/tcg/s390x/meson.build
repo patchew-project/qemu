@@ -76,6 +76,7 @@ tests += {
   'cpacf-pckmo.c': {},
   'cpacf-prno.c': {},
   'issue4449.c': {},
+  'ipc-perm-mode.c': {},
 }
 
 foreach src: tests_s390x_pgm
