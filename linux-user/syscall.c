@@ -3348,6 +3348,13 @@ static abi_long do_sendrecvmsg_locked(int fd, struct target_msghdr *msgp,
 
     if (msgp->msg_name) {
         msg.msg_namelen = tswap32(msgp->msg_namelen);
+        if ((int)msg.msg_namelen < 0) {
+            ret = -TARGET_EINVAL;
+            goto out2;
+        }
+        /* Like the kernel, ignore any bytes past a sockaddr_storage. */
+        msg.msg_namelen = MIN(msg.msg_namelen,
+                              sizeof(struct sockaddr_storage));
         msg.msg_name = alloca(msg.msg_namelen+1);
         ret = target_to_host_sockaddr(fd, msg.msg_name,
                                       tswapal(msgp->msg_name),

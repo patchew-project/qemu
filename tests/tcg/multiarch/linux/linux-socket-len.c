@@ -28,12 +28,34 @@ static void test_addr_len(int fd)
     assert(errno == EINVAL);
 }
 
+static void test_msg_namelen(int fd)
+{
+    struct sockaddr_un addr;
+    struct iovec iov = { .iov_base = "x", .iov_len = 1 };
+    struct msghdr msg = {
+        .msg_name = &addr,
+        .msg_namelen = BIG_LEN,
+        .msg_iov = &iov,
+        .msg_iovlen = 1,
+    };
+
+    /*
+     * The kernel cuts the length down to a sockaddr_storage, which is
+     * still too long for a sockaddr_un.
+     */
+    memset(&addr, 0, sizeof(addr));
+    addr.sun_family = AF_UNIX;
+    assert(sendmsg(fd, &msg, MSG_DONTWAIT) == -1);
+    assert(errno == EINVAL);
+}
+
 int main(void)
 {
     int sv[2];
 
     assert(socketpair(AF_UNIX, SOCK_DGRAM, 0, sv) == 0);
     test_addr_len(sv[0]);
+    test_msg_namelen(sv[0]);
     close(sv[0]);
     close(sv[1]);
     return EXIT_SUCCESS;
