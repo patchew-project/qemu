@@ -3345,6 +3345,7 @@ static abi_long do_sendrecvmsg_locked(int fd, struct target_msghdr *msgp,
     abi_ulong count;
     struct iovec *vec;
     abi_ulong target_vec;
+    g_autofree void *control = NULL;
 
     if (msgp->msg_name) {
         msg.msg_namelen = tswap32(msgp->msg_namelen);
@@ -3374,8 +3375,12 @@ static abi_long do_sendrecvmsg_locked(int fd, struct target_msghdr *msgp,
         msg.msg_namelen = 0;
     }
     msg.msg_controllen = 2 * tswapal(msgp->msg_controllen);
-    msg.msg_control = alloca(msg.msg_controllen);
-    memset(msg.msg_control, 0, msg.msg_controllen);
+    control = g_try_malloc0(msg.msg_controllen);
+    if (msg.msg_controllen && !control) {
+        ret = -TARGET_ENOMEM;
+        goto out2;
+    }
+    msg.msg_control = control;
 
     msg.msg_flags = tswap32(msgp->msg_flags);
 

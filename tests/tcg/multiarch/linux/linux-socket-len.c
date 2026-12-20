@@ -3,6 +3,7 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
+#define _GNU_SOURCE
 #include <assert.h>
 #include <errno.h>
 #include <stdlib.h>
@@ -49,6 +50,25 @@ static void test_msg_namelen(int fd)
     assert(errno == EINVAL);
 }
 
+static void test_msg_controllen(int fd)
+{
+    char buf[1];
+    struct iovec iov = { .iov_base = buf, .iov_len = sizeof(buf) };
+    struct msghdr msg = {
+        .msg_iov = &iov,
+        .msg_iovlen = 1,
+        .msg_control = buf,
+        .msg_controllen = 0x1000000,
+    };
+    struct mmsghdr mmsg[2] = { { .msg_hdr = msg }, { .msg_hdr = msg } };
+
+    /* Nothing is queued, and the kernel does not copy the control. */
+    assert(recvmsg(fd, &msg, MSG_DONTWAIT) == -1);
+    assert(errno == EAGAIN);
+    assert(recvmmsg(fd, mmsg, 2, MSG_DONTWAIT, NULL) == -1);
+    assert(errno == EAGAIN);
+}
+
 int main(void)
 {
     int sv[2];
@@ -56,6 +76,7 @@ int main(void)
     assert(socketpair(AF_UNIX, SOCK_DGRAM, 0, sv) == 0);
     test_addr_len(sv[0]);
     test_msg_namelen(sv[0]);
+    test_msg_controllen(sv[0]);
     close(sv[0]);
     close(sv[1]);
     return EXIT_SUCCESS;
