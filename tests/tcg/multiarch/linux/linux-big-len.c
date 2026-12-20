@@ -7,9 +7,11 @@
 #define _GNU_SOURCE
 #include <assert.h>
 #include <errno.h>
+#include <poll.h>
 #include <sched.h>
 #include <stdlib.h>
 #include <sys/mman.h>
+#include <sys/resource.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -40,6 +42,20 @@ static void test_affinity_len(void *buf)
     assert(sched_setaffinity(0, BIG_LEN, buf) == 0);
 }
 
+static void test_poll_nfds(void *buf)
+{
+    struct rlimit rl;
+
+    /* The kernel rejects more fds than RLIMIT_NOFILE. */
+    assert(getrlimit(RLIMIT_NOFILE, &rl) == 0);
+    if (rl.rlim_cur > 1024) {
+        rl.rlim_cur = 1024;
+        assert(setrlimit(RLIMIT_NOFILE, &rl) == 0);
+    }
+    assert(poll(buf, BIG_LEN / sizeof(struct pollfd), 0) == -1);
+    assert(errno == EINVAL);
+}
+
 int main(void)
 {
     void *buf;
@@ -49,5 +65,6 @@ int main(void)
     assert(buf != MAP_FAILED);
     test_sockaddr_len(buf);
     test_affinity_len(buf);
+    test_poll_nfds(buf);
     return EXIT_SUCCESS;
 }
