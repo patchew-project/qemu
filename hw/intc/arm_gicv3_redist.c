@@ -1165,11 +1165,14 @@ void gicv3_redist_send_sgi(GICv3CPUState *cs, int grp, int irq, bool ns)
     /* Update redistributor state for a generated SGI */
     int irqgrp = gicv3_irq_group(cs->gic, cs, irq);
 
-    /* If we are asked for a Secure Group 1 SGI and it's actually
-     * configured as Secure Group 0 this is OK (subject to the usual
-     * NSACR checks).
+    /*
+     * Non-secure ICC_ASGI1R_EL1 requests (ns && grp == GICV3_G1) may target a
+     * Secure Group 0 SGI subject to the GICR_NSACR check below (IHI 0069
+     * Table 4-15 / Table 8-14). Secure ICC_SGI1R_EL1 targeting a Group 0 SGI
+     * is only forwarded when GICD_CTLR.DS == 1, which icc_generate_sgi() has
+     * already converted to GICV3_G0.
      */
-    if (grp == GICV3_G1 && irqgrp == GICV3_G0) {
+    if (ns && grp == GICV3_G1 && irqgrp == GICV3_G0) {
         grp = GICV3_G0;
     }
 
