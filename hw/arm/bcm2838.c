@@ -36,6 +36,11 @@
 
 #define VIRTUAL_PMU_IRQ 7
 
+static const int irq_splitter_spi[BCM2835_IRQ_SPLITTER_COUNT] = {
+    [BCM2835_IRQ_SPLITTER_UART0] = GIC_SPI_INTERRUPT_UART0,
+    [BCM2835_IRQ_SPLITTER_MBOX] = GIC_SPI_INTERRUPT_MBOX,
+};
+
 static void bcm2838_gic_set_irq(void *opaque, int irq, int level)
 {
     BCM2838State *s = (BCM2838State *)opaque;
@@ -176,9 +181,11 @@ static void bcm2838_realize(DeviceState *dev, Error **errp)
                     qdev_get_gpio_in(gicdev, PPI(n, VIRTUAL_PMU_IRQ)));
     }
 
-    /* Connect UART0 to the interrupt controller */
-    sysbus_connect_irq(SYS_BUS_DEVICE(&ps_base->uart0), 0,
-                       qdev_get_gpio_in(gicdev, GIC_SPI_INTERRUPT_UART0));
+    /* Each splitter's output 1 is connected to the GIC */
+    for (int i = 0; i < BCM2835_IRQ_SPLITTER_COUNT; i++) {
+        qdev_connect_gpio_out(DEVICE(&ps_base->irq_splitter[i]), 1,
+                              qdev_get_gpio_in(gicdev, irq_splitter_spi[i]));
+    }
 
     /* Connect AUX / UART1 to the interrupt controller */
     sysbus_connect_irq(SYS_BUS_DEVICE(&ps_base->aux), 0,
@@ -198,10 +205,6 @@ static void bcm2838_realize(DeviceState *dev, Error **errp)
         qdev_connect_gpio_out(DEVICE(&ps_base->systmr_irq_splitter[n]), 1,
                               qdev_get_gpio_in(gicdev, int_n));
     }
-
-    /* Connect VC mailbox to the interrupt controller */
-    sysbus_connect_irq(SYS_BUS_DEVICE(&ps_base->mboxes), 0,
-                       qdev_get_gpio_in(gicdev, GIC_SPI_INTERRUPT_MBOX));
 
     /* Connect SD host to the interrupt controller */
     sysbus_connect_irq(SYS_BUS_DEVICE(&ps_base->sdhost), 0,

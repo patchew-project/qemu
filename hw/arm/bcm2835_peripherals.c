@@ -33,6 +33,12 @@
 /* All three I2C controllers share the same IRQ */
 #define ORGATED_I2C_IRQ_COUNT 3
 
+typedef struct BCM2835IrqSplitterInfo {
+    SysBusDevice *dev;
+    const char *ic_bank;
+    int ic_irq;
+} BCM2835IrqSplitterInfo;
+
 void create_unimp(BCMSocPeripheralBaseState *ps,
                   UnimplementedDeviceState *uds,
                   const char *name, hwaddr ofs, hwaddr size)
@@ -102,6 +108,15 @@ static void raspi_peripherals_base_init(Object *obj)
     for (int n = 0; n < BCM2835_SYSTIMER_COUNT; n++) {
         object_initialize_child(obj, "systmr-irq-splitter[*]",
                                 &s->systmr_irq_splitter[n], TYPE_SPLIT_IRQ);
+    }
+
+    /*
+     * Splitters that divide the device interrupts to both the legacy
+     * controller and the GIC. For raspi0-3, output 1 is not connected.
+     */
+    for (int i = 0; i < BCM2835_IRQ_SPLITTER_COUNT; i++) {
+        object_initialize_child(obj, "irq-splitter[*]", &s->irq_splitter[i],
+                                TYPE_SPLIT_IRQ);
     }
 
     /* UART0 */
@@ -191,6 +206,41 @@ static void raspi_peripherals_base_init(Object *obj)
                             ORGATED_I2C_IRQ_COUNT, &error_abort);
     object_initialize_child(obj, "orgated-i2c-irq-splitter",
                             &s->orgated_i2c_irq_splitter, TYPE_SPLIT_IRQ);
+}
+
+static bool bcm_soc_realize_irq_splitters(BCMSocPeripheralBaseState *s,
+                                          Error **errp)
+{
+    const BCM2835IrqSplitterInfo splitter_info[BCM2835_IRQ_SPLITTER_COUNT] = {
+        [BCM2835_IRQ_SPLITTER_UART0] = {
+            .dev = SYS_BUS_DEVICE(&s->uart0),
+            .ic_bank = BCM2835_IC_GPU_IRQ,
+            .ic_irq = INTERRUPT_UART0,
+        },
+        [BCM2835_IRQ_SPLITTER_MBOX] = {
+            .dev = SYS_BUS_DEVICE(&s->mboxes),
+            .ic_bank = BCM2835_IC_ARM_IRQ,
+            .ic_irq = INTERRUPT_ARM_MAILBOX,
+        },
+    };
+
+    /*
+     * The device's output 0 is connected to the splitter input
+     * and output 0 of the splitter goes to the legacy controller.
+     */
+    for (int i = 0; i < BCM2835_IRQ_SPLITTER_COUNT; i++) {
+        qdev_prop_set_uint32(DEVICE(&s->irq_splitter[i]), "num-lines", 2);
+        if (!qdev_realize(DEVICE(&s->irq_splitter[i]), NULL, errp)) {
+            return false;
+        }
+        sysbus_connect_irq(splitter_info[i].dev, 0,
+                           qdev_get_gpio_in(DEVICE(&s->irq_splitter[i]), 0));
+        qdev_connect_gpio_out(DEVICE(&s->irq_splitter[i]), 0,
+                              qdev_get_gpio_in_named(DEVICE(&s->ic),
+                                                     splitter_info[i].ic_bank,
+                                                     splitter_info[i].ic_irq));
+    }
+    return true;
 }
 
 static void bcm2835_peripherals_realize(DeviceState *dev, Error **errp)
@@ -334,9 +384,6 @@ void bcm_soc_peripherals_common_realize(DeviceState *dev, Error **errp)
 
     memory_region_add_subregion(&s->peri_mr, UART0_OFFSET,
                 sysbus_mmio_get_region(SYS_BUS_DEVICE(&s->uart0), 0));
-    sysbus_connect_irq(SYS_BUS_DEVICE(&s->uart0), 0,
-        qdev_get_gpio_in_named(DEVICE(&s->ic), BCM2835_IC_GPU_IRQ,
-                               INTERRUPT_UART0));
 
     /* AUX / UART1 */
     qdev_prop_set_chr(DEVICE(&s->aux), "chardev", serial_hd(1));
@@ -358,9 +405,6 @@ void bcm_soc_peripherals_common_realize(DeviceState *dev, Error **errp)
 
     memory_region_add_subregion(&s->peri_mr, ARMCTRL_0_SBM_OFFSET,
                 sysbus_mmio_get_region(SYS_BUS_DEVICE(&s->mboxes), 0));
-    sysbus_connect_irq(SYS_BUS_DEVICE(&s->mboxes), 0,
-        qdev_get_gpio_in_named(DEVICE(&s->ic), BCM2835_IC_ARM_IRQ,
-                               INTERRUPT_ARM_MAILBOX));
 
     /* Framebuffer */
     vcram_size = object_property_get_uint(OBJECT(s), "vcram-size", &err);
@@ -534,6 +578,10 @@ void bcm_soc_peripherals_common_realize(DeviceState *dev, Error **errp)
                           qdev_get_gpio_in_named(DEVICE(&s->ic),
                                                  BCM2835_IC_GPU_IRQ,
                                                  INTERRUPT_I2C));
+
+    if (!bcm_soc_realize_irq_splitters(s, errp)) {
+        return;
+    }
 
     create_unimp(s, &s->txp, "bcm2835-txp", TXP_OFFSET, 0x1000);
     create_unimp(s, &s->armtmr, "bcm2835-sp804", ARMCTRL_TIMER0_1_OFFSET, 0x40);

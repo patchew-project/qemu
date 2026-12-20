@@ -44,6 +44,17 @@ OBJECT_DECLARE_TYPE(BCMSocPeripheralBaseState, BCMSocPeripheralBaseClass,
 #define TYPE_BCM2835_PERIPHERALS "bcm2835-peripherals"
 OBJECT_DECLARE_SIMPLE_TYPE(BCM2835PeripheralState, BCM2835_PERIPHERALS)
 
+/*
+ * The enum names one entry per device whose interrupt goes to
+ * both controllers (only to legacy in case of raspi0-3), and its last
+ * entry is the count.
+ */
+enum {
+    BCM2835_IRQ_SPLITTER_UART0,
+    BCM2835_IRQ_SPLITTER_MBOX,
+    BCM2835_IRQ_SPLITTER_COUNT,
+};
+
 struct BCMSocPeripheralBaseState {
     /*< private >*/
     SysBusDevice parent_obj;
@@ -55,6 +66,7 @@ struct BCMSocPeripheralBaseState {
 
     BCM2835SystemTimerState systmr;
     SplitIRQ systmr_irq_splitter[BCM2835_SYSTIMER_COUNT];
+    SplitIRQ irq_splitter[BCM2835_IRQ_SPLITTER_COUNT];
     BCM2835MphiState mphi;
     UnimplementedDeviceState txp;
     UnimplementedDeviceState armtmr;
