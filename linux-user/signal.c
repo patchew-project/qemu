@@ -338,6 +338,35 @@ abi_long target_restore_altstack(target_stack_t *uss, CPUArchState *env)
 
 /* siginfo conversion */
 
+/* MIPS numbers SI_TIMER, SI_MESGQ and SI_ASYNCIO differently. */
+int host_to_target_si_code(int code)
+{
+    switch (code) {
+    case SI_TIMER:
+        return TARGET_SI_TIMER;
+    case SI_MESGQ:
+        return TARGET_SI_MESGQ;
+    case SI_ASYNCIO:
+        return TARGET_SI_ASYNCIO;
+    default:
+        return code;
+    }
+}
+
+static int target_to_host_si_code(int code)
+{
+    switch (code) {
+    case TARGET_SI_TIMER:
+        return SI_TIMER;
+    case TARGET_SI_MESGQ:
+        return SI_MESGQ;
+    case TARGET_SI_ASYNCIO:
+        return SI_ASYNCIO;
+    default:
+        return code;
+    }
+}
+
 static inline void host_to_target_siginfo_noswap(target_siginfo_t *tinfo,
                                                  const siginfo_t *info)
 {
@@ -416,7 +445,8 @@ static inline void host_to_target_siginfo_noswap(target_siginfo_t *tinfo,
         break;
     }
 
-    tinfo->si_code = deposit32(si_code, 16, 16, si_type);
+    tinfo->si_code = deposit32(host_to_target_si_code(si_code),
+                               16, 16, si_type);
 }
 
 static void tswap_siginfo(target_siginfo_t *tinfo,
@@ -496,6 +526,7 @@ void target_to_host_siginfo(siginfo_t *info, const target_siginfo_t *tinfo)
     __get_user(info->si_signo, &tinfo->si_signo);
     __get_user(info->si_errno, &tinfo->si_errno);
     __get_user(info->si_code, &tinfo->si_code);
+    info->si_code = target_to_host_si_code(info->si_code);
     __get_user(info->si_pid, &tinfo->_sifields._rt._pid);
     __get_user(info->si_uid, &tinfo->_sifields._rt._uid);
     __get_user(sival_ptr, &tinfo->_sifields._rt._sigval.sival_ptr);

@@ -631,9 +631,15 @@ typedef struct target_siginfo {
 #define TARGET_SI_USER          0       /* sent by kill, sigsend, raise */
 #define TARGET_SI_KERNEL        0x80    /* sent by the kernel from somewhere */
 #define TARGET_SI_QUEUE -1              /* sent by sigqueue */
+#if defined(TARGET_MIPS)
+#define TARGET_SI_ASYNCIO       -2      /* sent by AIO completion */
+#define TARGET_SI_TIMER -3              /* sent by timer expiration */
+#define TARGET_SI_MESGQ -4 /* sent by real time mesq state change */
+#else
 #define TARGET_SI_TIMER -2              /* sent by timer expiration */
-#define TARGET_SI_MESGQ -3              /* sent by real time mesq state change */
+#define TARGET_SI_MESGQ -3 /* sent by real time mesq state change */
 #define TARGET_SI_ASYNCIO       -4      /* sent by AIO completion */
+#endif
 #define TARGET_SI_SIGIO -5              /* sent by queued SIGIO */
 
 /*

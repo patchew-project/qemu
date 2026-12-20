@@ -1802,7 +1802,7 @@ host_to_target_signalfd_siginfo(struct signalfd_siginfo *tinfo,
 
     tinfo->ssi_signo = tswap32(sig);
     tinfo->ssi_errno = tswap32(tinfo->ssi_errno);
-    tinfo->ssi_code = tswap32(info->ssi_code);
+    tinfo->ssi_code = tswap32(host_to_target_si_code(info->ssi_code));
     tinfo->ssi_pid = tswap32(info->ssi_pid);
     tinfo->ssi_uid = tswap32(info->ssi_uid);
     tinfo->ssi_fd = tswap32(info->ssi_fd);

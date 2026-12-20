@@ -16,6 +16,7 @@
 #include <string.h>
 #include <signal.h>
 #include <time.h>
+#include <sys/syscall.h>
 #include <sys/time.h>
 
 static void error1(const char *filename, int line, const char *fmt, ...)
@@ -100,6 +101,9 @@ static void sig_alarm(int sig, siginfo_t *info, void *puc)
     if (sig != SIGRTMIN) {
         error("unexpected signal");
     }
+    if (info->si_code != SI_TIMER) {
+        error("unexpected si_code %d", info->si_code);
+    }
     signal_count++;
     __atomic_fetch_add(&total_signal_count, 1, __ATOMIC_SEQ_CST);
 }
@@ -142,8 +146,39 @@ static void test_signals(void)
     chk_error(timer_delete(tid));
 }
 
+/* Written by the signal handler. */
+static volatile int queued_si_code;
+
+static void sig_queued(int sig, siginfo_t *info, void *puc)
+{
+    queued_si_code = info->si_code;
+}
+
+/* A si_code queued by the guest must come back unchanged. */
+static void test_queued_si_code(void)
+{
+    struct sigaction act;
+    siginfo_t info;
+
+    act.sa_sigaction = sig_queued;
+    sigemptyset(&act.sa_mask);
+    act.sa_flags = SA_SIGINFO;
+    chk_error(sigaction(SIGRTMIN + 1, &act, NULL));
+
+    memset(&info, 0, sizeof(info));
+    info.si_signo = SIGRTMIN + 1;
+    info.si_code = SI_ASYNCIO;
+    info.si_pid = getpid();
+    info.si_uid = getuid();
+    chk_error(syscall(SYS_rt_sigqueueinfo, getpid(), SIGRTMIN + 1, &info));
+    if (queued_si_code != SI_ASYNCIO) {
+        error("unexpected si_code %d", queued_si_code);
+    }
+}
+
 int main(int argc, char **argv)
 {
+    test_queued_si_code();
     test_signals();
     return 0;
 }
