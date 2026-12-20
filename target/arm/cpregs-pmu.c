@@ -353,13 +353,20 @@ static bool pmu_counter_enabled(CPUARMState *env, uint8_t counter)
     }
 
     mdcr_el2 = arm_mdcr_el2_eff(env);
-    hpmn = mdcr_el2 & MDCR_HPMN;
+
+    /*
+     * MDCR_EL2.HPMN and MDCR_EL2.HPME still apply even when EL2 is disabled
+     * in the current security state (Arm DDI 0487, cf. pmevcntr_is_64_bit()),
+     * so read them directly from env->cp15.mdcr_el2 when EL2 is implemented.
+     */
+    hpmn = arm_feature(env, ARM_FEATURE_EL2) ?
+        (env->cp15.mdcr_el2 & MDCR_HPMN) : 0;
 
     if (!arm_feature(env, ARM_FEATURE_EL2) ||
             (counter < hpmn || counter == 31)) {
         e = env->cp15.c9_pmcr & PMCRE;
     } else {
-        e = mdcr_el2 & MDCR_HPME;
+        e = env->cp15.mdcr_el2 & MDCR_HPME;
     }
     enabled = e && (env->cp15.c9_pmcnten & (1 << counter));
 
