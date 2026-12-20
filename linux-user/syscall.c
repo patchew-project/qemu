@@ -3550,9 +3550,8 @@ static abi_long do_accept4(int fd, abi_ulong target_addr,
         return -TARGET_EFAULT;
     }
 
-    addr = alloca(addrlen);
-
-    ret_addrlen = addrlen;
+    ret_addrlen = MIN(addrlen, sizeof(struct sockaddr_storage));
+    addr = alloca(ret_addrlen);
     ret = get_errno(safe_accept4(fd, addr, &ret_addrlen, host_flags));
     if (!is_error(ret)) {
         host_to_target_sockaddr(target_addr, addr, MIN(addrlen, ret_addrlen));
@@ -3582,9 +3581,8 @@ static abi_long do_getpeername(int fd, abi_ulong target_addr,
         return -TARGET_EFAULT;
     }
 
-    addr = alloca(addrlen);
-
-    ret_addrlen = addrlen;
+    ret_addrlen = MIN(addrlen, sizeof(struct sockaddr_storage));
+    addr = alloca(ret_addrlen);
     ret = get_errno(getpeername(fd, addr, &ret_addrlen));
     if (!is_error(ret)) {
         host_to_target_sockaddr(target_addr, addr, MIN(addrlen, ret_addrlen));
@@ -3614,9 +3612,8 @@ static abi_long do_getsockname(int fd, abi_ulong target_addr,
         return -TARGET_EFAULT;
     }
 
-    addr = alloca(addrlen);
-
-    ret_addrlen = addrlen;
+    ret_addrlen = MIN(addrlen, sizeof(struct sockaddr_storage));
+    addr = alloca(ret_addrlen);
     ret = get_errno(getsockname(fd, addr, &ret_addrlen));
     if (!is_error(ret)) {
         host_to_target_sockaddr(target_addr, addr, MIN(addrlen, ret_addrlen));
@@ -3719,8 +3716,8 @@ static abi_long do_recvfrom(int fd, abi_ulong msg, size_t len, int flags,
             ret = -TARGET_EINVAL;
             goto fail;
         }
-        addr = alloca(addrlen);
-        ret_addrlen = addrlen;
+        ret_addrlen = MIN(addrlen, sizeof(struct sockaddr_storage));
+        addr = alloca(ret_addrlen);
         ret = get_errno(safe_recvfrom(fd, host_msg, len, flags,
                                       addr, &ret_addrlen));
     } else {
