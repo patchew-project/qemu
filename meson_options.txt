@@ -493,6 +493,10 @@ option('tcg_tests_cross_cc_sh4', type: 'string',
        description: 'cc for sh4 tcg tests')
 option('tcg_tests_cross_cflags_sh4', type: 'string',
        description: 'cflags for sh4 tcg tests')
+option('tcg_tests_cross_cc_sparc64', type: 'string',
+       description: 'cc for sparc64 tcg tests')
+option('tcg_tests_cross_cflags_sparc64', type: 'string',
+       description: 'cflags for sparc64 tcg tests')
 option('tcg_tests_cross_cc_tricore', type: 'string',
        description: 'cc for tricore tcg tests')
 option('tcg_tests_cross_cflags_tricore', type: 'string',
