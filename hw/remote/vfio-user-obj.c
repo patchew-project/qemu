@@ -620,7 +620,7 @@ static void vfu_msix_irq_state(vfu_ctx_t *vfu_ctx, uint32_t start,
     VfuObject *o = vfu_get_private(vfu_ctx);
     uint32_t vector;
 
-    for (vector = start; vector < count; vector++) {
+    for (vector = start; vector < start + count; vector++) {
         msix_set_mask(o->pci_dev, vector, mask);
     }
 }
@@ -632,7 +632,7 @@ static void vfu_msi_irq_state(vfu_ctx_t *vfu_ctx, uint32_t start,
     Error *err = NULL;
     uint32_t vector;
 
-    for (vector = start; vector < count; vector++) {
+    for (vector = start; vector < start + count; vector++) {
         msi_set_mask(o->pci_dev, vector, mask, &err);
         if (err) {
             VFU_OBJECT_ERROR(o, "vfu: %s: %s", o->device,
