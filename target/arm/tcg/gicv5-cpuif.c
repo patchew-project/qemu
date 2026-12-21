@@ -673,7 +673,8 @@ static void gic_cddi_write(CPUARMState *env, const ARMCPRegInfo *ri,
     switch (type) {
     case GICV5_PPI:
     {
-        uint32_t ppireg, ppibit;
+        uint32_t ppireg;
+        uint64_t ppibit;
 
         if (id >= GICV5_NUM_PPIS) {
             break;
