@@ -136,6 +136,7 @@ config SIFIVE_U
 config SPACEMIT
     bool
     default y
+    select FSL_QSPI
     select UFS_SYSBUS
 
 config SPIKE

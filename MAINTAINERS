@@ -1868,7 +1868,9 @@ Spacemit Machines
 M: Anirudh Srinivasan <asrinivasan@oss.tenstorrent.com>
 L: qemu-riscv@nongnu.org
 S: Supported
+F: hw/ssi/fsl_qspi.c
 F: hw/ufs/spacemit_*.c
+F: include/hw/ssi/fsl_qspi.h
 F: target/riscv/tcg/spacemit_csr.c
 
 Tenstorrent Machines
