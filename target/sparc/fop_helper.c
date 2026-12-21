@@ -360,15 +360,19 @@ float64 HELPER(fmaddd)(CPUSPARCState *env, float64 s1,
 
 float32 HELPER(fnadds)(CPUSPARCState *env, float32 src1, float32 src2)
 {
-    float32 ret = float32_add(src1, src2, &env->fp_status);
+    float32 ret;
 
     /*
-     * NaN inputs or result do not get a sign change.
-     * Nor, apparently, does zero: on hardware, -(x + -x) yields +0.
+     * Negate both operands before addition so rounding uses the final
+     * result sign. Preserve NaN operands for normal propagation.
+     * Exact cancellation produces +0, except when rounding toward
+     * negative infinity.
      */
-    if (!float32_is_any_nan(ret) && !float32_is_zero(ret)) {
-        ret = float32_chs(ret);
+    if (!float32_is_any_nan(src1) && !float32_is_any_nan(src2)) {
+        src1 = float32_chs(src1);
+        src2 = float32_chs(src2);
     }
+    ret = float32_add(src1, src2, &env->fp_status);
     check_ieee_exceptions(env, GETPC());
     return ret;
 }
@@ -387,15 +391,19 @@ float32 HELPER(fnmuls)(CPUSPARCState *env, float32 src1, float32 src2)
 
 float64 HELPER(fnaddd)(CPUSPARCState *env, float64 src1, float64 src2)
 {
-    float64 ret = float64_add(src1, src2, &env->fp_status);
+    float64 ret;
 
     /*
-     * NaN inputs or result do not get a sign change.
-     * Nor, apparently, does zero: on hardware, -(x + -x) yields +0.
+     * Negate both operands before addition so rounding uses the final
+     * result sign. Preserve NaN operands for normal propagation.
+     * Exact cancellation produces +0, except when rounding toward
+     * negative infinity.
      */
-    if (!float64_is_any_nan(ret) && !float64_is_zero(ret)) {
-        ret = float64_chs(ret);
+    if (!float64_is_any_nan(src1) && !float64_is_any_nan(src2)) {
+        src1 = float64_chs(src1);
+        src2 = float64_chs(src2);
     }
+    ret = float64_add(src1, src2, &env->fp_status);
     check_ieee_exceptions(env, GETPC());
     return ret;
 }

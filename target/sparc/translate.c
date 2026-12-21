@@ -1460,12 +1460,12 @@ static void gen_op_fhsubd(TCGv_i64 d, TCGv_i64 s1, TCGv_i64 s2)
     gen_helper_fmaddd(d, tcg_env, fone, s1, s2, mone, op);
 }
 
-/* Use muladd to compute -((1 * src1) + src2 / 2) with one rounding. */
+/* Use muladd to compute -((1 * src1) + src2) / 2 with one rounding. */
 static void gen_op_fnhadds(TCGv_i32 d, TCGv_i32 s1, TCGv_i32 s2)
 {
     TCGv_i32 fone = tcg_constant_i32(float32_one);
     TCGv_i32 mone = tcg_constant_i32(-1);
-    TCGv_i32 op = tcg_constant_i32(float_muladd_negate_result);
+    TCGv_i32 op = tcg_constant_i32(float_muladd_negate_product | float_muladd_negate_c);
     gen_helper_fmadds(d, tcg_env, fone, s1, s2, mone, op);
 }
 
@@ -1473,7 +1473,7 @@ static void gen_op_fnhaddd(TCGv_i64 d, TCGv_i64 s1, TCGv_i64 s2)
 {
     TCGv_i64 fone = tcg_constant_i64(float64_one);
     TCGv_i32 mone = tcg_constant_i32(-1);
-    TCGv_i32 op = tcg_constant_i32(float_muladd_negate_result);
+    TCGv_i32 op = tcg_constant_i32(float_muladd_negate_product | float_muladd_negate_c);
     gen_helper_fmaddd(d, tcg_env, fone, s1, s2, mone, op);
 }
 
