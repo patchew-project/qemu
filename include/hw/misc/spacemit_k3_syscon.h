@@ -67,6 +67,7 @@ struct SpacemitK3CPUConfigState {
     MemoryRegion mmio;
     uint32_t regs[SPACEMIT_K3_CPU_CONFIG_SIZE >> 2];
     uint32_t boot_mode;
+    int selected_boot_dev;
 };
 
 #endif /* HW_MISC_SPACEMIT_K3_SYSCON_H */
