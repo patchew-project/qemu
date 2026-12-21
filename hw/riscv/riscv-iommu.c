@@ -2012,7 +2012,6 @@ static void riscv_iommu_process_cq_tail(RISCVIOMMUState *s)
                              RISCV_IOMMU_CMD_IOTINVAL_OPCODE):
         {
             bool gv = !!(cmd.dword0 & RISCV_IOMMU_CMD_IOTINVAL_GV);
-            bool av = !!(cmd.dword0 & RISCV_IOMMU_CMD_IOTINVAL_AV);
             bool pscv = !!(cmd.dword0 & RISCV_IOMMU_CMD_IOTINVAL_PSCV);
             uint32_t gscid = get_field(cmd.dword0,
                                        RISCV_IOMMU_CMD_IOTINVAL_GSCID);
@@ -2028,8 +2027,7 @@ static void riscv_iommu_process_cq_tail(RISCVIOMMUState *s)
             iot_func = riscv_iommu_iot_inval_all;
 
             if (gv) {
-                iot_func = (av) ? riscv_iommu_iot_inval_gscid_iova :
-                              riscv_iommu_iot_inval_gscid;
+                iot_func = riscv_iommu_iot_inval_gscid;
             }
 
             riscv_iommu_iot_inval(
