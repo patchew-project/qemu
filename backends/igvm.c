@@ -347,6 +347,7 @@ static bool qigvm_page_attrs_equal(IgvmHandle igvm, unsigned header_index,
                                    const IGVM_VHS_PAGE_DATA *page_2)
 {
     IgvmHandle data_handle1, data_handle2;
+    bool data_mismatch;
 
     /*
      * If one page has data and the other doesn't then this results in different
@@ -356,9 +357,16 @@ static bool qigvm_page_attrs_equal(IgvmHandle igvm, unsigned header_index,
                                         header_index - 1);
     data_handle2 =
         igvm_get_header_data(igvm, IGVM_HEADER_SECTION_DIRECTIVE, header_index);
-    if ((data_handle1 == IGVMAPI_NO_DATA ||
-         data_handle2 == IGVMAPI_NO_DATA) &&
-         data_handle1 != data_handle2) {
+    data_mismatch = (data_handle1 == IGVMAPI_NO_DATA ||
+                     data_handle2 == IGVMAPI_NO_DATA) &&
+                    data_handle1 != data_handle2;
+    if (data_handle1 >= 0) {
+        igvm_free_buffer(igvm, data_handle1);
+    }
+    if (data_handle2 >= 0) {
+        igvm_free_buffer(igvm, data_handle2);
+    }
+    if (data_mismatch) {
         return false;
     }
     return ((*(const uint32_t *)&page_1->flags ==
