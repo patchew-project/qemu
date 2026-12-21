@@ -546,8 +546,9 @@ static void append_stats_line(GString *line,
                            l1_imisses,
                            l1_iaccess ? l1_imiss_rate : 0.0);
 
-    if (l2_access && l2_misses) {
-        double l2_miss_rate =  ((double) l2_misses) / (l2_access) * 100.0;
+    if (use_l2) {
+        double l2_miss_rate = l2_access ?
+            ((double) l2_misses) / l2_access * 100.0 : 0.0;
         g_string_append_printf(line,
                                "  %-12" PRIu64 " %-11" PRIu64 " %10.4lf%%",
                                l2_access,
@@ -620,7 +621,8 @@ static void log_stats(void)
         dcache = l1_dcaches[i];
         icache = l1_icaches[i];
         l2_cache = use_l2 ? l2_ucaches[i] : NULL;
-        append_stats_line(rep, dcache->accesses, dcache->misses,
+        append_stats_line(rep,
+                dcache->accesses, dcache->misses,
                 icache->accesses, icache->misses,
                 l2_cache ? l2_cache->accesses : 0,
                 l2_cache ? l2_cache->misses : 0);
@@ -629,7 +631,8 @@ static void log_stats(void)
     if (cores > 1) {
         sum_stats();
         g_string_append_printf(rep, "%-8s", "sum");
-        append_stats_line(rep, l1_dmem_accesses, l1_dmisses,
+        append_stats_line(rep,
+                l1_dmem_accesses, l1_dmisses,
                 l1_imem_accesses, l1_imisses,
                 l2_cache ? l2_mem_accesses : 0, l2_cache ? l2_misses : 0);
     }
