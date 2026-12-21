@@ -1774,7 +1774,7 @@ static inline void xpsr_write(CPUARMState *env, uint32_t val, uint32_t mask)
 #define HCR_TLOR      (1ULL << 35)
 #define HCR_TERR      (1ULL << 36)
 #define HCR_TEA       (1ULL << 37)
-#define HCR_MIOCNCE   (1ULL << 38)
+/* bit 38: formerly HCR_MIOCNCE - removed from the ISA */
 #define HCR_TME       (1ULL << 39)
 #define HCR_APK       (1ULL << 40)
 #define HCR_API       (1ULL << 41)
