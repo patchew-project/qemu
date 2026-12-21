@@ -133,6 +133,11 @@ config SIFIVE_U
     select SSI_SD
     select UNIMP
 
+config SPACEMIT
+    bool
+    default y
+    select UFS_SYSBUS
+
 config SPIKE
     bool
     default y
