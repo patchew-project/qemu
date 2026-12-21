@@ -421,6 +421,7 @@ static int qigvm_process_mem_region(QIgvm *ctx, unsigned start_index,
                            "IGVM file contains page data with invalid size for "
                            "directive with index %d",
                            page_index + start_index);
+                igvm_free_buffer(ctx->cfg->file, data_handle);
                 return -1;
             }
             data = igvm_get_buffer(ctx->cfg->file, data_handle);
