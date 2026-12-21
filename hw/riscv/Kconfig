@@ -136,8 +136,18 @@ config SIFIVE_U
 config SPACEMIT
     bool
     default y
+    depends on RISCV64
+    select DEVICE_TREE
     select FSL_QSPI
+    select RISCV_ACLINT
+    select RISCV_APLIC
+    select RISCV_IMSIC
+    select SD
+    select SDHCI
+    select SERIAL_MM
+    select SSI_M25P80
     select UFS_SYSBUS
+    select UNIMP
 
 config SPIKE
     bool
