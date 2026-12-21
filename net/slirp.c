@@ -984,6 +984,10 @@ static int slirp_add_hostfwd_rule(SlirpState *s, NetdevUserHostFwd *fwd,
     g_autofree char *rule = slirp_hostfwd_str(fwd);
     SlirpHostFwdAddr host_addr;
     socklen_t host_addr_size;
+#if SLIRP_CHECK_VERSION(4, 10, 0)
+    SlirpHostFwdAddr bound = {};
+    socklen_t bound_size = sizeof(bound);
+#endif
     struct sockaddr_in guest_addr = {
         .sin_family = AF_INET,
         .sin_addr = {
@@ -1048,7 +1052,12 @@ static int slirp_add_hostfwd_rule(SlirpState *s, NetdevUserHostFwd *fwd,
 #endif
 
     errno = 0;
-#if SLIRP_CHECK_VERSION(4, 5, 0)
+#if SLIRP_CHECK_VERSION(4, 10, 0)
+    err = slirp_add_hostxfwd_bound(s->slirp, &host_addr.sa, host_addr_size,
+            (struct sockaddr *) &guest_addr, sizeof(guest_addr),
+            fwd->protocol == NETDEV_USER_HOST_FWD_PROTOCOL_UDP ?
+            SLIRP_HOSTFWD_UDP : 0, &bound.sa, &bound_size);
+#elif SLIRP_CHECK_VERSION(4, 5, 0)
     err = slirp_add_hostxfwd(s->slirp, &host_addr.sa, host_addr_size,
             (struct sockaddr *) &guest_addr, sizeof(guest_addr),
             fwd->protocol == NETDEV_USER_HOST_FWD_PROTOCOL_UDP ?
@@ -1075,8 +1084,16 @@ static int slirp_add_hostfwd_rule(SlirpState *s, NetdevUserHostFwd *fwd,
     if (host_addr.sa.sa_family == AF_INET) {
         InetSocketAddress *inet = &fwd->host->u.inet;
 
+#if SLIRP_CHECK_VERSION(4, 10, 0)
+        /* e.g. the port picked by the host for a host port of 0 */
+        if (bound.sa.sa_family == AF_INET) {
+            host_addr.in = bound.in;
+        }
+#endif
         g_free(inet->host);
         inet->host = g_strdup(inet_ntoa(host_addr.in.sin_addr));
+        g_free(inet->port);
+        inet->port = g_strdup_printf("%u", ntohs(host_addr.in.sin_port));
     }
 #if !defined(WIN32) && SLIRP_CHECK_VERSION(4, 7, 0)
     if (host_addr.sa.sa_family == AF_UNIX) {
