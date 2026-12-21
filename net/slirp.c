@@ -809,8 +809,9 @@ static int slirp_hostfwd_host_to_sockaddr(NetdevUserHostFwdProtocol protocol,
 #if !defined(WIN32) && SLIRP_CHECK_VERSION(4, 7, 0)
         {
             UnixSocketAddress *un = &host->u.q_unix;
+            g_autofree char *abs_path = NULL;
             const char *path = un->path;
-            size_t path_len = strlen(path);
+            size_t path_len;
 
 #ifdef CONFIG_LINUX
             if (un->has_abstract || un->has_tight) {
@@ -819,10 +820,17 @@ static int slirp_hostfwd_host_to_sockaddr(NetdevUserHostFwdProtocol protocol,
             }
 #endif
 
-            if (path[0] != '/') {
-                error_setg(errp, "unix socket path must be absolute");
+            if (!path[0]) {
+                error_setg(errp, "Missing unix socket path");
                 return -1;
             }
+            if (!g_path_is_absolute(path)) {
+                g_autofree char *cwd = g_get_current_dir();
+
+                abs_path = g_build_filename(cwd, path, NULL);
+                path = abs_path;
+            }
+            path_len = strlen(path);
             if (path_len > sizeof(addr->un.sun_path) - 1) {
                 error_setg(errp, "Unix socket path is too long");
                 return -1;
@@ -893,10 +901,6 @@ static NetdevUserHostFwd *slirp_parse_hostfwd(const char *redir_str,
         }
         if (buf[0] == '\0') {
             fail_reason = "Missing unix socket path";
-            goto fail_syntax;
-        }
-        if (buf[0] != '/') {
-            fail_reason = "unix socket path must be absolute";
             goto fail_syntax;
         }
         host->u.q_unix.path = g_strdup(buf);
@@ -1074,6 +1078,12 @@ static int slirp_add_hostfwd_rule(SlirpState *s, NetdevUserHostFwd *fwd,
         g_free(inet->host);
         inet->host = g_strdup(inet_ntoa(host_addr.in.sin_addr));
     }
+#if !defined(WIN32) && SLIRP_CHECK_VERSION(4, 7, 0)
+    if (host_addr.sa.sa_family == AF_UNIX) {
+        g_free(fwd->host->u.q_unix.path);
+        fwd->host->u.q_unix.path = g_strdup(host_addr.un.sun_path);
+    }
+#endif
     s->hostfwds = g_slist_append(s->hostfwds, fwd);
     return 0;
 }
