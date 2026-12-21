@@ -240,8 +240,15 @@ static void vcpu_tb_branched_exec(unsigned int cpu_index, void *udata)
     uint64_t npc = qemu_plugin_u64_get(pc_after_block, cpu_index);
     uint64_t pc = qemu_plugin_u64_get(tb_pc, cpu_index);
 
-    /* return early for address 0 */
-    if (!lpc) {
+    /*
+     * Address 0 is a valid PC, so only skip the edge when no previous
+     * block has been recorded for this vCPU yet. Both values are zero
+     * before the first block executes. A wrap-around sequential
+     * successor at the top of the address space could also make
+     * pc_after_block zero, but skipping then would additionally require
+     * last_pc to be zero; no reachable case has been exercised here.
+     */
+    if (!lpc && !npc) {
         return;
     }
 
