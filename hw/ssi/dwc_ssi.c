@@ -218,6 +218,8 @@ REG32(XIP_WRITE_CTRL, 0x148)
     (R_IMR_TXEIM_MASK | R_IMR_TXOIM_MASK | R_IMR_RXUIM_MASK | \
      R_IMR_RXOIM_MASK | R_IMR_RXFIM_MASK | R_IMR_MSTIM_MASK | \
      R_IMR_TXUIM_MASK)
+#define DWC_SSI_SPI_CTRLR0_WRITABLE_MASK \
+    (R_SPI_CTRLR0_ADDR_L_MASK | R_SPI_CTRLR0_INST_L_MASK)
 #define DWC_SSI_RX_SAMPLE_DELAY_WRITABLE_MASK \
     (R_RX_SAMPLE_DELAY_RSD_MASK | R_RX_SAMPLE_DELAY_SE_MASK)
 
@@ -512,7 +514,43 @@ static void dwc_ssi_run_transfer(DwcSsiState *s)
             if (fifo32_is_empty(&s->tx_fifo)) {
                 break;
             }
-            s->dummy_frame = fifo32_pop(&s->tx_fifo);
+
+            uint32_t inst_l =
+                FIELD_EX32(s->regs[R_SPI_CTRLR0], SPI_CTRLR0, INST_L);
+            uint32_t addr_l =
+                FIELD_EX32(s->regs[R_SPI_CTRLR0], SPI_CTRLR0, ADDR_L);
+
+            if (inst_l == 0 && addr_l == 0) {
+                s->dummy_frame = fifo32_pop(&s->tx_fifo);
+            } else {
+                uint32_t inst_words = inst_l ? 1 : 0;
+                uint32_t addr_words = addr_l ? 1 : 0;
+
+                if (fifo32_num_used(&s->tx_fifo) < inst_words + addr_words) {
+                    break;
+                }
+                if (inst_l) {
+                    /* Read the instruction off the FIFO */
+                    uint32_t inst_bytes = inst_l == 3 ? 2 : 1;
+                    uint32_t inst = fifo32_pop(&s->tx_fifo);
+
+                    /* Transfer it MSB first */
+                    for (int i = inst_bytes - 1; i >= 0; i--) {
+                        ssi_transfer(s->spi, (inst >> (i * 8)) & 0xff);
+                    }
+                }
+
+                if (addr_l) {
+                    uint32_t addr_bytes = DIV_ROUND_UP(addr_l * 4, 8);
+                    uint32_t addr = fifo32_pop(&s->tx_fifo);
+
+                    /* Transfer it MSB first */
+                    for (int i = addr_bytes - 1; i >= 0; i--) {
+                        ssi_transfer(s->spi, (addr >> (i * 8)) & 0xff);
+                    }
+                }
+                s->dummy_frame = 0;
+            }
             s->phase = DWC_SSI_PHASE_RX_ONLY;
             s->remaining_frames = FIELD_EX32(s->regs[R_CTRLR1], CTRLR1,
                                               NDF) + 1;
@@ -527,6 +565,8 @@ static void dwc_ssi_run_transfer(DwcSsiState *s)
             }
             if (s->remaining_frames == 0) {
                 s->phase = DWC_SSI_PHASE_IDLE;
+                dwc_ssi_deselect(s);
+                dwc_ssi_update_cs(s);
             }
             break;
         }
@@ -581,7 +621,6 @@ static bool dwc_ssi_is_unsupported_offset(hwaddr addr)
 {
     switch (addr) {
     /* Enhanced SPI extensions */
-    case A_SPI_CTRLR0:
     case A_DDR_DRIVE_EDGE:
 
     /* XIP extensions */
@@ -626,6 +665,7 @@ static bool dwc_ssi_write_requires_disabled(hwaddr addr)
     case A_CTRLR1:
     case A_MWCR:
     case A_BAUDR:
+    case A_SPI_CTRLR0:
         return true;
     default:
         return false;
@@ -684,6 +724,7 @@ static uint64_t dwc_ssi_read(void *opaque, hwaddr addr, unsigned int size)
     case A_RXFTLR:
     case A_IMR:
     case A_IDR:
+    case A_SPI_CTRLR0:
     case A_SSIC_VERSION_ID:
         value = s->regs[addr / sizeof(uint32_t)];
         break;
@@ -880,6 +921,17 @@ static void dwc_ssi_write(void *opaque, hwaddr addr,
         break;
     case A_IDR:
     case A_SSIC_VERSION_ID:
+        break;
+    case A_SPI_CTRLR0:
+        /* Addresses greater than 32 bits are not supported in the model */
+        if (FIELD_EX32(value, SPI_CTRLR0, ADDR_L) > 8) {
+            qemu_log_mask(LOG_GUEST_ERROR,
+                          "%s: addr_l must be less than or equal to 8\n",
+                          DEVICE(s)->canonical_path);
+            break;
+        }
+        dwc_ssi_write_masked(s, R_SPI_CTRLR0, value,
+                             DWC_SSI_SPI_CTRLR0_WRITABLE_MASK);
         break;
     default:
         if (addr >= DWC_SSI_REGS_SIZE || (addr & 0x3) != 0) {
