@@ -39,8 +39,10 @@
 #include "hw/core/boards.h"
 #include "system/block-backend.h"
 #include "system/blockdev.h"
+#include "qapi/clone-visitor.h"
 #include "qapi/qapi-commands-block.h"
 #include "qapi/qapi-commands-block-export.h"
+#include "qapi/qapi-visit-block-export.h"
 #include "qobject/qdict.h"
 #include "qapi/error.h"
 #include "qapi/qmp/qerror.h"
@@ -376,6 +378,79 @@ void hmp_snapshot_delete_blkdev_internal(MonitorHMP *hmp, const QDict *qdict)
     hmp_handle_error(hmp, err);
 }
 
+static void nbd_server_add(const char *device, const char *name,
+                           bool writable, Error **errp)
+{
+    NbdServerAddOptions options = {
+        .device         = (char *)device,
+        .name           = (char *)name,
+        .has_writable   = true,
+        .writable       = writable,
+    };
+    NbdServerAddOptions *arg = &options;
+    BlockExport *export;
+    BlockDriverState *bs;
+    BlockBackend *on_eject_blk;
+    BlockExportOptions *export_opts;
+
+    bs = bdrv_lookup_bs(arg->device, arg->device, errp);
+    if (!bs) {
+        return;
+    }
+
+    if (!arg->name) {
+        arg->name = g_strdup(arg->device);
+    }
+
+    export_opts = g_new(BlockExportOptions, 1);
+    *export_opts = (BlockExportOptions) {
+        .type                   = BLOCK_EXPORT_TYPE_NBD,
+        .id                     = g_strdup(arg->name),
+        .node_name              = g_strdup(bdrv_get_node_name(bs)),
+        .has_writable           = arg->has_writable,
+        .writable               = arg->writable,
+    };
+    QAPI_CLONE_MEMBERS(BlockExportOptionsNbdBase, &export_opts->u.nbd,
+                       qapi_NbdServerAddOptions_base(arg));
+    if (arg->bitmap) {
+        BlockDirtyBitmapOrStr *el = g_new(BlockDirtyBitmapOrStr, 1);
+
+        *el = (BlockDirtyBitmapOrStr) {
+            .type = QTYPE_QSTRING,
+            .u.local = g_strdup(arg->bitmap),
+        };
+        export_opts->u.nbd.has_bitmaps = true;
+        QAPI_LIST_PREPEND(export_opts->u.nbd.bitmaps, el);
+    }
+
+    /*
+     * Unlike block-export-add, this doesn't complain when a read-only
+     * device should be exported as writable, but simply downgrades
+     * it.
+     */
+    if (bdrv_is_read_only(bs)) {
+        export_opts->has_writable = true;
+        export_opts->writable = false;
+    }
+
+    export = blk_exp_add(export_opts, errp);
+    if (!export) {
+        goto fail;
+    }
+
+    /*
+     * Remove the export when the named BlockBackend used for @device
+     * goes away.
+     */
+    on_eject_blk = blk_by_name(arg->device);
+    if (on_eject_blk) {
+        nbd_export_set_on_eject_blk(export, on_eject_blk);
+    }
+
+fail:
+    qapi_free_BlockExportOptions(export_opts);
+}
+
 void hmp_nbd_server_start(MonitorHMP *hmp, const QDict *qdict)
 {
     const char *uri = qdict_get_str(qdict, "uri");
@@ -384,7 +459,6 @@ void hmp_nbd_server_start(MonitorHMP *hmp, const QDict *qdict)
     Error *local_err = NULL;
     BlockInfoList *block_list, *info;
     SocketAddress *addr;
-    NbdServerAddOptions export;
 
     if (writable && !all) {
         error_setg(&local_err, "-w only valid together with -a");
@@ -418,14 +492,7 @@ void hmp_nbd_server_start(MonitorHMP *hmp, const QDict *qdict)
             continue;
         }
 
-        export = (NbdServerAddOptions) {
-            .device         = info->value->device,
-            .has_writable   = true,
-            .writable       = writable,
-        };
-
-        qmp_nbd_server_add(&export, &local_err);
-
+        nbd_server_add(info->value->device, NULL, writable, &local_err);
         if (local_err != NULL) {
             qmp_nbd_server_stop(NULL);
             break;
@@ -445,14 +512,7 @@ void hmp_nbd_server_add(MonitorHMP *hmp, const QDict *qdict)
     bool writable = qdict_get_try_bool(qdict, "writable", false);
     Error *local_err = NULL;
 
-    NbdServerAddOptions export = {
-        .device         = (char *) device,
-        .name           = (char *) name,
-        .has_writable   = true,
-        .writable       = writable,
-    };
-
-    qmp_nbd_server_add(&export, &local_err);
+    nbd_server_add(device, name, writable, &local_err);
     hmp_handle_error(hmp, local_err);
 }
 
