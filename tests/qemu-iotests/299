@@ -51,10 +51,12 @@ vm.qmp_log('nbd-server-start', **{
     }
 }, filters=[iotests.filter_qmp_testfiles])
 
-vm.qmp_log('nbd-server-add', **{
-    'device': 'disk',
+vm.qmp_log('block-export-add', **{
+    'type': 'nbd',
+    'id': 'disk',
+    'node-name': 'disk',
     'writable': True,
-    'bitmap': 'bitmap0'
+    'bitmaps': ['bitmap0']
 })
 
 p = iotests.QemuIoInteractive('-f', 'raw', nbd_uri)
