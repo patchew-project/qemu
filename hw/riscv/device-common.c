@@ -33,7 +33,8 @@ DeviceState *riscv_create_platform_bus(DeviceState *irqchip,
     SysBusDevice *sysbus;
 
     dev = qdev_new(TYPE_PLATFORM_BUS_DEVICE);
-    dev->id = g_strdup(TYPE_PLATFORM_BUS_DEVICE);
+    object_property_add_child(qdev_get_machine(), TYPE_PLATFORM_BUS_DEVICE,
+                              OBJECT(dev));
     qdev_prop_set_uint32(dev, "num_irqs", platform_bus_num_irqs);
     qdev_prop_set_uint32(dev, "mmio_size", platform_bus_mem->size);
     sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
