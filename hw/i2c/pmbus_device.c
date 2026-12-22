@@ -1757,7 +1757,7 @@ static int pmbus_write_data(SMBusDevice *smd, uint8_t *buf, uint8_t len)
 
     case PMBUS_STATUS_VOUT:               /* R/W byte */
         if (pmdev->pages[index].page_flags & PB_HAS_VOUT) {
-            pmdev->pages[index].status_vout = pmbus_receive8(pmdev);
+            pmdev->pages[index].status_vout &= ~pmbus_receive8(pmdev);
         } else {
             goto passthrough;
         }
@@ -1765,34 +1765,34 @@ static int pmbus_write_data(SMBusDevice *smd, uint8_t *buf, uint8_t len)
 
     case PMBUS_STATUS_IOUT:               /* R/W byte */
         if (pmdev->pages[index].page_flags & PB_HAS_IOUT) {
-            pmdev->pages[index].status_iout = pmbus_receive8(pmdev);
+            pmdev->pages[index].status_iout &= ~pmbus_receive8(pmdev);
         } else {
             goto passthrough;
         }
         break;
 
     case PMBUS_STATUS_INPUT:              /* R/W byte */
-        pmdev->pages[index].status_input = pmbus_receive8(pmdev);
+        pmdev->pages[index].status_input &= ~pmbus_receive8(pmdev);
         break;
 
     case PMBUS_STATUS_TEMPERATURE:        /* R/W byte */
         if (pmdev->pages[index].page_flags & PB_HAS_TEMPERATURE) {
-            pmdev->pages[index].status_temperature = pmbus_receive8(pmdev);
+            pmdev->pages[index].status_temperature &= ~pmbus_receive8(pmdev);
         } else {
             goto passthrough;
         }
         break;
 
     case PMBUS_STATUS_CML:                /* R/W byte */
-        pmdev->pages[index].status_cml = pmbus_receive8(pmdev);
+        pmdev->pages[index].status_cml &= ~pmbus_receive8(pmdev);
         break;
 
     case PMBUS_STATUS_OTHER:              /* R/W byte */
-        pmdev->pages[index].status_other = pmbus_receive8(pmdev);
+        pmdev->pages[index].status_other &= ~pmbus_receive8(pmdev);
         break;
 
     case PMBUS_STATUS_MFR_SPECIFIC:        /* R/W byte */
-        pmdev->pages[index].status_mfr_specific = pmbus_receive8(pmdev);
+        pmdev->pages[index].status_mfr_specific &= ~pmbus_receive8(pmdev);
         break;
 
     case PMBUS_STATUS_FANS_1_2:           /* R/W byte */

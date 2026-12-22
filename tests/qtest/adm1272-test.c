@@ -426,6 +426,34 @@ static void test_voltage_faults(void *obj, void *data, QGuestAllocator *alloc)
 
 }
 
+/* test that writing a STATUS register only clears the bits written as 1 */
+static void test_status_write(void *obj, void *data, QGuestAllocator *alloc)
+{
+    QI2CDevice *i2cdev = (QI2CDevice *)obj;
+    uint8_t i2c_byte;
+
+    i2c_set8(i2cdev, PMBUS_CLEAR_FAULTS, 0);
+
+    /* selecting an invalid page raises a CML fault */
+    i2c_set8(i2cdev, PMBUS_PAGE, 1);
+    i2c_byte = i2c_get8(i2cdev, PMBUS_STATUS_CML);
+    g_assert_cmphex(i2c_byte, ==, PB_CML_FAULT_INVALID_CMD);
+
+    /* a bit written as 0 is unchanged */
+    i2c_set8(i2cdev, PMBUS_STATUS_CML, PB_CML_FAULT_INVALID_DATA);
+    i2c_byte = i2c_get8(i2cdev, PMBUS_STATUS_CML);
+    g_assert_cmphex(i2c_byte, ==, PB_CML_FAULT_INVALID_CMD);
+
+    /* a bit written as 1 is cleared */
+    i2c_set8(i2cdev, PMBUS_STATUS_CML, PB_CML_FAULT_INVALID_CMD);
+    i2c_byte = i2c_get8(i2cdev, PMBUS_STATUS_CML);
+    g_assert_cmphex(i2c_byte, ==, 0);
+
+    i2c_set8(i2cdev, PMBUS_STATUS_OTHER, 1);
+    i2c_byte = i2c_get8(i2cdev, PMBUS_STATUS_OTHER);
+    g_assert_cmphex(i2c_byte, ==, 0);
+}
+
 static void adm1272_register_nodes(void)
 {
     QOSGraphEdgeOptions opts = {
@@ -441,5 +469,6 @@ static void adm1272_register_nodes(void)
     qos_add_test("test_rw_regs", "adm1272", test_rw_regs, NULL);
     qos_add_test("test_ro_regs", "adm1272", test_ro_regs, NULL);
     qos_add_test("test_ov_faults", "adm1272", test_voltage_faults, NULL);
+    qos_add_test("test_status_write", "adm1272", test_status_write, NULL);
 }
 libqos_init(adm1272_register_nodes);
