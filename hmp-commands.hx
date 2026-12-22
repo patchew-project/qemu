@@ -1378,14 +1378,14 @@ ERST
     {
         .name       = "hostfwd_add",
         .args_type  = "arg1:s,arg2:s?",
-        .params     = "[netdev_id] [tcp|udp|unix]:[[hostaddr]:hostport|hostpath]-[guestaddr]:guestport",
+        .params     = "[netdev_id] ([tcp|udp]:[hostaddr]:hostport|unix:hostpath)-[guestaddr]:guestport",
         .help       = "redirect TCP, UDP or UNIX connections from host to guest (requires -net user)",
         .cmd        = hmp_hostfwd_add,
     },
 #endif
 SRST
 ``hostfwd_add``
-  Redirect TCP or UDP connections from host to guest (requires -net user).
+  Redirect TCP, UDP or UNIX connections from host to guest (requires -net user).
 ERST
 
 #ifdef CONFIG_SLIRP
