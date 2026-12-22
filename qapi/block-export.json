@@ -77,25 +77,14 @@
   'allow-preconfig': true }
 
 ##
-# @BlockExportOptionsNbdBase:
-#     An NBD block export (common options shared between
-#     `nbd-server-add` and the NBD branch of `block-export-add`).
-#
-# @name: Export name.  If unspecified, the @device parameter is used
-#     as the export name.  (Since 2.12)
-#
-# @description: Free-form description of the export, up to 4096 bytes.
-#     (Since 5.0)
-#
-# Since: 5.0
-##
-{ 'struct': 'BlockExportOptionsNbdBase',
-  'data': { '*name': 'str', '*description': 'str' } }
-
-##
 # @BlockExportOptionsNbd:
 #     An NBD block export (distinct options used in the NBD branch of
 #     `block-export-add`).
+#
+# @name: Export name.  If unspecified, the @device parameter is used
+#     as the export name.
+#
+# @description: Free-form description of the export, up to 4096 bytes.
 #
 # @bitmaps: Also export each of the named dirty bitmaps reachable from
 #     @device, so the NBD client can use NBD_OPT_SET_META_CONTEXT with
@@ -111,8 +100,8 @@
 # Since: 5.2
 ##
 { 'struct': 'BlockExportOptionsNbd',
-  'base': 'BlockExportOptionsNbdBase',
-  'data': { '*bitmaps': ['BlockDirtyBitmapOrStr'],
+  'data': { '*name': 'str', '*description': 'str',
+            '*bitmaps': ['BlockDirtyBitmapOrStr'],
             '*allocation-depth': 'bool' } }
 
 ##
