@@ -770,18 +770,6 @@ static int slirp_hostfwd(SlirpState *s, const char *redir_str, Error **errp)
             goto fail_syntax;
         }
 
-        struct stat st;
-        if (stat(buf, &st) == 0) {
-            if (!S_ISSOCK(st.st_mode)) {
-                fail_reason = "file exists and it's not unix socket";
-                goto fail_syntax;
-            }
-
-            if (unlink(buf) < 0) {
-                error_setg_errno(errp, errno, "Failed to unlink '%s'", buf);
-                return -1;
-            }
-        }
         host_addr.un.sun_family = AF_UNIX;
         memcpy(host_addr.un.sun_path, buf, path_len);
         host_addr_size = sizeof(host_addr.un);
@@ -831,6 +819,27 @@ static int slirp_hostfwd(SlirpState *s, const char *redir_str, Error **errp)
         goto fail_syntax;
     }
     guest_addr.sin_port = htons(guest_port);
+
+#if !defined(WIN32) && SLIRP_CHECK_VERSION(4, 7, 0)
+    if (is_unix) {
+        struct stat st;
+
+        if (stat(host_addr.un.sun_path, &st) == 0) {
+            if (!S_ISSOCK(st.st_mode)) {
+                error_setg(errp, "Could not set up host forwarding rule '%s': "
+                           "file exists and it's not unix socket", redir_str);
+                return -1;
+            }
+            if (unlink(host_addr.un.sun_path) < 0) {
+                error_setg_errno(errp, errno,
+                                 "Could not set up host forwarding rule '%s': "
+                                 "Failed to unlink '%s'", redir_str,
+                                 host_addr.un.sun_path);
+                return -1;
+            }
+        }
+    }
+#endif
 
     errno = 0;
 #if SLIRP_CHECK_VERSION(4, 5, 0)
