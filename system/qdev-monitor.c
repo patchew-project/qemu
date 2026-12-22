@@ -424,6 +424,7 @@ static DeviceState *qbus_find_dev(BusState *bus, char *elem)
      *   (1) instance id, if present
      *   (2) driver name
      *   (3) driver alias, if present
+     *   (4) QOM child name
      */
     QTAILQ_FOREACH(kid, &bus->children, sibling) {
         DeviceState *dev = kid->child;
@@ -443,6 +444,14 @@ static DeviceState *qbus_find_dev(BusState *bus, char *elem)
 
         if (qdev_class_has_alias(dc) &&
             strcmp(qdev_class_get_alias(dc), elem) == 0) {
+            return dev;
+        }
+    }
+    QTAILQ_FOREACH(kid, &bus->children, sibling) {
+        DeviceState *dev = kid->child;
+
+        if (g_strcmp0(object_get_canonical_path_component(OBJECT(dev)),
+                      elem) == 0) {
             return dev;
         }
     }

@@ -466,6 +466,22 @@ static void test_fifo_mode(gconstpointer data)
     qtest_quit(qts);
 }
 
+/* A bus= path element can be the QOM child name of a device */
+static void test_bus_path(void)
+{
+    QTestState *qts = qtest_init("-machine npcm750-evb "
+                                 "-device tmp105,id=t,address=0x42,"
+                                 "bus=/smbus[3]/i2c-bus");
+    QDict *rsp = qtest_qmp(qts, "{ 'execute': 'qom-get', 'arguments': {"
+                                "'path': '/machine/peripheral/t', "
+                                "'property': 'parent_bus' } }");
+
+    g_assert_cmpstr(qdict_get_str(rsp, "return"), ==,
+                    "/machine/soc/smbus[3]/i2c-bus");
+    qobject_unref(rsp);
+    qtest_quit(qts);
+}
+
 static void smbus_add_test(const char *name, int index, GTestDataFunc fn)
 {
     g_autofree char *full_name = g_strdup_printf(
@@ -480,6 +496,8 @@ int main(int argc, char **argv)
 
     g_test_init(&argc, &argv, NULL);
     g_test_set_nonfatal_assertions();
+
+    qtest_add_func("npcm7xx_smbus/bus_path", test_bus_path);
 
     for (i = 0; i < NR_SMBUS_DEVICES; ++i) {
         add_test(disable_bus, i);
