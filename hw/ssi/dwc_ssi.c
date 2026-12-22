@@ -424,25 +424,20 @@ static uint32_t dwc_ssi_send_frame(DwcSsiState *s,
                                    uint32_t tx)
 {
     uint32_t mask = dwc_ssi_frame_masked(s);
-    uint32_t rx;
+    uint32_t dfs = FIELD_EX32(s->regs[R_CTRLR0], CTRLR0, DFS);
+    uint32_t frame_bytes = DIV_ROUND_UP(dfs + 1, 8);
+
+    uint32_t rx = 0;
 
     tx &= mask;
-
-    /*
-     * For frame widths greater than 8 bits, 8-bit device models such as
-     * m25p80 consume only the lower 8 bits; the upper bits are ignored.
-     */
-    if (mask > 0xff) {
-        qemu_log_mask(LOG_UNIMP,
-                      "%s: frames wider than 8 bits are passed to the "
-                      "bus as-is; 8-bit peripherals drop the high bits\n",
-                      DEVICE(s)->canonical_path);
-    }
 
     if (FIELD_EX32(s->regs[R_CTRLR0], CTRLR0, SRL)) {
         rx = tx;
     } else {
-        rx = ssi_transfer(s->spi, tx);
+        for (int i = frame_bytes - 1; i >= 0; i--) {
+            rx = (rx << 8) |
+                 (ssi_transfer(s->spi, (tx >> (i * 8)) & 0xff) & 0xff);
+        }
     }
 
     return rx & mask;
