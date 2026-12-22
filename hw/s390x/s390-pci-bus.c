@@ -1215,6 +1215,9 @@ static void s390_pcihost_plug(const HotplugHandler *hotplug_dev, DeviceState *de
             s390_pci_update_subordinate(pdev, s->bus_no);
         }
     } else if (object_dynamic_cast(OBJECT(dev), TYPE_PCI_DEVICE)) {
+        const char *target = dev->id;
+        g_autofree char *auto_target = NULL;
+
         pdev = PCI_DEVICE(dev);
 
         /*
@@ -1229,16 +1232,17 @@ static void s390_pcihost_plug(const HotplugHandler *hotplug_dev, DeviceState *de
             return;
         }
 
-        if (!dev->id) {
+        if (!target) {
             /* In the case the PCI device does not define an id */
-            /* we generate one based on the PCI address         */
-            dev->id = g_strdup_printf("auto_%02x:%02x.%01x",
-                                      pci_dev_bus_num(pdev),
-                                      PCI_SLOT(pdev->devfn),
-                                      PCI_FUNC(pdev->devfn));
+            /* we generate a target based on the PCI address    */
+            auto_target = g_strdup_printf("auto_%02x:%02x.%01x",
+                                          pci_dev_bus_num(pdev),
+                                          PCI_SLOT(pdev->devfn),
+                                          PCI_FUNC(pdev->devfn));
+            target = auto_target;
         }
 
-        pbdev = s390_pci_find_dev_by_target(s, dev->id);
+        pbdev = s390_pci_find_dev_by_target(s, target);
         if (!pbdev) {
             /*
              * VFs are automatically created by PF, and creating zpci for them
@@ -1250,7 +1254,7 @@ static void s390_pcihost_plug(const HotplugHandler *hotplug_dev, DeviceState *de
                 return;
             }
 
-            pbdev = s390_pci_device_new(s, dev->id, errp);
+            pbdev = s390_pci_device_new(s, target, errp);
             if (!pbdev) {
                 return;
             }
