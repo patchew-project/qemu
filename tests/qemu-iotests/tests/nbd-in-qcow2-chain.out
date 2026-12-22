@@ -14,8 +14,8 @@ Formatting 'TEST_DIR/t.IMGFMT.base', fmt=IMGFMT size=104857600
   "arguments": {"addr":{"type":"unix",
     "data":{"path":"SOCK_DIR/nbd"}}}}
 {"return": {}}
-{"execute":"nbd-server-add",
-  "arguments": {"device":"base","name":"base"}}
+{"execute":"block-export-add",
+  "arguments": {"type":"nbd","id":"base","node-name":"base"}}
 {"return": {}}
 
 === Adding explicit NBD client ===
@@ -24,8 +24,8 @@ Formatting 'TEST_DIR/t.IMGFMT.base', fmt=IMGFMT size=104857600
      "read-only":true, "export":"base",
      "server":{"type":"unix", "path":"SOCK_DIR/nbd"}}}
 {"return": {}}
-{"execute":"nbd-server-add",
-  "arguments": {"device":"client","name":"client"}}
+{"execute":"block-export-add",
+  "arguments": {"type":"nbd","id":"client","node-name":"client"}}
 {"return": {}}
 
 === Creating wrapper image ===
@@ -36,8 +36,8 @@ Formatting 'TEST_DIR/t.IMGFMT', fmt=IMGFMT size=104857600 backing_file=nbd+unix:
   "arguments": {"node-name":"wrap", "driver":"IMGFMT",
      "file":{"driver":"file", "filename":"TEST_DIR/t.IMGFMT"}}}
 {"return": {}}
-{"execute":"nbd-server-add",
-  "arguments": {"device":"wrap","name":"wrap"}}
+{"execute":"block-export-add",
+  "arguments": {"type":"nbd","id":"wrap","node-name":"wrap"}}
 {"return": {}}
 
 === Checking NBD server ===

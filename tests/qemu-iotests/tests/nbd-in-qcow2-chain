@@ -50,8 +50,8 @@ _send_qemu_cmd $QEMU_HANDLE '{"execute": "blockdev-add",
 _send_qemu_cmd $QEMU_HANDLE '{"execute":"nbd-server-start",
   "arguments": {"addr":{"type":"unix",
     "data":{"path":"'"$SOCK_DIR/nbd"'"}}}}' 'return'
-_send_qemu_cmd $QEMU_HANDLE '{"execute":"nbd-server-add",
-  "arguments": {"device":"base","name":"base"}}' 'return'
+_send_qemu_cmd $QEMU_HANDLE '{"execute":"block-export-add",
+  "arguments": {"type":"nbd","id":"base","node-name":"base"}}' 'return'
 
 echo
 echo "=== Adding explicit NBD client ==="
@@ -60,8 +60,8 @@ _send_qemu_cmd $QEMU_HANDLE '{"execute": "blockdev-add",
   "arguments": {"node-name":"client", "driver":"nbd",
      "read-only":true, "export":"base",
      "server":{"type":"unix", "path":"'"$SOCK_DIR/nbd"'"}}}' 'return'
-_send_qemu_cmd $QEMU_HANDLE '{"execute":"nbd-server-add",
-  "arguments": {"device":"client","name":"client"}}' 'return'
+_send_qemu_cmd $QEMU_HANDLE '{"execute":"block-export-add",
+  "arguments": {"type":"nbd","id":"client","node-name":"client"}}' 'return'
 
 echo
 echo "=== Creating wrapper image ==="
@@ -74,8 +74,8 @@ echo "=== Adding wrapper image with implicit client from qcow2 file ==="
 _send_qemu_cmd $QEMU_HANDLE '{"execute": "blockdev-add",
   "arguments": {"node-name":"wrap", "driver":"qcow2",
      "file":{"driver":"file", "filename":"'"$TEST_IMG"'"}}}' 'return'
-_send_qemu_cmd $QEMU_HANDLE '{"execute":"nbd-server-add",
-  "arguments": {"device":"wrap","name":"wrap"}}' 'return'
+_send_qemu_cmd $QEMU_HANDLE '{"execute":"block-export-add",
+  "arguments": {"type":"nbd","id":"wrap","node-name":"wrap"}}' 'return'
 
 echo
 echo "=== Checking NBD server ==="
