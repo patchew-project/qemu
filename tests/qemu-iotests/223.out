@@ -43,8 +43,8 @@ wrote 2097152/2097152 bytes at offset 2097152
 
 === Set up NBD with normal access ===
 
-{"execute":"nbd-server-add",
-  "arguments":{"device":"n"}}
+{"execute":"block-export-add",
+  "arguments":{"type":"nbd", "id":"n", "node-name":"n"}}
 {"error": {"class": "GenericError", "desc": "NBD server not running"}}
 {"execute":"nbd-server-start",
   "arguments":{"addr":{"type":"unix",
@@ -55,26 +55,28 @@ wrote 2097152/2097152 bytes at offset 2097152
     "data":{"path":"SOCK_DIR/nbd1"}}}}
 {"error": {"class": "GenericError", "desc": "NBD server already running"}}
 exports available: 0
-{"execute":"nbd-server-add",
-  "arguments":{"device":"n", "bitmap":"b"}}
+{"execute":"block-export-add",
+  "arguments":{"type":"nbd", "id":"n", "node-name":"n",
+    "bitmaps":["b"]}}
 {"return": {}}
-{"execute":"nbd-server-add",
-  "arguments":{"device":"nosuch"}}
-{"error": {"class": "GenericError", "desc": "Cannot find device='nosuch' nor node-name='nosuch'"}}
-{"execute":"nbd-server-add",
-  "arguments":{"device":"n"}}
+{"execute":"block-export-add",
+  "arguments":{"type":"nbd", "id":"nosuch", "node-name":"nosuch"}}
+{"error": {"class": "GenericError", "desc": "Cannot find device='' nor node-name='nosuch'"}}
+{"execute":"block-export-add",
+  "arguments":{"type":"nbd", "id":"n", "node-name":"n"}}
 {"error": {"class": "GenericError", "desc": "Block export id 'n' is already in use"}}
-{"execute":"nbd-server-add",
-  "arguments":{"device":"n", "name":"n2",
-  "bitmap":"b2"}}
+{"execute":"block-export-add",
+  "arguments":{"type":"nbd", "id":"n2", "name":"n2", "node-name":"n",
+  "bitmaps":["b2"]}}
 {"error": {"class": "GenericError", "desc": "Enabled bitmap 'b2' incompatible with readonly export"}}
-{"execute":"nbd-server-add",
-  "arguments":{"device":"n", "name":"n2",
-  "bitmap":"b3"}}
+{"execute":"block-export-add",
+  "arguments":{"type":"nbd", "id":"n2", "name":"n2", "node-name":"n",
+  "bitmaps":["b3"]}}
 {"error": {"class": "GenericError", "desc": "Bitmap 'b3' is not found"}}
-{"execute":"nbd-server-add",
-  "arguments":{"device":"n", "name":"n2", "writable":true,
-  "description":"some text", "bitmap":"b2"}}
+{"execute":"block-export-add",
+  "arguments":{"type":"nbd", "id":"n2", "name":"n2", "node-name":"n",
+  "writable":true,
+  "description":"some text", "bitmaps":["b2"]}}
 {"return": {}}
 {"execute":"block-export-add",
   "arguments":{"type": "nbd", "node-name":"n", "id":"n3", "name": "n3",
@@ -143,16 +145,16 @@ read 2097152/2097152 bytes at offset 2097152
 
 === End qemu NBD server ===
 
-{"execute":"nbd-server-remove",
-  "arguments":{"name":"n"}}
+{"execute":"block-export-del",
+  "arguments":{"id":"n"}}
 {"timestamp": {"seconds":  TIMESTAMP, "microseconds":  TIMESTAMP}, "event": "BLOCK_EXPORT_DELETED", "data": {"id": "n"}}
 {"return": {}}
-{"execute":"nbd-server-remove",
-  "arguments":{"name":"n2"}}
+{"execute":"block-export-del",
+  "arguments":{"id":"n2"}}
 {"timestamp": {"seconds":  TIMESTAMP, "microseconds":  TIMESTAMP}, "event": "BLOCK_EXPORT_DELETED", "data": {"id": "n2"}}
 {"return": {}}
-{"execute":"nbd-server-remove",
-  "arguments":{"name":"n2"}}
+{"execute":"block-export-del",
+  "arguments":{"id":"n2"}}
 {"error": {"class": "GenericError", "desc": "Export 'n2' is not found"}}
 {"execute":"nbd-server-stop"}
 {"timestamp": {"seconds":  TIMESTAMP, "microseconds":  TIMESTAMP}, "event": "BLOCK_EXPORT_DELETED", "data": {"id": "n3"}}
@@ -165,8 +167,8 @@ read 2097152/2097152 bytes at offset 2097152
 {"execute":"x-blockdev-set-iothread",
   "arguments":{"node-name":"n", "iothread":"io0"}}
 {"return": {}}
-{"execute":"nbd-server-add",
-  "arguments":{"device":"n"}}
+{"execute":"block-export-add",
+  "arguments":{"type":"nbd", "id":"n", "node-name":"n"}}
 {"error": {"class": "GenericError", "desc": "NBD server not running"}}
 {"execute":"nbd-server-start",
   "arguments":{"addr":{"type":"unix",
@@ -177,26 +179,28 @@ read 2097152/2097152 bytes at offset 2097152
     "data":{"path":"SOCK_DIR/nbd1"}}}}
 {"error": {"class": "GenericError", "desc": "NBD server already running"}}
 exports available: 0
-{"execute":"nbd-server-add",
-  "arguments":{"device":"n", "bitmap":"b"}}
+{"execute":"block-export-add",
+  "arguments":{"type":"nbd", "id":"n", "node-name":"n",
+    "bitmaps":["b"]}}
 {"return": {}}
-{"execute":"nbd-server-add",
-  "arguments":{"device":"nosuch"}}
-{"error": {"class": "GenericError", "desc": "Cannot find device='nosuch' nor node-name='nosuch'"}}
-{"execute":"nbd-server-add",
-  "arguments":{"device":"n"}}
+{"execute":"block-export-add",
+  "arguments":{"type":"nbd", "id":"nosuch", "node-name":"nosuch"}}
+{"error": {"class": "GenericError", "desc": "Cannot find device='' nor node-name='nosuch'"}}
+{"execute":"block-export-add",
+  "arguments":{"type":"nbd", "id":"n", "node-name":"n"}}
 {"error": {"class": "GenericError", "desc": "Block export id 'n' is already in use"}}
-{"execute":"nbd-server-add",
-  "arguments":{"device":"n", "name":"n2",
-  "bitmap":"b2"}}
+{"execute":"block-export-add",
+  "arguments":{"type":"nbd", "id":"n2", "name":"n2", "node-name":"n",
+  "bitmaps":["b2"]}}
 {"error": {"class": "GenericError", "desc": "Enabled bitmap 'b2' incompatible with readonly export"}}
-{"execute":"nbd-server-add",
-  "arguments":{"device":"n", "name":"n2",
-  "bitmap":"b3"}}
+{"execute":"block-export-add",
+  "arguments":{"type":"nbd", "id":"n2", "name":"n2", "node-name":"n",
+  "bitmaps":["b3"]}}
 {"error": {"class": "GenericError", "desc": "Bitmap 'b3' is not found"}}
-{"execute":"nbd-server-add",
-  "arguments":{"device":"n", "name":"n2", "writable":true,
-  "description":"some text", "bitmap":"b2"}}
+{"execute":"block-export-add",
+  "arguments":{"type":"nbd", "id":"n2", "name":"n2", "node-name":"n",
+  "writable":true,
+  "description":"some text", "bitmaps":["b2"]}}
 {"return": {}}
 {"execute":"block-export-add",
   "arguments":{"type": "nbd", "node-name":"n", "id":"n3", "name": "n3",
@@ -265,16 +269,16 @@ read 2097152/2097152 bytes at offset 2097152
 
 === End qemu NBD server ===
 
-{"execute":"nbd-server-remove",
-  "arguments":{"name":"n"}}
+{"execute":"block-export-del",
+  "arguments":{"id":"n"}}
 {"timestamp": {"seconds":  TIMESTAMP, "microseconds":  TIMESTAMP}, "event": "BLOCK_EXPORT_DELETED", "data": {"id": "n"}}
 {"return": {}}
-{"execute":"nbd-server-remove",
-  "arguments":{"name":"n2"}}
+{"execute":"block-export-del",
+  "arguments":{"id":"n2"}}
 {"timestamp": {"seconds":  TIMESTAMP, "microseconds":  TIMESTAMP}, "event": "BLOCK_EXPORT_DELETED", "data": {"id": "n2"}}
 {"return": {}}
-{"execute":"nbd-server-remove",
-  "arguments":{"name":"n2"}}
+{"execute":"block-export-del",
+  "arguments":{"id":"n2"}}
 {"error": {"class": "GenericError", "desc": "Export 'n2' is not found"}}
 {"execute":"nbd-server-stop"}
 {"timestamp": {"seconds":  TIMESTAMP, "microseconds":  TIMESTAMP}, "event": "BLOCK_EXPORT_DELETED", "data": {"id": "n3"}}
