@@ -26,6 +26,10 @@
 #include "hw/i386/kvm/clock.h"
 #include "exec/cpu-common.h"
 #include "qapi/error.h"
+#ifdef CONFIG_GVM
+#include "gvm-router.h"
+#include "system/gvm.h"
+#endif
 
 #include <linux/kvm.h>
 #include "qom/object.h"
@@ -190,6 +194,28 @@ static void kvmclock_vm_state_change(void *opaque, bool running,
         s->clock_valid = false;
 
         data.clock = s->clock;
+
+#ifdef CONFIG_GVM
+        /*
+         * Use the BSP's KVM clock as the reference and approximate
+         * the one-way delay as half the round-trip time.
+         */
+        if (gvm_is_ap()) {
+            struct timespec begin_ts, end_ts;
+            uint64_t bsp_clock = 0;
+            uint64_t rtt;
+
+            clock_gettime(CLOCK_MONOTONIC, &begin_ts);
+            gvm_router_fetch_kvmclock(&bsp_clock);
+            clock_gettime(CLOCK_MONOTONIC, &end_ts);
+            rtt = (end_ts.tv_sec - begin_ts.tv_sec) * 1000000000ULL +
+                  end_ts.tv_nsec - begin_ts.tv_nsec;
+            bsp_clock += rtt / 2;
+            s->clock = bsp_clock;
+            data.clock = bsp_clock;
+        }
+#endif
+
         ret = kvm_vm_ioctl(kvm_state, KVM_SET_CLOCK, &data);
         if (ret < 0) {
             fprintf(stderr, "KVM_SET_CLOCK failed: %s\n", strerror(-ret));

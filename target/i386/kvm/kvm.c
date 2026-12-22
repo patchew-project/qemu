@@ -13,6 +13,10 @@
  */
 
 #include "qemu/osdep.h"
+#ifdef CONFIG_GVM
+#include "system/gvm.h"
+#include "gvm-router.h"
+#endif
 #include "qapi/qapi-events-run-state.h"
 #include "qapi/qapi-type-infos-common.h"
 #include "qapi/qapi-type-infos-run-state.h"
@@ -3634,6 +3638,14 @@ int kvm_arch_init(MachineState *ms, KVMState *s)
         }
     }
 
+#ifdef CONFIG_GVM
+    if (gvm_enabled()) {
+        ret = gvm_kvm_enable_irq_forwarding();
+        if (ret < 0) {
+            return ret;
+        }
+    }
+#endif
     first = false;
     return 0;
 }
@@ -6608,8 +6620,22 @@ int kvm_arch_handle_exit(CPUState *cs, struct kvm_run *run)
     case KVM_EXIT_HYPERV:
         ret = kvm_hv_handle_exit(cpu, &run->hyperv);
         break;
+#ifdef CONFIG_GVM
+    case KVM_EXIT_DSM_IRQ_FORWARD:
+    case KVM_EXIT_DSM_APIC_BASE:
+        if (!gvm_enabled()) {
+            error_report("Unexpected DSM IRQ forwarding exit");
+            return -EINVAL;
+        }
+        return gvm_router_handle_irq(run);
+#endif
     case KVM_EXIT_IOAPIC_EOI:
         ioapic_eoi_broadcast(run->eoi.vector);
+#ifdef CONFIG_GVM
+        if (gvm_is_ap()) {
+            gvm_router_forward_eoi(run->eoi.vector);
+        }
+#endif
         ret = 0;
         break;
     case KVM_EXIT_X86_BUS_LOCK:

@@ -3675,6 +3675,8 @@ GiantVM
 M: Muliang Shou <muliang.shou@sjtu.edu.cn>
 M: Lingling Liu <liulingling@sjtu.edu.cn>
 S: Maintained
+F: gvm-router.c
+F: gvm-router.h
 F: include/system/gvm.h
 F: system/gvm.c
 

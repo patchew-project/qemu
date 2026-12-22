@@ -66,6 +66,11 @@
 #include "ui/console.h"
 
 #include "trace.h"
+#ifdef CONFIG_GVM
+#include "system/kvm.h"
+#include "gvm-router.h"
+#include "system/gvm.h"
+#endif
 
 static NotifierList exit_notifiers =
     NOTIFIER_LIST_INITIALIZER(exit_notifiers);
@@ -878,6 +883,12 @@ void qemu_system_reset_request(ShutdownCause reason)
     } else {
         reset_requested = reason;
     }
+#ifdef CONFIG_GVM
+    gvm_wake_remote_cpus();
+    if (gvm_is_bsp()) {
+        gvm_router_forward_reset();
+    }
+#endif
     cpu_stop_current();
     qemu_notify_event();
 }
@@ -977,6 +988,12 @@ void qemu_system_shutdown_request(ShutdownCause reason)
     if (reason == SHUTDOWN_CAUSE_HOST_QMP_QUIT) {
         force_shutdown = true;
     }
+#ifdef CONFIG_GVM
+    gvm_wake_remote_cpus();
+    if (gvm_is_bsp()) {
+        gvm_router_forward_shutdown();
+    }
+#endif
     qemu_notify_event();
 }
 
@@ -1029,6 +1046,16 @@ static bool main_loop_should_exit(int *status)
     request = qemu_shutdown_requested();
     if (request) {
         qemu_kill_report();
+#ifdef CONFIG_GVM
+        if (gvm_enabled() && request == SHUTDOWN_CAUSE_HOST_SIGNAL) {
+            /* Signal handlers cannot take the router or remote-CPU locks. */
+            shutdown_requested = request;
+            gvm_wake_remote_cpus();
+            if (gvm_is_bsp()) {
+                gvm_router_forward_shutdown();
+            }
+        }
+#endif
         qemu_system_shutdown(request);
         if (shutdown_action == SHUTDOWN_ACTION_PAUSE) {
             vm_stop(RUN_STATE_SHUTDOWN);
@@ -1158,6 +1185,11 @@ void qemu_cleanup(int status)
     vm_shutdown();
     replay_finish();
 
+#ifdef CONFIG_GVM
+    /* Join router workers before device and memory teardown. */
+    gvm_router_stop();
+#endif
+
     /*
      * We must cancel all block jobs while the block layer is drained,
      * or cancelling will be affected by throttling and thus may block
@@ -1179,5 +1211,11 @@ void qemu_cleanup(int status)
     qemu_chr_cleanup();
     qemu_display_cleanup();
     user_creatable_cleanup();
+#ifdef CONFIG_GVM
+    /* Device/backend cleanup can still inject IRQs or update KVM mappings. */
+    if (kvm_enabled() && gvm_enabled()) {
+        kvm_close();
+    }
+#endif
     /* TODO: unref root container, check all devices are ok */
 }

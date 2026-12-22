@@ -57,6 +57,11 @@
 
 #include "hw/core/boards.h"
 #include "system/stats.h"
+#ifdef CONFIG_GVM
+#include "hw/core/cpu.h"
+#include "gvm-router.h"
+#include "system/gvm.h"
+#endif
 
 /* This check must be after config-host.h is included */
 #ifdef CONFIG_EVENTFD
@@ -2215,6 +2220,11 @@ void kvm_irqchip_commit_routes(KVMState *s)
 
     s->irq_routes->flags = 0;
     trace_kvm_irqchip_commit_routes();
+#ifdef CONFIG_GVM
+    if (gvm_router_is_ready() && gvm_is_bsp()) {
+        gvm_router_forward_irq_routes(s->irq_routes);
+    }
+#endif
     ret = kvm_vm_ioctl(s, KVM_SET_GSI_ROUTING, s->irq_routes);
     assert(ret == 0);
 }
@@ -3138,11 +3148,34 @@ void kvm_set_sigmask_len(KVMState *s, unsigned int sigmask_len)
     s->sigmask_len = sigmask_len;
 }
 
+#ifdef CONFIG_GVM
+static void kvm_gvm_flush_remote_coalesced_io(void)
+{
+    struct kvm_coalesced_mmio_ring *ring = kvm_state->coalesced_mmio_ring;
+
+    if (ring && ring->first != ring->last) {
+        /* Serialize the shared ring consumer, as for local MMIO dispatch. */
+        bql_lock();
+        kvm_flush_coalesced_mmio_buffer();
+        bql_unlock();
+    }
+}
+#endif
+
 static void kvm_handle_io(uint16_t port, MemTxAttrs attrs, void *data, int direction,
                           int size, uint32_t count)
 {
     int i;
     uint8_t *ptr = data;
+
+#ifdef CONFIG_GVM
+    if (gvm_is_ap()) {
+        kvm_gvm_flush_remote_coalesced_io();
+        gvm_router_forward_pio(port, attrs, data, direction, size, count,
+                               false);
+        return;
+    }
+#endif
 
     for (i = 0; i < count; i++) {
         address_space_rw(&address_space_io, port, attrs,
@@ -3150,6 +3183,13 @@ static void kvm_handle_io(uint16_t port, MemTxAttrs attrs, void *data, int direc
                          direction == KVM_EXIT_IO_OUT);
         ptr += size;
     }
+
+#ifdef CONFIG_GVM
+    if (gvm_enabled() && direction == KVM_EXIT_IO_OUT) {
+        gvm_router_forward_pio(port, attrs, data, direction, size, count,
+                               true);
+    }
+#endif
 }
 
 static int kvm_handle_internal_error(CPUState *cpu, struct kvm_run *run)
@@ -3196,6 +3236,10 @@ void kvm_flush_coalesced_mmio_buffer(void)
             if (ent->len > sizeof(ent->data)) {
                 warn_report("coalesced MMIO entry has invalid len %u",
                             ent->len);
+#ifdef CONFIG_GVM
+            } else if (gvm_is_ap()) {
+                gvm_router_forward_coalesced_io(ent);
+#endif
             } else {
                 as = ent->pio == 1 ? &address_space_io : &address_space_memory;
                 address_space_write(as, ent->phys_addr, MEMTXATTRS_UNSPECIFIED,
@@ -3543,6 +3587,16 @@ int kvm_cpu_exec(CPUState *cpu)
             ret = 0;
             break;
         case KVM_EXIT_MMIO:
+#ifdef CONFIG_GVM
+            if (gvm_is_ap()) {
+                kvm_gvm_flush_remote_coalesced_io();
+                gvm_router_forward_mmio(run->mmio.phys_addr, attrs,
+                                        run->mmio.data, run->mmio.len,
+                                        run->mmio.is_write);
+                ret = 0;
+                break;
+            }
+#endif
             /* Called outside BQL */
             address_space_rw(&address_space_memory,
                              run->mmio.phys_addr, attrs,
@@ -3555,6 +3609,13 @@ int kvm_cpu_exec(CPUState *cpu)
             ret = EXCP_INTERRUPT;
             break;
         case KVM_EXIT_SHUTDOWN:
+#ifdef CONFIG_GVM
+            if (gvm_enabled()) {
+                cpu_stop_current();
+                ret = 0;
+                break;
+            }
+#endif
             qemu_system_reset_request(SHUTDOWN_CAUSE_GUEST_RESET);
             ret = EXCP_INTERRUPT;
             break;

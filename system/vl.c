@@ -146,6 +146,7 @@
 #include "memory-internal.h"
 #ifdef CONFIG_GVM
 #include "system/gvm.h"
+#include "gvm-router.h"
 #endif
 
 #define MAX_VIRTIO_CONSOLES 1
@@ -2842,6 +2843,10 @@ void qmp_x_exit_preconfig(Error **errp)
     if (replay_mode != REPLAY_MODE_NONE) {
         replay_vmstate_init();
     }
+
+#ifdef CONFIG_GVM
+    gvm_router_start();
+#endif
 
     if (incoming) {
         Error *local_err = NULL;

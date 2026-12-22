@@ -30,4 +30,14 @@ static inline bool gvm_cpu_is_local(int index)
             index < ms->local_cpu_start_index + ms->local_cpus);
 }
 
+static inline bool gvm_is_bsp(void)
+{
+    return gvm_enabled() && current_machine->local_cpu_start_index == 0;
+}
+
+static inline bool gvm_is_ap(void)
+{
+    return gvm_enabled() && current_machine->local_cpu_start_index != 0;
+}
+
 #endif /* SYSTEM_GVM_H */

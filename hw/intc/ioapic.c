@@ -37,6 +37,10 @@
 #include "hw/i386/x86-iommu.h"
 #include "trace.h"
 
+#ifdef CONFIG_GVM
+#include "gvm-router.h"
+#include "system/gvm.h"
+#endif
 
 #if defined(CONFIG_KVM) || defined(CONFIG_MSHV)
 #define ACCEL_GSI_IRQFD_POSSIBLE
@@ -133,6 +137,14 @@ static void ioapic_service(IOAPICCommonState *s)
                     } else {
                         kvm_set_irq(kvm_state, i, 1);
                     }
+#ifdef CONFIG_GVM
+                    if (gvm_is_bsp() && gvm_router_is_ready()) {
+                        gvm_router_forward_ioapic_irq(i, 1);
+                        if (info.trig_mode == IOAPIC_TRIGGER_EDGE) {
+                            gvm_router_forward_ioapic_irq(i, 0);
+                        }
+                    }
+#endif
                     continue;
                 }
 #endif

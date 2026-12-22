@@ -14,6 +14,9 @@
 #include "exec/target_page.h"
 #include "system/system.h"
 #include "system/cpus.h"
+#ifdef CONFIG_GVM
+#include "system/gvm.h"
+#endif
 #include "system/hw_accel.h"
 #include "system/kvm.h"
 #include "system/whpx.h"
@@ -669,7 +672,21 @@ static void vapic_write(void *opaque, hwaddr addr, uint64_t data,
         return;
     }
 
+#ifdef CONFIG_GVM
+    if (gvm_cpu_is_local(current_cpu->cpu_index)) {
+        cpu_synchronize_state(current_cpu);
+    } else {
+        CPUState *cs;
+
+        CPU_FOREACH(cs) {
+            if (gvm_cpu_is_local(cs->cpu_index)) {
+                cpu_synchronize_state(cs);
+            }
+        }
+    }
+#else
     cpu_synchronize_state(current_cpu);
+#endif
     cpu = X86_CPU(current_cpu);
     env = &cpu->env;
 
