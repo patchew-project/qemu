@@ -177,12 +177,11 @@ static void add_fdt_node(SysBusDevice *sbdev, void *opaque)
     exit(1);
 }
 
-void platform_bus_add_all_fdt_nodes(void *fdt, const char *intc, hwaddr addr,
+void platform_bus_add_all_fdt_nodes(void *fdt, PlatformBusDevice *pbus,
+                                    const char *intc, hwaddr addr,
                                     hwaddr bus_size, int irq_start)
 {
     const char platcomp[] = "qemu,platform\0simple-bus";
-    PlatformBusDevice *pbus;
-    DeviceState *dev;
     gchar *node;
 
     assert(fdt);
@@ -201,9 +200,6 @@ void platform_bus_add_all_fdt_nodes(void *fdt, const char *intc, hwaddr addr,
     qemu_fdt_setprop_cells(fdt, node, "ranges", 0, addr >> 32, addr, bus_size);
 
     qemu_fdt_setprop_phandle(fdt, node, "interrupt-parent", intc);
-
-    dev = qdev_find_recursive(sysbus_get_default(), TYPE_PLATFORM_BUS_DEVICE);
-    pbus = PLATFORM_BUS_DEVICE(dev);
 
     PlatformBusFDTData data = {
         .fdt = fdt,

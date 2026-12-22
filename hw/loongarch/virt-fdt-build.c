@@ -7,6 +7,7 @@
 #include "qemu/guest-random.h"
 #include <libfdt.h>
 #include "hw/acpi/generic_event_device.h"
+#include "hw/core/platform-bus.h"
 #include "hw/core/sysbus-fdt.h"
 #include "hw/intc/loongarch_extioi.h"
 #include "hw/core/loader.h"
@@ -579,7 +580,9 @@ void virt_fdt_setup(LoongArchVirtMachineState *lvms)
 
     fdt_add_rtc_node(lvms, &pch_pic_phandle);
     fdt_add_ged_reset(lvms);
-    platform_bus_add_all_fdt_nodes(machine->fdt, "/platic",
+    platform_bus_add_all_fdt_nodes(machine->fdt,
+                                   PLATFORM_BUS_DEVICE(lvms->platform_bus_dev),
+                                   "/platic",
                                    VIRT_PLATFORM_BUS_BASEADDRESS,
                                    VIRT_PLATFORM_BUS_SIZE,
                                    VIRT_PLATFORM_BUS_IRQ);

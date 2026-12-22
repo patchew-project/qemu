@@ -272,7 +272,9 @@ static void create_fdt_sockets(RISCVServerRefMachineState *s,
     }
 
     aplic_name = riscv_fdt_get_aplic_nodename(memmap[RVSERVER_APLIC_S].base);
-    platform_bus_add_all_fdt_nodes(ms->fdt, aplic_name,
+    platform_bus_add_all_fdt_nodes(ms->fdt,
+                                   PLATFORM_BUS_DEVICE(s->platform_bus_dev),
+                                   aplic_name,
                                    memmap[RVSERVER_PLATFORM_BUS].base,
                                    memmap[RVSERVER_PLATFORM_BUS].size,
                                    RVSERVER_PLATFORM_BUS_IRQ);

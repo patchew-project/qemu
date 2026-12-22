@@ -184,7 +184,9 @@ static void create_fdt_socket_plic(RISCVVirtState *s,
                           numa_enabled, socket);
 
     if (!socket) {
-        platform_bus_add_all_fdt_nodes(ms->fdt, plic_name,
+        platform_bus_add_all_fdt_nodes(ms->fdt,
+                                       PLATFORM_BUS_DEVICE(s->platform_bus_dev),
+                                       plic_name,
                                        s->memmap[VIRT_PLATFORM_BUS].base,
                                        s->memmap[VIRT_PLATFORM_BUS].size,
                                        VIRT_PLATFORM_BUS_IRQ);
@@ -346,7 +348,9 @@ static void create_fdt_sockets(RISCVVirtState *s,
     if (s->aia_type != VIRT_AIA_TYPE_NONE) {
         g_autofree char *aplic_name =
             riscv_fdt_get_aplic_nodename(s->memmap[VIRT_APLIC_S].base);
-        platform_bus_add_all_fdt_nodes(ms->fdt, aplic_name,
+        platform_bus_add_all_fdt_nodes(ms->fdt,
+                                       PLATFORM_BUS_DEVICE(s->platform_bus_dev),
+                                       aplic_name,
                                        s->memmap[VIRT_PLATFORM_BUS].base,
                                        s->memmap[VIRT_PLATFORM_BUS].size,
                                        VIRT_PLATFORM_BUS_IRQ);

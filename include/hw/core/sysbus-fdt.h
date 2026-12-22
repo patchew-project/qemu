@@ -25,13 +25,15 @@
 #define HW_ARM_SYSBUS_FDT_H
 
 #include "exec/hwaddr.h"
+#include "hw/core/platform-bus.h"
 
 /**
  * platform_bus_add_all_fdt_nodes - create all the platform bus nodes
  *
  * builds the parent platform bus node and all the nodes of dynamic
- * sysbus devices attached to it.
+ * sysbus devices attached to @pbus.
  */
-void platform_bus_add_all_fdt_nodes(void *fdt, const char *intc, hwaddr addr,
+void platform_bus_add_all_fdt_nodes(void *fdt, PlatformBusDevice *pbus,
+                                    const char *intc, hwaddr addr,
                                     hwaddr bus_size, int irq_start);
 #endif
