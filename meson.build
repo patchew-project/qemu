@@ -3474,7 +3474,7 @@ genh += custom_target('config-poison.h',
                       input: [target_configs_h],
                       output: 'config-poison.h',
                       capture: true,
-                      command: [find_program('scripts/make-config-poison.sh'),
+                      command: [find_program('scripts/make-config-poison.py'),
                                 target_configs_h])
 
 if fdt_required.length() > 0
