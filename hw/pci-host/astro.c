@@ -459,11 +459,12 @@ static void elroy_pcihost_realize(DeviceState *dev, Error **errp)
     PCIHostState *phb = PCI_HOST_BRIDGE(dev);
     SysBusDevice *sbd = SYS_BUS_DEVICE(dev);
     Object *obj = OBJECT(s);
+    const char *name = object_get_canonical_path_component(obj);
     g_autofree char *elroy_mmio_name = NULL;
 
     /* Elroy config access from CPU.  */
     memory_region_init_io(&s->this_mem, obj, &elroy_chip_ops,
-                          s, dev->id, 0x2000);
+                          s, name, 0x2000);
 
     /* Elroy PCI config. */
     memory_region_init_io(&phb->conf_mem, obj,
@@ -478,7 +479,7 @@ static void elroy_pcihost_realize(DeviceState *dev, Error **errp)
                                 &phb->data_mem);
 
     /* Elroy PCI bus memory.  */
-    elroy_mmio_name = g_strdup_printf("%s-pci-mmio", dev->id);
+    elroy_mmio_name = g_strdup_printf("%s-pci-mmio", name);
     memory_region_init(&s->pci_mmio, obj, elroy_mmio_name, UINT64_MAX);
     memory_region_init_io(&s->pci_io, obj, &unassigned_io_ops, obj,
                             "pci-isa-mmio",
@@ -539,12 +540,13 @@ static void elroy_register_types(void)
 type_init(elroy_register_types)
 
 
-static ElroyState *elroy_init(int num)
+static ElroyState *elroy_init(AstroState *s, int num)
 {
+    g_autofree char *name = g_strdup_printf("elroy%d", num);
     DeviceState *dev;
 
     dev = qdev_new(TYPE_ELROY_PCI_HOST_BRIDGE);
-    dev->id = g_strdup_printf("elroy%d", num);
+    object_property_add_child(OBJECT(s), name, OBJECT(dev));
     sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
 
     return ELROY_PCI_HOST_BRIDGE(dev);
@@ -1037,7 +1039,7 @@ static void astro_realize(DeviceState *obj, Error **errp)
         addr_offset = astro_elroy_hpa_offset(s, i);
         rope = astro_elroy_rope_nr(s, i);
 
-        elroy = elroy_init(i);
+        elroy = elroy_init(s, i);
         s->elroy[i] = elroy;
         elroy->hpa = ASTRO_HPA + addr_offset;
         elroy->pci_bus_num = i;
