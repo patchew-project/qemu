@@ -381,35 +381,28 @@ void hmp_snapshot_delete_blkdev_internal(MonitorHMP *hmp, const QDict *qdict)
 static void nbd_server_add(const char *device, const char *name,
                            bool writable, Error **errp)
 {
-    NbdServerAddOptions options = {
-        .device         = (char *)device,
-        .name           = (char *)name,
-        .has_writable   = true,
-        .writable       = writable,
-    };
-    NbdServerAddOptions *arg = &options;
     BlockExport *export;
     BlockDriverState *bs;
     BlockBackend *on_eject_blk;
     BlockExportOptions *export_opts;
 
-    bs = bdrv_lookup_bs(arg->device, arg->device, errp);
+    bs = bdrv_lookup_bs(device, device, errp);
     if (!bs) {
         return;
     }
 
-    if (!arg->name) {
-        arg->name = g_strdup(arg->device);
+    if (!name) {
+        name = g_strdup(device);
     }
 
     export_opts = g_new(BlockExportOptions, 1);
     *export_opts = (BlockExportOptions) {
         .type                   = BLOCK_EXPORT_TYPE_NBD,
-        .id                     = g_strdup(arg->name),
+        .id                     = g_strdup(name),
         .node_name              = g_strdup(bdrv_get_node_name(bs)),
-        .has_writable           = arg->has_writable,
-        .writable               = arg->writable,
-        .u.nbd.name             = g_strdup(arg->name),
+        .has_writable           = true,
+        .writable               = writable,
+        .u.nbd.name             = g_strdup(name),
     };
 
     /*
@@ -431,7 +424,7 @@ static void nbd_server_add(const char *device, const char *name,
      * Remove the export when the named BlockBackend used for @device
      * goes away.
      */
-    on_eject_blk = blk_by_name(arg->device);
+    on_eject_blk = blk_by_name(device);
     if (on_eject_blk) {
         nbd_export_set_on_eject_blk(export, on_eject_blk);
     }
