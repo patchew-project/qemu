@@ -28,6 +28,7 @@
 #include "hw/intc/riscv_aclint.h"
 #include "hw/misc/tt_atlantis_prcm.h"
 #include "hw/rtc/ds1338.h"
+#include "hw/ssi/ssi.h"
 
 #include "system/system.h"
 #include "system/device_tree.h"
@@ -54,6 +55,8 @@ QEMU_BUILD_BUG_ON(TT_IMSIC_STRIDE != (0x1000 << TT_IMSIC_GUEST_BITS));
 #define ASCALON_CLUSTER_ID     0
 #define RCPU_CLUSTER_ID        1
 
+#define TT_FLASH_MODEL_DEFAULT "mx25l12833f"
+
 static const MemMapEntry tt_atlantis_memmap[] = {
     /* Keep sorted with :'<,'>!sort -g -k 4 */
     [TT_ATL_DDR_LO] =           { 0x00000000,    0x80000000 },
@@ -73,6 +76,7 @@ static const MemMapEntry tt_atlantis_memmap[] = {
     [TT_ATL_UART2] =            { 0xd4120000,       0x10000 },
     [TT_ATL_UART3] =            { 0xd4130000,       0x10000 },
     [TT_ATL_UART4] =            { 0xd4140000,       0x10000 },
+    [TT_ATL_QSPI] =             { 0xd6000000,       0x10000 },
     [TT_ATL_PRCM_PCIE] =        { 0xd8000000,         0x100 },
     [TT_ATL_PRCM_MM] =          { 0xdc000000,        0x1000 },
     [TT_ATL_PRCM_HSIO] =        { 0xe00c0000,         0x510 },
@@ -770,6 +774,8 @@ static void tt_atlantis_soc_init(Object *obj)
         object_initialize_child(obj, "i2c[*]", &s->i2c[i],
                                 TYPE_DESIGNWARE_I2C);
     }
+
+    object_initialize_child(obj, "qspi", &s->qspi, TYPE_DWC_SSI);
 }
 
 /*
@@ -806,6 +812,47 @@ static void create_device_alias(Object *obj, MemoryRegion *m, DeviceState *dev,
 {
     MemoryRegion *orig = sysbus_mmio_get_region(SYS_BUS_DEVICE(dev), 0);
     create_alias(obj, m, orig, size, base, name);
+}
+
+static bool tt_atlantis_qspi_realize(TTAtlantisSoCState *s, Error **errp)
+{
+    TTAscalonClusterState *ac = &s->ascalon;
+    TTRCPUClusterState *rc = &s->rcpu;
+    DeviceState *qspi = DEVICE(&s->qspi);
+    SysBusDevice *sbd = SYS_BUS_DEVICE(&s->qspi);
+    DeviceState *flash;
+    DriveInfo *di;
+    BusState *spi;
+
+    qdev_prop_set_uint32(qspi, "num-cs", 1);
+    qdev_prop_set_uint32(qspi, "fifo-depth", 256);
+    qdev_prop_set_uint32(qspi, "ser-reset", 0x1);
+    qdev_prop_set_bit(qspi, "ssienr-reset", true);
+
+    if (!sysbus_realize(sbd, errp)) {
+        return false;
+    }
+    memory_region_add_subregion(&ac->memory, ac->memmap[TT_ATL_QSPI].base,
+                                sysbus_mmio_get_region(sbd, 0));
+
+    spi = qdev_get_child_bus(qspi, "spi");
+    flash = qdev_new(TT_FLASH_MODEL_DEFAULT);
+    di = drive_get(IF_MTD, 0, 0);
+    if (di) {
+        qdev_prop_set_drive_err(flash, "drive", blk_by_legacy_dinfo(di),
+                                errp);
+    }
+    qdev_realize_and_unref(flash, spi, errp);
+    qdev_connect_gpio_out_named(qspi, "cs", 0,
+                                qdev_get_gpio_in_named(flash, SSI_GPIO_CS, 0));
+
+    if (s->has_rcpu) {
+        create_device_alias(OBJECT(s), &rc->memory, qspi,
+                            ac->memmap[TT_ATL_QSPI].size,
+                            rc->memmap[TT_ATL_QSPI].base, "tt-rcpu.qspi");
+    }
+
+    return true;
 }
 
 static void tt_atlantis_soc_realize(DeviceState *dev, Error **errp)
@@ -1000,6 +1047,11 @@ static void tt_atlantis_soc_realize(DeviceState *dev, Error **errp)
                                     sysbus_mmio_get_region(sbd, 0));
         sysbus_connect_irq(sbd, 0,
                            qdev_get_gpio_in(s->irqchip, TT_ATL_I2C0_IRQ + i));
+    }
+
+    /* QSPI and the boot NOR flash */
+    if (!tt_atlantis_qspi_realize(s, errp)) {
+        return;
     }
 }
 

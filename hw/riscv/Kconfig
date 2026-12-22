@@ -157,6 +157,8 @@ config TENSTORRENT
     select TMP105
     select CPU_CLUSTER
     select UNIMP
+    select SSI_M25P80
+    select DWC_SSI
 
 config XIANGSHAN_KUNMINGHU
     bool
