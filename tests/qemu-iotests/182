@@ -134,9 +134,11 @@ success_or_failure=y _send_qemu_cmd $QEMU_HANDLE \
 # reopening node0 unshared any (which it should not have), this will
 # fail (but it should not).
 success_or_failure=y _send_qemu_cmd $QEMU_HANDLE \
-    "{'execute': 'nbd-server-add',
+    "{'execute': 'block-export-add',
       'arguments': {
-          'device': 'node1'
+          'type': 'nbd',
+          'id': 'node1',
+          'node-name': 'node1'
       } }" \
     'return' \
     'error'

@@ -42,9 +42,11 @@ Formatting 'TEST_DIR/t.qcow2.overlay', fmt=qcow2 cluster_size=65536 extended_l2=
                   'path': 'SOCK_DIR/nbd.socket'
               } } } }
 {"return": {}}
-{'execute': 'nbd-server-add',
+{'execute': 'block-export-add',
       'arguments': {
-          'device': 'node1'
+          'type': 'nbd',
+          'id': 'node1',
+          'node-name': 'node1'
       } }
 {"return": {}}
 
