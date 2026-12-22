@@ -498,14 +498,30 @@ void hmp_nbd_server_add(MonitorHMP *hmp, const QDict *qdict)
     hmp_handle_error(hmp, local_err);
 }
 
+static void nbd_server_remove(const char *name,
+                              BlockExportRemoveMode mode,
+                              Error **errp)
+{
+    BlockExport *exp;
+
+    exp = blk_exp_find(name);
+    if (exp && exp->drv->type != BLOCK_EXPORT_TYPE_NBD) {
+        error_setg(errp, "Block export '%s' is not an NBD export", name);
+        return;
+    }
+
+    qmp_block_export_del(name, true, mode, errp);
+}
+
 void hmp_nbd_server_remove(MonitorHMP *hmp, const QDict *qdict)
 {
     const char *name = qdict_get_str(qdict, "name");
     bool force = qdict_get_try_bool(qdict, "force", false);
     Error *err = NULL;
 
-    /* Rely on BLOCK_EXPORT_REMOVE_MODE_SAFE being the default */
-    qmp_nbd_server_remove(name, force, BLOCK_EXPORT_REMOVE_MODE_HARD, &err);
+    nbd_server_remove(name,
+        force ? BLOCK_EXPORT_REMOVE_MODE_HARD : BLOCK_EXPORT_REMOVE_MODE_SAFE,
+        &err);
     hmp_handle_error(hmp, err);
 }
 
