@@ -521,6 +521,13 @@ static void riscv_cpu_update_cfg(RISCVCPU *cpu)
      * implemented those operations before being split into zaamo and zalrsc.
      */
     cpu->cfg.ext_ziccamoa = riscv_has_ext(&cpu->env, RVA) || cpu->cfg.ext_zaamo;
+
+    /*
+     * ziccamoc guarantees that main memory with cacheability and coherence PMAs
+     * actually support the amocas.q instruction, which is implemented by zacas,
+     * so gate ziccamoc on it.
+     */
+    cpu->cfg.ext_ziccamoc = cpu->cfg.ext_zacas;
 }
 
 static void riscv_cpu_validate_g(RISCVCPU *cpu)
