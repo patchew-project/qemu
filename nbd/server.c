@@ -95,9 +95,6 @@ struct NBDExport {
     QTAILQ_HEAD(, NBDClient) clients;
     QTAILQ_ENTRY(NBDExport) next;
 
-    BlockBackend *eject_notifier_blk;
-    Notifier eject_notifier;
-
     bool allocation_depth;
     BdrvDirtyBitmap **export_bitmaps;
     size_t nr_export_bitmaps;
@@ -1772,27 +1769,6 @@ static bool nbd_drained_poll(void *opaque)
     return false;
 }
 
-static void nbd_eject_notifier(Notifier *n, void *data)
-{
-    NBDExport *exp = container_of(n, NBDExport, eject_notifier);
-
-    assert(qemu_in_main_thread());
-
-    blk_exp_request_shutdown(&exp->common);
-}
-
-void nbd_export_set_on_eject_blk(BlockExport *exp, BlockBackend *blk)
-{
-    NBDExport *nbd_exp = container_of(exp, NBDExport, common);
-    assert(exp->drv == &blk_exp_nbd);
-    assert(nbd_exp->eject_notifier_blk == NULL);
-
-    blk_ref(blk);
-    nbd_exp->eject_notifier_blk = blk;
-    nbd_exp->eject_notifier.notify = nbd_eject_notifier;
-    blk_add_remove_bs_notifier(blk, &nbd_exp->eject_notifier);
-}
-
 static const BlockDevOps nbd_block_ops = {
     .drained_begin = nbd_drained_begin,
     .drained_end = nbd_drained_end,
@@ -2023,10 +1999,6 @@ static void nbd_export_delete(BlockExport *blk_exp)
     g_free(exp->description);
     exp->description = NULL;
 
-    if (exp->eject_notifier_blk) {
-        notifier_remove(&exp->eject_notifier);
-        blk_unref(exp->eject_notifier_blk);
-    }
     blk_remove_aio_context_notifier(exp->common.blk, blk_aio_attached,
                                     blk_aio_detach, exp);
     blk_set_disable_request_queuing(exp->common.blk, false);

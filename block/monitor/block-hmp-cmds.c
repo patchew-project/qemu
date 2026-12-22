@@ -383,7 +383,6 @@ static void nbd_server_add(const char *device, const char *name,
 {
     BlockExport *export;
     BlockDriverState *bs;
-    BlockBackend *on_eject_blk;
     BlockExportOptions *export_opts;
 
     bs = bdrv_lookup_bs(device, device, errp);
@@ -418,15 +417,6 @@ static void nbd_server_add(const char *device, const char *name,
     export = blk_exp_add(export_opts, errp);
     if (!export) {
         goto fail;
-    }
-
-    /*
-     * Remove the export when the named BlockBackend used for @device
-     * goes away.
-     */
-    on_eject_blk = blk_by_name(device);
-    if (on_eject_blk) {
-        nbd_export_set_on_eject_blk(export, on_eject_blk);
     }
 
 fail:
