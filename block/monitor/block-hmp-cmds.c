@@ -409,19 +409,8 @@ static void nbd_server_add(const char *device, const char *name,
         .node_name              = g_strdup(bdrv_get_node_name(bs)),
         .has_writable           = arg->has_writable,
         .writable               = arg->writable,
+        .u.nbd.name             = g_strdup(arg->name),
     };
-    QAPI_CLONE_MEMBERS(BlockExportOptionsNbdBase, &export_opts->u.nbd,
-                       qapi_NbdServerAddOptions_base(arg));
-    if (arg->bitmap) {
-        BlockDirtyBitmapOrStr *el = g_new(BlockDirtyBitmapOrStr, 1);
-
-        *el = (BlockDirtyBitmapOrStr) {
-            .type = QTYPE_QSTRING,
-            .u.local = g_strdup(arg->bitmap),
-        };
-        export_opts->u.nbd.has_bitmaps = true;
-        QAPI_LIST_PREPEND(export_opts->u.nbd.bitmaps, el);
-    }
 
     /*
      * Unlike block-export-add, this doesn't complain when a read-only
