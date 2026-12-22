@@ -1457,9 +1457,11 @@
 # @host: the host address to bind to.  Only types inet and unix are
 #     supported, the latter only with protocol tcp.  For type inet,
 #     host and port must be numeric.  An empty host means all host
-#     IPv4 addresses, and port "0" lets the host pick a free port.
-#     The optional members of InetSocketAddress and UnixSocketAddress
-#     are not supported, except for numeric.
+#     IPv4 addresses, and port "0" lets the host pick a free port,
+#     which @query-netdev-user-hostfwd reports if QEMU is built with
+#     libslirp 4.10 or later, and reports as "0" otherwise.  The
+#     optional members of InetSocketAddress and UnixSocketAddress are
+#     not supported, except for numeric.
 #
 #     A relative path of type unix is made absolute against the
 #     working directory of QEMU when the rule is added or removed.
@@ -1475,4 +1477,55 @@
   'data': { '*protocol': 'NetdevUserHostFwdProtocol',
             'host': 'SocketAddress',
             'guest': 'InetSocketAddressBase' },
+  'if': 'CONFIG_SLIRP' }
+
+##
+# @NetdevUserHostFwdInfo:
+#     Host forwarding rules of a user mode network backend.
+#
+# @id: the netdev id of the backend
+#
+# @hostfwd: the active host forwarding rules
+#
+# Since: 12.0
+##
+{ 'struct': 'NetdevUserHostFwdInfo',
+  'data': { 'id': 'str', 'hostfwd': ['NetdevUserHostFwd'] },
+  'if': 'CONFIG_SLIRP' }
+
+##
+# @query-netdev-user-hostfwd:
+#     Query the host forwarding rules of user mode network backends.
+#
+#     This includes the rules set up with the "hostfwd" option of
+#     "-netdev user" as well as the rules added at run time.  The host
+#     address and port of TCP and UDP rules are the ones the rule is
+#     effectively bound to, and the guest address is the one the rule
+#     forwards to, also if it was left empty.
+#
+# @id: only query the backend with this netdev id.  Default is to
+#     query all user mode network backends.
+#
+# Returns: the host forwarding rules of each user mode network backend
+#
+# Errors:
+#     - If @id is not the netdev id of a user mode network backend
+#
+# Since: 12.0
+#
+# .. qmp-example::
+#
+#     -> { "execute": "query-netdev-user-hostfwd" }
+#     <- { "return": [
+#            { "id": "net0",
+#              "hostfwd": [
+#                { "protocol": "tcp",
+#                  "host": { "type": "inet", "host": "127.0.0.1",
+#                            "port": "2222" },
+#                  "guest": { "host": "10.0.2.15",
+#                             "port": "22" } } ] } ] }
+##
+{ 'command': 'query-netdev-user-hostfwd',
+  'data': { '*id': 'str' },
+  'returns': ['NetdevUserHostFwdInfo'],
   'if': 'CONFIG_SLIRP' }
