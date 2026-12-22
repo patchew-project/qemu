@@ -81,8 +81,7 @@
 #     An NBD block export (distinct options used in the NBD branch of
 #     `block-export-add`).
 #
-# @name: Export name.  If unspecified, the @device parameter is used
-#     as the export name.
+# @name: Export name, defaults to @node-name.
 #
 # @description: Free-form description of the export, up to 4096 bytes.
 #
@@ -95,7 +94,7 @@
 # @allocation-depth: Also export the allocation depth map for @device,
 #     so the NBD client can use NBD_OPT_SET_META_CONTEXT with the
 #     metadata context name "qemu:allocation-depth" to inspect
-#     allocation details.  (since 5.2)
+#     allocation details.  (default: false)
 #
 # Since: 5.2
 ##

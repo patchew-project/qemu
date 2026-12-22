@@ -404,7 +404,6 @@ BlockExportInfoList *qmp_query_block_exports(Error **errp)
             .node_name      = g_strdup(bdrv_get_node_name(blk_bs(exp->blk))),
             .shutting_down  = !exp->user_owned,
         };
-
         QAPI_LIST_APPEND(tail, info);
     }
 
