@@ -46,7 +46,9 @@ with iotests.FilePath('disk.img') as disk_img_path, \
         }))
 
     iotests.log('Adding NBD export...')
-    iotests.log(vm.qmp('nbd-server-add', device='drive0-node', writable=True))
+    iotests.log(vm.qmp('block-export-add', type='nbd',
+                       id='drive0-node', node_name='drive0-node',
+                       writable=True))
 
     iotests.log('Creating external snapshot...')
     iotests.log(vm.qmp('blockdev-snapshot-sync',
