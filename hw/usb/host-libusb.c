@@ -949,6 +949,29 @@ static void usb_host_ep_update(USBHostDevice *s)
                                        endp_ss_comp->bmAttributes);
                 libusb_free_ss_endpoint_companion_descriptor(endp_ss_comp);
             }
+            if (type == LIBUSB_TRANSFER_TYPE_ISOCHRONOUS &&
+                    udev->speed == USB_SPEED_SUPER &&
+                    libusb_get_ss_endpoint_companion_descriptor(ctx, endp,
+                        &endp_ss_comp) == LIBUSB_SUCCESS) {
+                int maxp = MIN(endp->wMaxPacketSize & 0x7ff, 1024);
+                int burst = MIN(endp_ss_comp->bMaxBurst, 15) + 1;
+                int mult = MIN((endp_ss_comp->bmAttributes & 0x3) + 1, 3);
+                int max_tx = maxp * burst * mult;
+                int size = endp_ss_comp->wBytesPerInterval;
+
+                if (endp_ss_comp->bmAttributes & USB_SS_EP_COMP_SSP_ISOC) {
+                    trace_usb_host_parse_error(s->bus_num, s->addr,
+                        "SuperSpeedPlus isoc companion not supported");
+                } else {
+                    if (size > max_tx) {
+                        size = max_tx;
+                    }
+                    trace_usb_host_parse_ss_iso(s->bus_num, s->addr, ep,
+                                                burst, mult, size);
+                    usb_ep_get(udev, pid, ep)->max_packet_size = size;
+                }
+                libusb_free_ss_endpoint_companion_descriptor(endp_ss_comp);
+            }
 #endif
         }
     }
