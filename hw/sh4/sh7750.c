@@ -28,6 +28,8 @@
 #include "hw/core/sysbus.h"
 #include "hw/core/irq.h"
 #include "hw/sh4/sh.h"
+#include "hw/core/qdev.h"
+#include "qom/object.h"
 #include "system/system.h"
 #include "target/sh4/cpu.h"
 #include "hw/core/qdev-properties.h"
@@ -763,7 +765,7 @@ SH7750State *sh7750_init(SuperHCPU *cpu, MemoryRegion *sysmem)
 
     /* SCI */
     dev = qdev_new(TYPE_SH_SERIAL);
-    dev->id = g_strdup("sci");
+    object_property_add_child(qdev_get_machine(), "sci", OBJECT(dev));
     qdev_prop_set_chr(dev, "chardev", serial_hd(0));
     sb = SYS_BUS_DEVICE(dev);
     sysbus_realize_and_unref(sb, &error_fatal);
@@ -780,7 +782,7 @@ SH7750State *sh7750_init(SuperHCPU *cpu, MemoryRegion *sysmem)
 
     /* SCIF */
     dev = qdev_new(TYPE_SH_SERIAL);
-    dev->id = g_strdup("scif");
+    object_property_add_child(qdev_get_machine(), "scif", OBJECT(dev));
     qdev_prop_set_chr(dev, "chardev", serial_hd(1));
     qdev_prop_set_uint8(dev, "features", SH_SERIAL_FEAT_SCIF);
     sb = SYS_BUS_DEVICE(dev);

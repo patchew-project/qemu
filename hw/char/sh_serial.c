@@ -33,6 +33,7 @@
 #include "hw/core/qdev-properties-system.h"
 #include "hw/sh4/sh.h"
 #include "chardev/char-fe.h"
+#include "qom/object.h"
 #include "qapi/error.h"
 #include "qemu/timer.h"
 #include "qemu/log.h"
@@ -90,10 +91,10 @@ static void sh_serial_write(void *opaque, hwaddr offs,
                             uint64_t val, unsigned size)
 {
     SHSerialState *s = opaque;
-    DeviceState *d = DEVICE(s);
+    const char *name = object_get_canonical_path_component(OBJECT(s));
     unsigned char ch;
 
-    trace_sh_serial_write(d->id, size, offs, val);
+    trace_sh_serial_write(name, size, offs, val);
     switch (offs) {
     case 0x00: /* SMR */
         s->smr = val & ((s->feat & SH_SERIAL_FEAT_SCIF) ? 0x7b : 0xff);
@@ -209,7 +210,7 @@ static uint64_t sh_serial_read(void *opaque, hwaddr offs,
                                unsigned size)
 {
     SHSerialState *s = opaque;
-    DeviceState *d = DEVICE(s);
+    const char *name = object_get_canonical_path_component(OBJECT(s));
     uint32_t ret = UINT32_MAX;
 
 #if 0
@@ -302,7 +303,7 @@ static uint64_t sh_serial_read(void *opaque, hwaddr offs,
             break;
         }
     }
-    trace_sh_serial_read(d->id, size, offs, ret);
+    trace_sh_serial_read(name, size, offs, ret);
 
     if (ret > UINT16_MAX) {
         qemu_log_mask(LOG_GUEST_ERROR,
@@ -410,8 +411,8 @@ static void sh_serial_realize(DeviceState *d, Error **errp)
     SHSerialState *s = SH_SERIAL(d);
     MemoryRegion *iomem = g_malloc(sizeof(*iomem));
 
-    assert(d->id);
-    memory_region_init_io(iomem, OBJECT(d), &sh_serial_ops, s, d->id, 0x28);
+    memory_region_init_io(iomem, OBJECT(d), &sh_serial_ops, s,
+                          object_get_canonical_path_component(OBJECT(d)), 0x28);
     sysbus_init_mmio(SYS_BUS_DEVICE(d), iomem);
     qdev_init_gpio_out_named(d, &s->eri, "eri", 1);
     qdev_init_gpio_out_named(d, &s->rxi, "rxi", 1);
