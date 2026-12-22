@@ -513,6 +513,14 @@ static void riscv_cpu_update_cfg(RISCVCPU *cpu)
                        cpu->cfg.ext_ssstateen;
 
     cpu->cfg.ext_ziccrse = cpu->cfg.has_priv_1_11;
+
+    /*
+     * ziccamoa guarantees that main memory with cacheability and coherence PMAs
+     * actually support arithmetic atomic operations for the A extension, which
+     * are implemented by zaamo, so gate ziccamoa on it or on A, which
+     * implemented those operations before being split into zaamo and zalrsc.
+     */
+    cpu->cfg.ext_ziccamoa = riscv_has_ext(&cpu->env, RVA) || cpu->cfg.ext_zaamo;
 }
 
 static void riscv_cpu_validate_g(RISCVCPU *cpu)

@@ -127,6 +127,7 @@ BOOL_FIELD(rvv_vsetvl_x0_vill)
 /* Named features  */
 BOOL_FIELD(ext_svade)
 BOOL_FIELD(ext_zic64b)
+BOOL_FIELD(ext_ziccamoa)
 BOOL_FIELD(ext_ssstateen)
 BOOL_FIELD(ext_sha)
 
