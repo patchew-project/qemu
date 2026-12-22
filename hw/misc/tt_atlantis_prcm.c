@@ -9,7 +9,10 @@
 #include "qemu/osdep.h"
 #include "qemu/bitops.h"
 #include "qapi/error.h"
+#include "qemu/error-report.h"
 #include "qemu/log.h"
+#include "hw/core/qdev-properties.h"
+#include "hw/core/registerfields.h"
 #include "hw/misc/tt_atlantis_prcm.h"
 #include "trace.h"
 
@@ -46,6 +49,7 @@
 #define RCPU_PLL_HSIO_CFG   TO_REG(0x1a0)
 #define RCPU_PLL_PCIE_CFG   TO_REG(0x1ac)
 #define RCPU_BOOT_MODE_CFG  TO_REG(0x1b0)
+FIELD(RCPU_BOOT_MODE_CFG, BOOT_MODE, 4, 3)
 #define RCPU_PLL_I2S_CFG    TO_REG(0x1f4)
 #define RCPU_I2S_DIV_CFG    TO_REG(0x1f8)
 #define RCPU_BUS_CFG        TO_REG(0x1fc)
@@ -76,10 +80,6 @@
 #define HSIO_PLL_BUS_CG_EN  BIT(3)
 #define PCIE_PLL_BUS_CG_EN  BIT(1)
 #define NOCC_PLL_BUS_CG_EN  BIT(0)
-
-#define RCPU_BOOT_MODE_UART      (0x0 << 4)
-#define RCPU_BOOT_MODE_NOR       (0x1 << 4)
-#define RCPU_BOOT_MODE_SD        (0x2 << 4)
 
 #define RCPU_DOMAIN_SIZE   0x10000
 #define HSIO_DOMAIN_SIZE   0x510
@@ -195,6 +195,13 @@ static void tt_atlantis_prcm_realize(DeviceState *dev, Error **errp)
     memory_region_init_io(&s->mmio, OBJECT(s), c->ops, s,
                           TYPE_TT_ATLANTIS_PRCM, c->regs_size);
     sysbus_init_mmio(sbd, &s->mmio);
+
+    if (s->boot_mode >= BIT(R_RCPU_BOOT_MODE_CFG_BOOT_MODE_LENGTH)) {
+        warn_report("boot-mode must be less than %lu, "
+                    "boot-mode will be masked and set to %lu.",
+                    BIT(R_RCPU_BOOT_MODE_CFG_BOOT_MODE_LENGTH),
+                    s->boot_mode & (BIT(R_RCPU_BOOT_MODE_CFG_BOOT_MODE_LENGTH) - 1));
+    }
 }
 
 static void tt_atlantis_prcm_reset_hold(Object *obj, ResetType type)
@@ -228,7 +235,8 @@ static void tt_atlantis_prcm_rcpu_reset_hold(Object *obj, ResetType type)
     s->regs[RCPU_PLL_PCIE_EN] = 0;
     s->regs[RCPU_PLL_HSIO_CFG] = PLL_RESET_VAL(0, 1, 2, 1, 50, 0);
     s->regs[RCPU_PLL_PCIE_CFG] = PLL_RESET_VAL(0, 2, 3, 1, 250, 0);
-    s->regs[RCPU_BOOT_MODE_CFG] = RCPU_BOOT_MODE_SD;
+    s->regs[RCPU_BOOT_MODE_CFG] =
+        FIELD_DP32(0, RCPU_BOOT_MODE_CFG, BOOT_MODE, s->boot_mode);
     s->regs[RCPU_PLL_MM_CFG] = PLL_RESET_VAL(0, 1, 2, 1, 50, 1);
     s->regs[RCPU_PLL1_MM_CFG] = PLL_RESET_VAL(0, 1, 2, 1, 50, 1);
     s->regs[RCPU_PLL_I2S_CFG] = PLL_RESET_VAL(0, 1, 6, 6, 33, 0);
@@ -305,6 +313,10 @@ static void tt_atlantis_prcm_class_init(ObjectClass *klass,
     c->ops = &tt_atlantis_prcm_ops;
 }
 
+static const Property tt_atlantis_prcm_rcpu_properties[] = {
+    DEFINE_PROP_UINT8("boot-mode", TTAtlantisPRCMState, boot_mode, 0),
+};
+
 static void tt_atlantis_prcm_rcpu_class_init(ObjectClass *klass,
                                              const void *data)
 {
@@ -313,6 +325,7 @@ static void tt_atlantis_prcm_rcpu_class_init(ObjectClass *klass,
     TTAtlantisPRCMClass *c = TT_ATLANTIS_PRCM_CLASS(klass);
 
     dc->desc = "Tenstorrent Atlantis RCPU PRCM Controller";
+    device_class_set_props(dc, tt_atlantis_prcm_rcpu_properties);
     rc->phases.hold = tt_atlantis_prcm_rcpu_reset_hold;
     c->domain = TT_ATLANTIS_PRCM_DOMAIN_RCPU;
     c->regs_size = RCPU_DOMAIN_SIZE;

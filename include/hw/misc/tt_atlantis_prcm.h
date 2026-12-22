@@ -38,6 +38,9 @@ struct TTAtlantisPRCMState {
     MemoryRegion mmio;
 
     uint32_t *regs;
+
+    /* Value of the RCPU_BOOT_MODE boot mode field */
+    uint8_t boot_mode;
 };
 
 struct TTAtlantisPRCMClass {
