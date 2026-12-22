@@ -42,6 +42,11 @@ void multifd_device_state_send_setup(void)
 
 void multifd_device_state_send_cleanup(void)
 {
+    /* multifd_send_setup() failed before allocating it */
+    if (!multifd_send_device_state) {
+        return;
+    }
+
     g_clear_pointer(&multifd_send_device_state->threads, thread_pool_free);
     g_clear_pointer(&multifd_send_device_state->send_data,
                     multifd_send_data_free);
