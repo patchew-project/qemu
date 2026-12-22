@@ -53,6 +53,8 @@ typedef struct DwcSsiConfig {
     uint32_t num_cs;
     uint32_t fifo_depth;
     bool master_mode;
+    uint32_t ser_reset;
+    bool ssienr_reset;
 } DwcSsiConfig;
 
 struct DwcSsiState {

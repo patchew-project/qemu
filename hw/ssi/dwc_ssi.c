@@ -60,6 +60,7 @@ REG32(MWCR, 0x00c)
     FIELD(MWCR, MDD, 1, 1)
     FIELD(MWCR, MHS, 2, 1)
 REG32(SER, 0x010)
+    FIELD(SER, SER, 0, 16)
 REG32(BAUDR, 0x014)
     FIELD(BAUDR, SCKDV, 1, 15)
 REG32(TXFTLR, 0x018)
@@ -976,6 +977,10 @@ static void dwc_ssi_enter_reset(Object *obj, ResetType type)
     s->regs[R_IMR] = dwc_ssi_imr_reset(s);
     s->regs[R_IDR] = DWC_SSI_IDR_RESET;
     s->regs[R_SSIC_VERSION_ID] = DWC_SSI_VERSION;
+    s->regs[R_SER] = FIELD_DP32(0, SER, SER,
+                                s->cfg.ser_reset &
+                                MAKE_64BIT_MASK(0, s->cfg.num_cs));
+    s->regs[R_SSIENR] = FIELD_DP32(0, SSIENR, SSIC_EN, s->cfg.ssienr_reset);
 
     dwc_ssi_update_irq(s);
 }
@@ -996,6 +1001,8 @@ static void dwc_ssi_exit_reset(Object *obj, ResetType type)
 {
     DwcSsiState *s = DWC_SSI(obj);
 
+    /* Default register values may result in cs being asserted out of reset */
+    dwc_ssi_update_cs(s);
     dwc_ssi_update_irq(s);
 }
 
@@ -1123,6 +1130,8 @@ static const Property dwc_ssi_properties[] = {
     DEFINE_PROP_UINT32("num-cs", DwcSsiState, cfg.num_cs, 1),
     DEFINE_PROP_UINT32("fifo-depth", DwcSsiState, cfg.fifo_depth, 256),
     DEFINE_PROP_BOOL("master-mode", DwcSsiState, cfg.master_mode, true),
+    DEFINE_PROP_UINT32("ser-reset", DwcSsiState, cfg.ser_reset, 0x0),
+    DEFINE_PROP_BOOL("ssienr-reset", DwcSsiState, cfg.ssienr_reset, false),
 };
 
 static void dwc_ssi_class_init(ObjectClass *klass, const void *data)
