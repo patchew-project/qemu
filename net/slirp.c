@@ -1278,6 +1278,7 @@ void hmp_hostfwd_remove(MonitorHMP *hmp, const QDict *qdict)
     int err;
     char buf[256];
     const char *src_str, *p;
+    const char *fail_reason;
     SlirpState *s;
     const char *arg1 = qdict_get_str(qdict, "arg1");
     const char *arg2 = qdict_get_try_str(qdict, "arg2");
@@ -1295,6 +1296,7 @@ void hmp_hostfwd_remove(MonitorHMP *hmp, const QDict *qdict)
 
     p = src_str;
     if (!p || get_str_sep(buf, sizeof(buf), &p, ':') < 0) {
+        fail_reason = "No : separators";
         goto fail_syntax;
     }
 
@@ -1312,25 +1314,30 @@ void hmp_hostfwd_remove(MonitorHMP *hmp, const QDict *qdict)
     }
 #endif
     else {
+        fail_reason = "Bad protocol name";
         goto fail_syntax;
     }
 
     if (host->type == SOCKET_ADDRESS_TYPE_UNIX) {
         if (p[0] == '\0') {
+            fail_reason = "Missing unix socket path";
             goto fail_syntax;
         }
         host->u.q_unix.path = g_strdup(p);
     } else {
         if (get_str_sep(buf, sizeof(buf), &p, ':') < 0) {
+            fail_reason = "Missing : separator";
             goto fail_syntax;
         }
         if (buf[0] != '\0' && !inet_aton(buf, &addr)) {
+            fail_reason = "Bad host address";
             goto fail_syntax;
         }
         host->u.inet.host = g_strdup(buf);
 
         if (qemu_strtoi(p, NULL, 10, &host_port) ||
             host_port < 0 || host_port > 65535) {
+            fail_reason = "Bad host port";
             goto fail_syntax;
         }
         host->u.inet.port = g_strdup_printf("%d", host_port);
@@ -1343,7 +1350,7 @@ void hmp_hostfwd_remove(MonitorHMP *hmp, const QDict *qdict)
     return;
 
  fail_syntax:
-    monitor_hmp_printf(hmp, "invalid format\n");
+    monitor_hmp_printf(hmp, "invalid format (%s)\n", fail_reason);
 }
 
 void hmp_hostfwd_add(MonitorHMP *hmp, const QDict *qdict)
