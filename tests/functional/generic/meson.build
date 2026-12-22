@@ -5,6 +5,7 @@ tests_generic_system = [
   'info_usernet',
   'linters',
   'monitor_hotplug',
+  'netdev_user_hostfwd',
   'version',
   'vnc',
 ]
