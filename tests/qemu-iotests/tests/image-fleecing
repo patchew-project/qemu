@@ -184,7 +184,8 @@ def do_test(vm, use_cbw, use_snapshot_access_filter, base_img_path,
                    {'addr': { 'type': 'unix',
                               'data': { 'path': nbd_sock_path } } }))
 
-        log(vm.qmp('nbd-server-add', device=export_node))
+        log(vm.qmp('block-export-add', type='nbd',
+                   id=export_node, node_name=export_node))
 
         log('')
         log('--- Sanity Check ---')
