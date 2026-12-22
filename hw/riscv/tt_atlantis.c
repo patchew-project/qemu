@@ -1110,6 +1110,9 @@ static void tt_atlantis_machine_init(MachineState *machine)
                             num_asc_harts,
                             &error_abort);
 
+    qdev_prop_set_uint8(DEVICE(&s->prcm[TT_ATLANTIS_PRCM_DOMAIN_RCPU]),
+                        "boot-mode", ams->boot_mode);
+
     object_property_set_link(OBJECT(s), "dram", OBJECT(machine->ram),
                              &error_abort);
     object_property_set_bool(OBJECT(&ams->soc), "has-rcpu", ams->has_rcpu,
@@ -1146,6 +1149,38 @@ static void tt_atlantis_machine_set_rcpu(Object *obj, bool value, Error **errp)
     s->has_rcpu = value;
 }
 
+/*
+ * Valid options for the boot mode property. The index of each string in the
+ * array is the boot mode value. The values are:
+ * b'00 -> UART, b'01 -> NOR, b'10 -> SD, b'11 -> invalid
+ */
+static const char * const tt_atlantis_boot_modes[] = {
+    "uart", "nor", "sd", "invalid",
+};
+
+static char *tt_atlantis_get_boot_mode(Object *obj, Error **errp)
+{
+    TTAtlantisState *s = TT_ATLANTIS_MACHINE(obj);
+
+    return g_strdup(tt_atlantis_boot_modes[s->boot_mode]);
+}
+
+static void tt_atlantis_set_boot_mode(Object *obj, const char *value,
+                                      Error **errp)
+{
+    TTAtlantisState *s = TT_ATLANTIS_MACHINE(obj);
+
+    for (int i = 0; i < ARRAY_SIZE(tt_atlantis_boot_modes); i++) {
+        if (!g_ascii_strcasecmp(value, tt_atlantis_boot_modes[i])) {
+            s->boot_mode = i;
+            return;
+        }
+    }
+
+    error_setg(errp, "boot-mode '%s' is not one of sd, nor, uart or invalid",
+               value);
+}
+
 static void tt_atlantis_machine_class_init(ObjectClass *oc, const void *data)
 {
     MachineClass *mc = MACHINE_CLASS(oc);
@@ -1172,6 +1207,12 @@ static void tt_atlantis_machine_class_init(ObjectClass *oc, const void *data)
     object_class_property_set_description(oc, "x-rcpu",
                                           "Set to enable/disable modeling the RCPU.");
     object_property_set_default_bool(prop, false);
+    prop = object_class_property_add_str(oc, "boot-mode",
+                                         tt_atlantis_get_boot_mode,
+                                         tt_atlantis_set_boot_mode);
+    object_property_set_default_str(prop, "nor");
+    object_class_property_set_description(oc, "boot-mode",
+         "Atlantis boot mode (NOR, SD, UART, or invalid)");
 }
 
 static const TypeInfo tt_atlantis_types[] = {

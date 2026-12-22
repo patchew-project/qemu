@@ -98,6 +98,7 @@ struct TTAtlantisState {
     TTAtlantisSoCState soc;
 
     bool has_rcpu;              /* Enable RCPU */
+    uint8_t boot_mode;          /* RCPU_BOOT_MODE boot mode field value */
 };
 
 enum {
