@@ -393,6 +393,12 @@ error and deprecated; it will become a hard error in later versions. If the
 truncation is intentional, explicitly specify the serial already in truncated
 form on the command line instead.
 
+``pca9545``, ``pca9546`` and ``pca9548`` ``name`` property (since 11.2)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The ``name`` property of the PCA954x I2C multiplexers overrides the
+device ID. It is deprecated; use ``id`` instead.
+
 Block device options
 ''''''''''''''''''''
 
