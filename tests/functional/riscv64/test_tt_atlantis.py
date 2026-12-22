@@ -35,7 +35,7 @@ class TTAtlantis(LinuxKernelTest):
         self.vm.add_args('-device', f'loader,file={hilt_path},cpu-num=8')
 
         self.vm.set_console(console_index=1)
-        pattern = 'HILT bootrom'
+        pattern = 'HILT bootrom: boot mode NOR'
 
         self.vm.launch()
         self.wait_for_console_pattern(pattern)
