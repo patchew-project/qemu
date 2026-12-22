@@ -737,11 +737,14 @@ the content of image [D].
 (2) [On *destination* QEMU] And export the destination disk image using
     QEMU's built-in NBD server::
 
-        (QEMU) nbd-server-add device=node-TargetDisk writable=true
+        (QEMU) block-export-add type=nbd id=node-TargetDisk node-name=node-TargetDisk writable=true
         {
-            "execute": "nbd-server-add",
+            "execute": "block-export-add",
             "arguments": {
-                "device": "node-TargetDisk"
+                "type": "nbd",
+                "id": "node-TargetDisk",
+                "node-name": "node-TargetDisk",
+                "writable": true
             }
         }
 
