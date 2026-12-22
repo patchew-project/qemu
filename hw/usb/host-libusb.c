@@ -1222,6 +1222,8 @@ static libusb_device *usb_host_find_ref(int bus, int addr)
     return ret;
 }
 
+#define USB_HOST_ISO_MAX_FRAMES (INT_MAX / USB_SS_ISO_MAX_BYTES_PER_INTERVAL)
+
 static void usb_host_realize(USBDevice *udev, Error **errp)
 {
     USBHostDevice *s = USB_HOST_DEVICE(udev);
@@ -1242,6 +1244,11 @@ static void usb_host_realize(USBDevice *udev, Error **errp)
     }
     if (s->match.addr > 127) {
         error_setg(errp, "hostaddr out of range");
+        return;
+    }
+    if (s->iso_urb_frames < 1 || s->iso_urb_frames > USB_HOST_ISO_MAX_FRAMES) {
+        error_setg(errp, "isobsize out of range (1-%d)",
+                   USB_HOST_ISO_MAX_FRAMES);
         return;
     }
 

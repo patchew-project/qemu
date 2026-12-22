@@ -170,6 +170,7 @@
 #define USB_CFG_ATT_BATTERY          (1 << 4)
 
 #define USB_SS_EP_COMP_SSP_ISOC      (1 << 7)
+#define USB_SS_ISO_MAX_BYTES_PER_INTERVAL  (1024 * 16 * 3)
 
 #define USB_ENDPOINT_XFER_CONTROL       0
 #define USB_ENDPOINT_XFER_ISOC          1
