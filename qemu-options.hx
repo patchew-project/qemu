@@ -10,6 +10,29 @@ HXCOMM HXCOMM can be used for comments, discarded from both rST and C.
 
 DEFHEADING(Standard options:)
 
+#ifdef CONFIG_GVM
+DEF("local-cpu", HAS_ARG, QEMU_OPTION_local_cpu,
+    "-local-cpu cpus=n,start=n,iplist=\"addresses\"\n"
+    "                select the vCPUs to run locally for GVM\n",
+    QEMU_ARCH_I386)
+SRST
+``-local-cpu cpus=n,start=n,iplist="addresses"``
+    Run ``cpus`` vCPUs locally, beginning at vCPU index ``start``.
+    Use the same guest configuration and space-separated list of IPv4
+    addresses in node order for all instances. Assign each instance a
+    distinct, aligned vCPU range of equal size.
+    GVM requires a matching KVM kernel with interrupt forwarding support.
+ERST
+
+DEF("shm-path", HAS_ARG, QEMU_OPTION_shm_path,
+    "-shm-path FILE  shared guest RAM for GVM\n", QEMU_ARCH_I386)
+SRST
+``-shm-path FILE``
+    Map the same backing file for guest RAM in all GVM instances.
+    Requires ``-local-cpu``. Use only trusted peers on a trusted network.
+ERST
+#endif
+
 DEF("help", 0, QEMU_OPTION_h,
     "-h or -help     display this help and exit\n", QEMU_ARCH_ALL)
 SRST

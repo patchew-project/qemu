@@ -3671,6 +3671,13 @@ F: backends/hostmem*.c
 F: include/system/hostmem.h
 F: docs/system/vm-templating.rst
 
+GiantVM
+M: Muliang Shou <muliang.shou@sjtu.edu.cn>
+M: Lingling Liu <liulingling@sjtu.edu.cn>
+S: Maintained
+F: include/system/gvm.h
+F: system/gvm.c
+
 Cryptodev Backends
 M: Gonglei <arei.gonglei@huawei.com>
 M: zhenwei pi <zhenwei.pi@linux.dev>

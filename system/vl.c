@@ -144,6 +144,9 @@
 #include "qemu/guest-random.h"
 #include "qemu/keyval.h"
 #include "memory-internal.h"
+#ifdef CONFIG_GVM
+#include "system/gvm.h"
+#endif
 
 #define MAX_VIRTIO_CONSOLES 1
 
@@ -3703,6 +3706,14 @@ void qemu_init(int argc, char **argv)
             case QEMU_OPTION_enable_sync_profile:
                 qsp_enable();
                 break;
+#ifdef CONFIG_GVM
+            case QEMU_OPTION_local_cpu:
+                gvm_parse_local_cpu(optarg);
+                break;
+            case QEMU_OPTION_shm_path:
+                gvm_set_shm_path(optarg);
+                break;
+#endif
             case QEMU_OPTION_nouserconfig:
                 /* Nothing to be parsed here. Especially, do not error out below. */
                 break;
@@ -3817,6 +3828,9 @@ void qemu_init(int argc, char **argv)
     qemu_apply_machine_options(machine_opts_dict);
     qobject_unref(machine_opts_dict);
     phase_advance(PHASE_MACHINE_CREATED);
+#ifdef CONFIG_GVM
+    gvm_configure(current_machine, incoming != NULL, preconfig_requested);
+#endif
 
     /*
      * Note: uses machine properties such as kernel-irqchip, must run
@@ -3824,6 +3838,12 @@ void qemu_init(int argc, char **argv)
      */
     configure_accelerators(argv[0]);
     phase_advance(PHASE_ACCEL_CREATED);
+#ifdef CONFIG_GVM
+    if (gvm_enabled() && !kvm_enabled()) {
+        error_report("GVM requires the KVM accelerator");
+        exit(EXIT_FAILURE);
+    }
+#endif
 
     /*
      * Beware, QOM objects created before this point miss global and
@@ -3870,6 +3890,13 @@ void qemu_init(int argc, char **argv)
 
     qemu_resolve_machine_memdev();
     parse_numa_opts(current_machine);
+#ifdef CONFIG_GVM
+    if (gvm_enabled() && current_machine->numa_state &&
+        current_machine->numa_state->num_nodes) {
+        error_report("GVM does not support NUMA");
+        exit(EXIT_FAILURE);
+    }
+#endif
 
     if (vmstate_dump_file) {
         /* dump and exit */

@@ -2275,6 +2275,19 @@ endif
 config_host_data = configuration_data()
 
 config_host_data.set('CONFIG_HMP', have_hmp)
+if get_option('gvm')
+  if host_os != 'linux' or cpu != 'x86_64'
+    error('GVM requires an x86_64 Linux host')
+  endif
+  if target_dirs != ['x86_64-softmmu']
+    error('GVM requires x86_64-softmmu as the sole target')
+  endif
+  if 'CONFIG_KVM' not in accelerators
+    error('GVM requires KVM support')
+  endif
+endif
+config_host_data.set('CONFIG_GVM', get_option('gvm'))
+
 config_host_data.set('CONFIG_HAVE_RUST', have_rust)
 audio_drivers_selected = []
 if have_system
@@ -3748,6 +3761,9 @@ qom_ss = ss.source_set()
 system_ss = ss.source_set()
 specific_fuzz_ss = ss.source_set()
 specific_ss = ss.source_set()
+if get_option('gvm')
+  system_ss.add(files('system/gvm.c'))
+endif
 rust_devices_ss = ss.source_set()
 stub_ss = ss.source_set()
 trace_ss = ss.source_set()
