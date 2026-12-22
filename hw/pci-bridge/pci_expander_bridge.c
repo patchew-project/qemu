@@ -250,7 +250,8 @@ bool pxb_dev_realize_common(PCIDevice *dev, enum BusType type,
     } else {
         bus = pci_root_bus_new(ds, "pxb-internal", NULL, NULL, 0, TYPE_PXB_BUS);
         bds = qdev_new("pci-bridge");
-        bds->id = g_strdup(dev_name);
+        /* Users select the secondary bus by the ID of the pxb */
+        pci_bridge_map_irq(PCI_BRIDGE(bds), dev_name, NULL);
         qdev_prop_set_uint8(bds, PCI_BRIDGE_DEV_PROP_CHASSIS_NR, pxb->bus_nr);
         qdev_prop_set_bit(bds, PCI_BRIDGE_DEV_PROP_SHPC, false);
     }
