@@ -925,6 +925,7 @@ static int slirp_hostfwd(SlirpState *s, const char *redir_str, Error **errp)
     }
     guest_addr.sin_port = htons(guest_port);
 
+    errno = 0;
 #if SLIRP_CHECK_VERSION(4, 5, 0)
     err = slirp_add_hostxfwd(s->slirp,
             (struct sockaddr *) &host_addr, host_addr_size,
@@ -938,8 +939,9 @@ static int slirp_hostfwd(SlirpState *s, const char *redir_str, Error **errp)
 #endif
 
     if (err < 0) {
-        error_setg(errp, "Could not set up host forwarding rule '%s'",
-                   redir_str);
+        error_setg_errno(errp, errno,
+                         "Could not set up host forwarding rule '%s'",
+                         redir_str);
         return -1;
     }
     return 0;
