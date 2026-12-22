@@ -378,6 +378,11 @@ elif host_os == 'sunos'
 elif host_os == 'haiku'
   qemu_common_flags += ['-DB_USE_POSITIVE_POSIX_ERRORS', '-D_BSD_SOURCE', '-fPIC']
 elif host_os == 'windows'
+  # Winsock fd_set is limited to FD_SETSIZE sockets (64 by default) and
+  # FD_SET() silently ignores sockets past that.  The main loop polls
+  # slirp sockets with select(), so once it has more than FD_SETSIZE fds
+  # to poll, the slirp sockets that did not fit never get events.
+  qemu_common_flags += '-DFD_SETSIZE=1024'
   # plugins use delaylib, and clang needs to be used with lld to make it work.
   if compiler.get_id() == 'clang' and compiler.get_linker_id() != 'ld.lld'
     error('On windows, you need to use lld with clang - use msys2 clang64/clangarm64 env')
