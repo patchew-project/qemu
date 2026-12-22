@@ -258,10 +258,6 @@ void qmp_nbd_server_add(NbdServerAddOptions *arg, Error **errp)
         return;
     }
 
-    /*
-     * block-export-add would default to the node-name, but we may have to use
-     * the device name as a default here for compatibility.
-     */
     if (!arg->name) {
         arg->name = g_strdup(arg->device);
     }
