@@ -295,6 +295,42 @@ static void test_multifd_file_mapped_ram_fdset_dio(char *name,
 
     test_file_common(args, true);
 }
+
+static void test_multifd_file_mapped_ram_fdset_no_dio_fd(char *name,
+                                                         MigrateCommon *args)
+{
+    g_autofree char *file = g_strdup_printf("%s/%s", tmpfs, FILE_TEST_FILENAME);
+    g_autofree char *uri = g_strdup_printf("file:/dev/fdset/1,offset=%d",
+                                           FILE_TEST_OFFSET);
+    QTestState *from, *to;
+
+    if (!probe_o_direct_support(tmpfs)) {
+        g_test_skip("Filesystem does not support O_DIRECT");
+        return;
+    }
+
+    args->start.caps[MIGRATION_CAPABILITY_MAPPED_RAM] = true;
+    args->start.caps[MIGRATION_CAPABILITY_MULTIFD] = true;
+
+    if (migrate_start(&from, &to, &args->start)) {
+        return;
+    }
+
+    fdset_add_fds(from, file, O_CREAT | O_WRONLY, 2, false);
+    migrate_ensure_converge(from);
+    wait_for_serial("src_serial");
+
+    /* direct-io needs an O_DIRECT fd, so the multifd channels fail to open */
+    migrate_set_parameter_bool(from, "direct-io", true);
+    migrate_qmp(from, to, uri, NULL, "{}");
+    wait_for_migration_fail(from, false);
+
+    migrate_set_parameter_bool(from, "direct-io", false);
+    migrate_qmp(from, to, uri, NULL, "{}");
+    wait_for_migration_complete(from);
+
+    migrate_end(from, to, false);
+}
 #endif /* !_WIN32 */
 
 static void migration_test_add_file_smoke(MigrationTestEnv *env)
@@ -359,5 +395,7 @@ void migration_test_add_file(MigrationTestEnv *env)
                        test_multifd_file_mapped_ram_fdset);
     migration_test_add("/migration/multifd/file/mapped-ram/fdset/dio",
                        test_multifd_file_mapped_ram_fdset_dio);
+    migration_test_add("/migration/multifd/file/mapped-ram/fdset/no-dio-fd",
+                       test_multifd_file_mapped_ram_fdset_no_dio_fd);
 #endif
 }
