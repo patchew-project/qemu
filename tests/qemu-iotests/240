@@ -94,7 +94,8 @@ class TestCase(iotests.QMPTestCase):
                         filters=[iotests.filter_qmp_testfiles],
                         addr={'type':'unix', 'data':{'path':nbd_sock}})
 
-        self.vm.qmp_log('nbd-server-add', device='hd0')
+        self.vm.qmp_log('block-export-add', type='nbd',
+                        id='hd0', node_name='hd0')
 
         self.vm.qmp_log('object-add', qom_type='iothread', id="iothread0")
         self.vm.qmp_log('device_add', id='scsi0', driver='virtio-scsi', iothread='iothread0', filters=[iotests.filter_qmp_virtio_scsi])

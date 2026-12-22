@@ -58,7 +58,7 @@
 {"return": {}}
 {"execute": "nbd-server-start", "arguments": {"addr": {"data": {"path": "SOCK_DIR/PID-nbd.sock"}, "type": "unix"}}}
 {"return": {}}
-{"execute": "nbd-server-add", "arguments": {"device": "hd0"}}
+{"execute": "block-export-add", "arguments": {"id": "hd0", "node-name": "hd0", "type": "nbd"}}
 {"return": {}}
 {"execute": "object-add", "arguments": {"id": "iothread0", "qom-type": "iothread"}}
 {"return": {}}
