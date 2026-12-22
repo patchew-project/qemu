@@ -75,7 +75,6 @@ struct BlockBackend {
     bool allow_write_beyond_eof;
 
     /* Protected by BQL */
-    NotifierList remove_bs_notifiers;
     QLIST_HEAD(, BlockBackendAioNotifier) aio_notifiers;
 
     int quiesce_counter; /* atomic: written under BQL, read by other threads */
@@ -373,7 +372,6 @@ BlockBackend *blk_new(AioContext *ctx, uint64_t perm, uint64_t shared_perm)
 
     qemu_mutex_init(&blk->queued_requests_lock);
     qemu_co_queue_init(&blk->queued_requests);
-    notifier_list_init(&blk->remove_bs_notifiers);
     QLIST_INIT(&blk->aio_notifiers);
 
     QTAILQ_INSERT_TAIL(&block_backends, blk, link);
@@ -490,7 +488,6 @@ static void blk_delete(BlockBackend *blk)
         qemu_del_vm_change_state_handler(blk->vmsh);
         blk->vmsh = NULL;
     }
-    assert(QLIST_EMPTY(&blk->remove_bs_notifiers.notifiers));
     assert(QLIST_EMPTY(&blk->aio_notifiers));
     assert(qemu_co_queue_empty(&blk->queued_requests));
     qemu_mutex_destroy(&blk->queued_requests_lock);
@@ -863,7 +860,6 @@ void blk_remove_bs(BlockBackend *blk)
 
     GLOBAL_STATE_CODE();
 
-    notifier_list_notify(&blk->remove_bs_notifiers, blk);
     if (tgm->throttle_state) {
         BlockDriverState *bs = blk_bs(blk);
 
@@ -2545,12 +2541,6 @@ void blk_remove_aio_context_notifier(BlockBackend *blk,
     }
 
     abort();
-}
-
-void blk_add_remove_bs_notifier(BlockBackend *blk, Notifier *notify)
-{
-    GLOBAL_STATE_CODE();
-    notifier_list_add(&blk->remove_bs_notifiers, notify);
 }
 
 BlockAcctStats *blk_get_stats(BlockBackend *blk)
