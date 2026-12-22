@@ -27,6 +27,9 @@
 
 #include <linux/kvm.h>
 #include "kvm-cpus.h"
+#ifdef CONFIG_GVM
+#include "system/gvm.h"
+#endif
 
 static void *kvm_vcpu_thread_fn(void *arg)
 {
@@ -48,6 +51,14 @@ static void *kvm_vcpu_thread_fn(void *arg)
     qemu_guest_random_seed_thread_part2(cpu->random_seed);
 
     do {
+#ifdef CONFIG_GVM
+        if (!gvm_cpu_is_local(cpu->cpu_index)) {
+            bql_unlock();
+            gvm_wait_for_unplug(cpu);
+            bql_lock();
+            break;
+        }
+#endif
         qemu_process_cpu_events(cpu);
 
         if (cpu_can_run(cpu)) {

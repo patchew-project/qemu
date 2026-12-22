@@ -23,6 +23,9 @@
  */
 
 #include "qemu/osdep.h"
+#ifdef CONFIG_GVM
+#include "system/gvm.h"
+#endif
 #include "qemu/coroutine-tls.h"
 #include "qapi/error.h"
 #include "exec/gdbstub.h"
@@ -374,11 +377,20 @@ void qemu_init_cpu_loop(void)
     qemu_cond_init(&qemu_pause_cond);
     qemu_mutex_init(&bql);
 
+#ifdef CONFIG_GVM
+    gvm_init_remote_cpus();
+#endif
+
     qemu_thread_get_self(&io_thread);
 }
 
 void run_on_cpu(CPUState *cpu, run_on_cpu_func func, run_on_cpu_data data)
 {
+#ifdef CONFIG_GVM
+    if (!gvm_cpu_is_local(cpu->cpu_index)) {
+        return;
+    }
+#endif
     do_run_on_cpu(cpu, func, data, &bql);
 }
 
@@ -554,6 +566,14 @@ void cpu_thread_signal_destroyed(CPUState *cpu)
 
 void cpu_pause(CPUState *cpu)
 {
+#ifdef CONFIG_GVM
+    if (!gvm_cpu_is_local(cpu->cpu_index)) {
+        /* A remote placeholder never executes guest code in this process. */
+        cpu->stop = false;
+        cpu->stopped = true;
+        return;
+    }
+#endif
     if (qemu_cpu_is_self(cpu)) {
         qemu_cpu_stop(cpu, true);
     } else {
@@ -628,7 +648,17 @@ void cpu_remove_sync(CPUState *cpu)
 {
     cpu->stop = true;
     cpu->unplug = true;
+#ifdef CONFIG_GVM
+    if (!gvm_enabled()) {
+        cpu_exit(cpu);
+    } else if (gvm_cpu_is_local(cpu->cpu_index)) {
+        qemu_cpu_kick(cpu);
+    } else {
+        gvm_notify_unplug();
+    }
+#else
     cpu_exit(cpu);
+#endif
     bql_unlock();
     qemu_thread_join(cpu->thread);
     bql_lock();

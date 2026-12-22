@@ -11,9 +11,23 @@
 void gvm_parse_local_cpu(const char *arg);
 void gvm_set_shm_path(const char *path);
 void gvm_configure(MachineState *ms, bool incoming, bool preconfig_requested);
+void gvm_init_remote_cpus(void);
+void gvm_notify_unplug(void);
+void gvm_wait_for_unplug(CPUState *cpu);
+void gvm_wake_remote_cpus(void);
 
 static inline bool gvm_enabled(void)
 {
     return current_machine && current_machine->gvm_enabled;
 }
+
+static inline bool gvm_cpu_is_local(int index)
+{
+    MachineState *ms = current_machine;
+
+    return !gvm_enabled() ||
+           (index >= ms->local_cpu_start_index &&
+            index < ms->local_cpu_start_index + ms->local_cpus);
+}
+
 #endif /* SYSTEM_GVM_H */

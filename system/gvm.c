@@ -9,6 +9,8 @@
 #include "qemu/module.h"
 #include "qemu/option.h"
 #include "qemu/sockets.h"
+#include "qemu/thread.h"
+#include "hw/core/cpu.h"
 #include "system/gvm.h"
 
 static QemuOpts *gvm_opts;
@@ -113,4 +115,80 @@ void gvm_configure(MachineState *ms, bool incoming, bool preconfig_requested)
     ms->local_cpu_start_index = start;
     ms->qemu_nums = nodes;
     ms->cluster_iplist = iplist;
+}
+
+/* Remote vCPU stop acknowledgements, protected by qemu_remote_mutex. */
+static int wait_remote_cpu_count;
+static unsigned int remote_cpu_wake_generation;
+static unsigned int remote_cpu_request_generation;
+static bool remote_cpu_request_in_progress;
+static QemuCond qemu_remote_cpu_cond;
+static QemuCond qemu_remote_cpu_ack_cond;
+static QemuMutex qemu_remote_mutex;
+
+void gvm_init_remote_cpus(void)
+{
+    qemu_cond_init(&qemu_remote_cpu_cond);
+    qemu_cond_init(&qemu_remote_cpu_ack_cond);
+    qemu_mutex_init(&qemu_remote_mutex);
+}
+
+void gvm_notify_unplug(void)
+{
+    qemu_mutex_lock(&qemu_remote_mutex);
+    remote_cpu_wake_generation++;
+    qemu_cond_broadcast(&qemu_remote_cpu_cond);
+    qemu_mutex_unlock(&qemu_remote_mutex);
+}
+
+/* Serialize remote placeholder stop acknowledgements by request generation. */
+void gvm_wait_for_unplug(CPUState *cpu)
+{
+    unsigned int generation = 0;
+
+    qemu_mutex_lock(&qemu_remote_mutex);
+    for (;;) {
+        while (generation == remote_cpu_wake_generation) {
+            qemu_cond_wait(&qemu_remote_cpu_cond, &qemu_remote_mutex);
+        }
+        if (cpu->unplug) {
+            break;
+        }
+        generation = remote_cpu_wake_generation;
+        cpu->stopped = true;
+        /* Removing another placeholder does not require an ack. */
+        if (remote_cpu_request_in_progress &&
+            generation == remote_cpu_request_generation) {
+            assert(wait_remote_cpu_count > 0);
+            if (--wait_remote_cpu_count == 0) {
+                qemu_cond_broadcast(&qemu_remote_cpu_ack_cond);
+            }
+        }
+    }
+    qemu_mutex_unlock(&qemu_remote_mutex);
+}
+
+void gvm_wake_remote_cpus(void)
+{
+    MachineState *ms = MACHINE(qdev_get_machine());
+
+    if (!gvm_enabled()) {
+        return;
+    }
+
+    qemu_mutex_lock(&qemu_remote_mutex);
+    /* Do not overwrite another caller's outstanding acknowledgement count. */
+    while (remote_cpu_request_in_progress) {
+        qemu_cond_wait(&qemu_remote_cpu_ack_cond, &qemu_remote_mutex);
+    }
+    remote_cpu_request_in_progress = true;
+    wait_remote_cpu_count = ms->smp.cpus - ms->local_cpus;
+    remote_cpu_request_generation = ++remote_cpu_wake_generation;
+    qemu_cond_broadcast(&qemu_remote_cpu_cond);
+    while (wait_remote_cpu_count > 0) {
+        qemu_cond_wait(&qemu_remote_cpu_ack_cond, &qemu_remote_mutex);
+    }
+    remote_cpu_request_in_progress = false;
+    qemu_cond_broadcast(&qemu_remote_cpu_ack_cond);
+    qemu_mutex_unlock(&qemu_remote_mutex);
 }
