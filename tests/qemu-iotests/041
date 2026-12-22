@@ -1064,7 +1064,8 @@ class TestRepairQuorum(iotests.QMPTestCase):
                         'data': {'path': nbd_sock_path}
                     })
 
-        self.vm.cmd('nbd-server-add', device='img1')
+        result = self.vm.qmp('query-block')
+        self.vm.cmd('block-export-add', type='nbd', id='img1', node_name='img1')
 
         result = self.vm.qmp('drive-mirror', job_id='mirror', device='quorum0',
                              sync='full', node_name='repair0', replaces='img1',
@@ -1089,7 +1090,8 @@ class TestRepairQuorum(iotests.QMPTestCase):
                     sync='full', node_name='repair0', replaces='img1',
                     target=quorum_repair_img, format=iotests.imgfmt)
 
-        self.vm.cmd('nbd-server-add', device='img1')
+        result = self.vm.qmp('query-block')
+        self.vm.cmd('block-export-add', type='nbd', id='img1', node_name='img1')
 
         # The full error message goes to stderr, we will check it later
         self.complete_and_wait('mirror',
