@@ -16,6 +16,7 @@ tt-atlantis QEMU model features
 * RISC-V compliant Advanced Interrupt Architecture
 * DW8250 compatible UART x5
 * 4 PRCMs (Clock and Reset Controllers)
+* QSPI controller with a 16 MB SPI-NOR boot flash
 
 Boot options
 ------------
@@ -27,6 +28,10 @@ Boot options
   count is the number of Ascalon harts + 1. Since the default smp count is 8,
   when ``x-rcpu=on`` only 7 Ascalon cores are enabled. The user must specify
   ``-smp cpu=9`` in order to have 8 Ascalon cores.
+
+* ``boot-mode`` the boot media the RCPU bootrom loads its firmware from, as
+  read from the boot mode register in the RCPU PRCM: ``nor`` (the default),
+  ``sd`` or ``uart``. ``invalid`` sets the reserved value of the register.
 
 * ``-smp cpus=`` The smp cpu field is the total number of harts in the system.
   By default, the smp count is the number of Ascalon harts. If the RCPU is
@@ -59,6 +64,16 @@ a file, rcpu-console.log:
   -serial mon:stdio -serial file:rcpu-console.log
 
 
+
+Attaching a NOR flash
+---------------------
+
+The QSPI controller is connected to a SPI-NOR flash, the Macronix
+MX25L12833F (16MB). An image for it is attached as the ``mtd`` drive:
+
+.. code-block:: bash
+
+  -drive file=nor.img,format=raw,if=mtd
 
 Known limitations
 -----------------
