@@ -269,7 +269,8 @@
 #    document syntax and semantics here.  We do in qemu-options.hx.
 #    Parsing structured configuration from strings is a no-no for QMP.
 #    This should really be a struct.  Not sure it's worth the bother
-#    now.
+#    now.  NetdevUserHostFwd is the structured form used by the QMP
+#    commands for host forwarding rules.
 #
 # Since: 1.2
 ##
@@ -1430,3 +1431,45 @@
 { 'command': 'x-query-network',
   'returns': 'NetworkInfo',
   'features': [ 'unstable' ] }
+
+##
+# @NetdevUserHostFwdProtocol:
+#     Protocol of a user mode network host forwarding rule.
+#
+# @tcp: forward TCP connections
+#
+# @udp: forward UDP datagrams
+#
+# Since: 12.0
+##
+{ 'enum': 'NetdevUserHostFwdProtocol',
+  'data': [ 'tcp', 'udp' ],
+  'if': 'CONFIG_SLIRP' }
+
+##
+# @NetdevUserHostFwd:
+#     A user mode network host forwarding rule.  This is the
+#     structured form of the "hostfwd" option of "-netdev user",
+#     which still takes the rule as a @NetdevUserHostForward string.
+#
+# @protocol: the protocol of the rule.  Default is tcp.
+#
+# @host: the host address to bind to.  Only types inet and unix are
+#     supported, the latter only with protocol tcp.  For type inet,
+#     host and port must be numeric.  An empty host means all host
+#     IPv4 addresses, and port "0" lets the host pick a free port.
+#     The optional members of InetSocketAddress and UnixSocketAddress
+#     are not supported, except for numeric.
+#
+# @guest: the guest address and port to forward to.  The host must
+#     be a numeric IPv4 address, or empty for the first address
+#     handed out by the built-in DHCP server.  The port must be
+#     numeric and not 0.
+#
+# Since: 12.0
+##
+{ 'struct': 'NetdevUserHostFwd',
+  'data': { '*protocol': 'NetdevUserHostFwdProtocol',
+            'host': 'SocketAddress',
+            'guest': 'InetSocketAddressBase' },
+  'if': 'CONFIG_SLIRP' }
