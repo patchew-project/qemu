@@ -226,13 +226,15 @@ any IP's here, except for the ``$primary_ip`` variable::
 
 **3.** On Secondary VM's QEMU monitor, issue command::
 
+.. FIXME use block-export-add
+
     {"execute":"qmp_capabilities"}
     {"execute": "migrate-set-capabilities", "arguments": {"capabilities": [ {"capability": "return-path", "state": true }, {"capability": "x-colo", "state": true } ] } }
     {"execute": "nbd-server-start", "arguments": {"addr": {"type": "inet", "data": {"host": "0.0.0.0", "port": "9999"} } } }
     {"execute": "nbd-server-add", "arguments": {"device": "parent0", "writable": true } }
 
 Note:
-  a. The qmp command ``nbd-server-start`` and ``nbd-server-add`` must be run
+  a. The qmp command ``nbd-server-start`` and ``block-export-add`` must be run
      before running the qmp command migrate on primary QEMU
   b. Active disk, hidden disk and nbd target's length should be the
      same.

@@ -156,6 +156,7 @@ Primary:
          children.0.driver=raw
 
   Run qmp command in primary qemu:
+.. TODO either use a proper QMP command, or use HMP
     { "execute": "human-monitor-command",
       "arguments": {
           "command-line": "drive_add -n buddy driver=replication,mode=primary,file.driver=nbd,file.host=xxxx,file.port=xxxx,file.export=colo1,node-name=nbd_client1"
@@ -200,6 +201,7 @@ Secondary:
           }
       }
     }
+.. FIXME use block-export-add
     { "execute": "nbd-server-add",
       "arguments": {
           "device": "colo1",
@@ -211,7 +213,7 @@ Secondary:
   1. The export name in secondary QEMU command line is the secondary
      disk's id.
   2. The export name for the same disk must be the same
-  3. The qmp command nbd-server-start and nbd-server-add must be run
+  3. The qmp command nbd-server-start and block-export-add must be run
      before running the qmp command migrate on primary QEMU
   4. Active disk, hidden disk and nbd target's length should be the
      same.
@@ -229,6 +231,7 @@ Primary:
         "child": "children.1"
     }
   }
+.. TODO either use a proper QMP command, or use HMP
   { "execute": "human-monitor-command",
     "arguments": {
         "command-line": "drive_del xxxx"

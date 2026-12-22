@@ -155,6 +155,7 @@ class BuiltinNBD(NBDBlockdevAddBase):
             return False
         self.assert_qmp(result, 'return', {})
 
+        # FIXME convert to block-export-add
         if export_name is None:
             self.server.cmd('nbd-server-add', device='nbd-export')
         else:

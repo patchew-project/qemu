@@ -810,6 +810,13 @@ so the concept of an 'unavailable' trace event no longer exists.
 The ``TraceEventState`` value ``unavailable`` can thus never
 be reported and has been removed from the schema.
 
+``nbd-server-add`` and ``nbd-server-remove`` (removed in 8.0)
+'''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''
+
+Replaced by the more generic commands ``block-export-add`` and
+``block-export-del``.  Where ``nbd-server-add`` used a single
+``bitmap``, ``block-export-add`` uses a list of ``bitmaps``.
+
 Human Monitor Protocol (HMP) commands
 -------------------------------------
 

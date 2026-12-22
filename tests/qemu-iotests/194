@@ -48,6 +48,7 @@ with iotests.FilePath('source.img') as source_img_path, \
 
     iotests.log('Launching NBD server on destination...')
     iotests.log(dest_vm.qmp('nbd-server-start', addr={'type': 'unix', 'data': {'path': nbd_sock_path}}))
+    # FIXME convert to block-export-add
     iotests.log(dest_vm.qmp('nbd-server-add', device='drive0', writable=True))
 
     iotests.log('Starting `drive-mirror` on source...')
