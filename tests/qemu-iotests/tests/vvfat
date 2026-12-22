@@ -91,8 +91,9 @@ class TestVVFatDriver(QMPTestCase):
         )
 
         self.vm.qmp_log(
-            "nbd-server-add",
-            **{"device": "disk", "writable": True, "bitmap": "bitmap0"},
+            "block-export-add",
+            **{"type": "nbd", "id": "disk", "node-name": "disk",
+               "writable": True, "bitmaps": ["bitmap0"]},
         )
 
         self.qio = iotests.QemuIoInteractive("-f", "raw", nbd_uri)
