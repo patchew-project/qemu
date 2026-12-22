@@ -27,7 +27,6 @@
 #include "hw/i2c/smbus_slave.h"
 #include "hw/core/irq.h"
 #include "hw/core/qdev.h"
-#include "hw/core/qdev-properties.h"
 #include "migration/vmstate.h"
 #include "qemu/log.h"
 #include "qemu/queue.h"
@@ -56,8 +55,6 @@ typedef struct Pca954xState {
 
     bool enabled[PCA9548_CHANNEL_COUNT];
     I2CBus *bus[PCA9548_CHANNEL_COUNT];
-
-    char *name;
 } Pca954xState;
 
 /*
@@ -240,12 +237,6 @@ static void pca954x_realize(DeviceState *dev, Error **errp)
 {
     Pca954xState *s = PCA954X(dev);
     Pca954xClass *c = PCA954X_GET_CLASS(dev);
-    DeviceState *d = DEVICE(s);
-    if (s->name) {
-        d->id = g_strdup(s->name);
-    } else {
-        d->id = g_strdup_printf("pca954x[%x]", s->parent.i2c.address);
-    }
 
     if (c->has_irq) {
         /* One INTn input per channel, plus the shared INT output. */
@@ -293,10 +284,6 @@ static const VMStateDescription vmstate_pca954x = {
     },
 };
 
-static const Property pca954x_props[] = {
-    DEFINE_PROP_STRING("name", Pca954xState, name),
-};
-
 static void pca954x_class_init(ObjectClass *klass, const void *data)
 {
     I2CSlaveClass *sc = I2C_SLAVE_CLASS(klass);
@@ -314,8 +301,6 @@ static void pca954x_class_init(ObjectClass *klass, const void *data)
 
     k->write_data = pca954x_write_data;
     k->receive_byte = pca954x_read_byte;
-
-    device_class_set_props(dc, pca954x_props);
 }
 
 static const TypeInfo pca954x_info[] = {
