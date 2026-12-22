@@ -112,8 +112,10 @@ class TestNBDMirrorIOThread(iotests.QMPTestCase):
         )
 
         self.vm_tgt.cmd(
-            'nbd-server-add',
-            device='drive0',
+            'block-export-add',
+            type='nbd',
+            id='drive0',
+            node_name='drive0',
             writable=True
         )
 
