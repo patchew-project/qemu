@@ -29,6 +29,7 @@
 #include "hw/core/qdev.h"
 #include "hw/core/qdev-properties.h"
 #include "migration/vmstate.h"
+#include "qemu/error-report.h"
 #include "qemu/log.h"
 #include "qemu/queue.h"
 #include "qom/object.h"
@@ -57,7 +58,7 @@ typedef struct Pca954xState {
     bool enabled[PCA9548_CHANNEL_COUNT];
     I2CBus *bus[PCA9548_CHANNEL_COUNT];
 
-    char *name;
+    char *name; /* deprecated, ignored */
 } Pca954xState;
 
 /*
@@ -240,11 +241,10 @@ static void pca954x_realize(DeviceState *dev, Error **errp)
 {
     Pca954xState *s = PCA954X(dev);
     Pca954xClass *c = PCA954X_GET_CLASS(dev);
-    DeviceState *d = DEVICE(s);
+
     if (s->name) {
-        d->id = g_strdup(s->name);
-    } else {
-        d->id = g_strdup_printf("pca954x[%x]", s->parent.i2c.address);
+        warn_report("%s: property 'name' is deprecated and ignored",
+                    object_get_typename(OBJECT(dev)));
     }
 
     if (c->has_irq) {

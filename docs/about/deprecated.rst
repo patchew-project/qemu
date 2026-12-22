@@ -396,8 +396,8 @@ form on the command line instead.
 ``pca9545``, ``pca9546`` and ``pca9548`` ``name`` property (since 11.2)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-The ``name`` property of the PCA954x I2C multiplexers overrides the
-device ID. It is deprecated; use ``id`` instead.
+The ``name`` property of the PCA954x I2C multiplexers used to override
+the device ID. It is deprecated and now ignored; use ``id`` instead.
 
 Block device options
 ''''''''''''''''''''
