@@ -62,7 +62,7 @@
 ##
 # @nbd-server-start:
 #     Start an NBD server listening on the given host and port.  Block
-#     devices can then be exported using `nbd-server-add`.  The NBD
+#     devices can then be exported using `block-export-add`.  The NBD
 #     server will present them as named exports; for example, another
 #     QEMU instance could refer to them as
 #     "nbd:HOST:PORT:exportname=NAME".
@@ -305,7 +305,7 @@
 ##
 # @nbd-server-stop:
 #     Stop QEMU's embedded NBD server, and unregister all devices
-#     previously added via `nbd-server-add`.
+#     previously added via `block-export-add`.
 #
 # Since: 1.3
 ##
