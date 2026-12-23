@@ -441,6 +441,25 @@ echo "== guest data was never in doubt =="
 # Clear image
 _make_test_img $SIZE
 
+echo "== TEST BITMAP OF AN IMAGE CLOSED BY AN OLD WRITER =="
+
+echo "== add a persistent dirty bitmap and dirty it =="
+$QEMU_IMG bitmap --add -f $IMGFMT "$TEST_IMG" $BITMAP 2>&1 | _filter_testdir
+{ $QEMU_IO -c "write -P 0x11 0 65536" "$TEST_IMG"; } 2>&1 | _filter_qemu_io | _filter_testdir
+
+echo "== a clean close leaves the closed signature, the bitmap is valid =="
+printf "in_use: 0x%x\n" $(peek_file_le "$TEST_IMG" $INUSE_OFFSET 4)
+_img_info --format-specific
+
+echo "== a writer which knows nothing of the extension leaves a zero =="
+poke_file "$TEST_IMG" "$INUSE_OFFSET" "\x00\x00\x00\x00"
+
+echo "== it has not updated the bitmap, which is marked inconsistent =="
+_img_info --format-specific
+
+# Clear image
+_make_test_img $SIZE
+
 echo "== TEST BROKEN EXTENSION OF AN IMAGE WHICH WAS NOT CLOSED =="
 
 EXT_OFF_OFFSET=56
