@@ -25,6 +25,7 @@ import iotests
 from iotests import qemu_img
 
 disk = os.path.join(iotests.test_dir, 'disk')
+nbd_sock = os.path.join(iotests.sock_dir, 'nbd.sock')
 disk_size = 0x40000000 # 1G
 
 # parallels stores a bitmap name as the UUID identifying it in the image
@@ -53,6 +54,11 @@ class TestPersistentDirtyBitmap(iotests.QMPTestCase):
 
     def mkVmRo(self):
         return iotests.VM().add_drive(disk, opts='readonly=on,node-name=node0')
+
+    def mkVmNode(self):
+        return iotests.VM().add_blockdev(
+            f'{iotests.imgfmt},node-name=drive0,'
+            f'file.driver=file,file.filename={disk}')
 
     def getSha256(self):
         result = self.vm.qmp('x-debug-block-dirty-bitmap-sha256',
@@ -155,6 +161,30 @@ class TestPersistentDirtyBitmap(iotests.QMPTestCase):
         # Check that bitmap is reopened to RW and we can write to it.
         self.writeRegions(regions2)
         assert sha256_2 == self.getSha256()
+
+        self.vm.shutdown()
+
+    def test_inactivate_fail(self):
+        self.vm = self.mkVmNode()
+        self.vm.launch()
+        self.qmpAddBitmap()
+
+        self.writeRegions(regions1)
+        sha256 = self.getSha256()
+
+        # A writable NBD export does not let the node be inactivated
+        self.vm.cmd('nbd-server-start',
+                    addr={'type': 'unix', 'data': {'path': nbd_sock}})
+        self.vm.cmd('block-export-add', type='nbd', id='exp0',
+                    node_name='drive0', writable=True)
+        result = self.vm.qmp('blockdev-set-active', node_name='drive0',
+                             active=False)
+        self.assert_qmp(result, 'error/class', 'GenericError')
+
+        # The node is still active: the bitmap is there and records writes
+        self.checkBitmap(sha256)
+        self.writeRegions(regions2)
+        assert sha256 != self.getSha256()
 
         self.vm.shutdown()
 
