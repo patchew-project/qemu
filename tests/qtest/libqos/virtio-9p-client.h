@@ -279,6 +279,11 @@ typedef struct TLOpenOpt {
         v9fs_qid *qid;
         uint32_t *iounit;
     } rlopen;
+    /*
+     * only enqueue Tlopen request, but do not notify 9p server yet
+     * (optional)
+     */
+    bool noSend;
     /* only send Tlopen request but not wait for a reply? (optional) */
     bool requestOnly;
     /* do we expect an Rlerror response, if yes which error code? (optional) */
@@ -606,6 +611,11 @@ typedef struct TXattrCreateOpt {
     uint64_t size;
     /* flags: P9_XATTR_CREATE or P9_XATTR_REPLACE (optional) */
     uint32_t flags;
+    /*
+     * only enqueue Txattrcreate request, but do not notify 9p server yet
+     * (optional)
+     */
+    bool noSend;
     /* only send Txattrcreate request but not wait for a reply? (optional) */
     bool requestOnly;
     /* do we expect an Rlerror response, if yes which error code? (optional) */
