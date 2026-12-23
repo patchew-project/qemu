@@ -85,6 +85,7 @@ static bool trans_sctrclr(DisasContext *ctx, arg_sctrclr *a)
 {
 #ifndef CONFIG_USER_ONLY
     if (ctx->cfg_ptr->ext_smctr || ctx->cfg_ptr->ext_ssctr) {
+        decode_save_opc(ctx, 0);
         gen_helper_ctr_clear(tcg_env);
         return true;
     }
