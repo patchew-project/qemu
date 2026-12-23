@@ -3887,6 +3887,11 @@ static RISCVException write_mstateen(CPURISCVState *env, int csrno,
 {
     uint64_t *reg;
 
+    /* Higher 32 bits are written via mstateenh.  */
+    if (riscv_cpu_mxl(env) == MXL_RV32) {
+        wr_mask &= MAKE_64BIT_MASK(0, 32);
+    }
+
     reg = &env->mstateen[csrno - CSR_MSTATEEN0];
     *reg = (*reg & ~wr_mask) | (new_val & wr_mask);
 
@@ -3896,12 +3901,15 @@ static RISCVException write_mstateen(CPURISCVState *env, int csrno,
 static RISCVException write_mstateen0(CPURISCVState *env, int csrno,
                                       target_ulong new_val, uintptr_t ra)
 {
-    uint64_t wr_mask = SMSTATEEN_STATEEN | SMSTATEEN0_HSENVCFG;
+    uint64_t wr_mask = 0;
+
     if (!riscv_has_ext(env, RVF)) {
         wr_mask |= SMSTATEEN0_FCSR;
     }
 
     if (riscv_cpu_mxl(env) == MXL_RV64) {
+        wr_mask |= SMSTATEEN_STATEEN | SMSTATEEN0_HSENVCFG;
+
         if (riscv_cpu_cfg(env)->ext_smaia ||
             riscv_cpu_cfg(env)->ext_smcsrind) {
             wr_mask |= SMSTATEEN0_SVSLCT;
@@ -4014,13 +4022,15 @@ static RISCVException write_hstateen(CPURISCVState *env, int csrno,
 static RISCVException write_hstateen0(CPURISCVState *env, int csrno,
                                       target_ulong new_val, uintptr_t ra)
 {
-    uint64_t wr_mask = SMSTATEEN_STATEEN | SMSTATEEN0_HSENVCFG;
+    uint64_t wr_mask = 0;
 
     if (!riscv_has_ext(env, RVF)) {
         wr_mask |= SMSTATEEN0_FCSR;
     }
 
     if (riscv_cpu_mxl(env) == MXL_RV64) {
+        wr_mask |= SMSTATEEN_STATEEN | SMSTATEEN0_HSENVCFG;
+
         if (riscv_cpu_cfg(env)->ext_ssaia ||
             riscv_cpu_cfg(env)->ext_sscsrind) {
             wr_mask |= SMSTATEEN0_SVSLCT;

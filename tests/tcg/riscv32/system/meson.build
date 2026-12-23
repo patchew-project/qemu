@@ -57,6 +57,11 @@ tests += {
     'cflags': cflags,
     'qemu_args': ['-cpu', 'rv32,zkr=true', qemu_args],
   },
+
+  'test-mstateenh-hstateenh.S': {
+    'cflags': cflags,
+    'qemu_args': ['-cpu', 'max,smpmpmt=off,pmu-mask=0xfffffff8,smdbltrp=on,ssdbltrp=on', qemu_args],
+  },
 }
 
 if 'qemu-system-riscv32' in emulators
