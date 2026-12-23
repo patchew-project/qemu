@@ -605,6 +605,17 @@ poke_file "$TEST_IMG" "$BAT_ENTRIES_OFFSET" "\x00\x00\x10\x00"
 echo "== open must fail instead of reading the missing part as zeroes =="
 _img_info
 
+# Clear image
+_make_test_img $SIZE
+
+echo "== TEST STORING OF A DISABLED BITMAP =="
+
+echo "== add a persistent dirty bitmap =="
+$QEMU_IMG bitmap --add -f $IMGFMT "$TEST_IMG" $BITMAP 2>&1 | _filter_testdir
+
+echo "== disable it, the format can not store that and QEMU must say so =="
+$QEMU_IMG bitmap --disable -f $IMGFMT "$TEST_IMG" $BITMAP 2>&1 | _filter_testdir
+
 # success, all done
 echo "*** done"
 rm -f $seq.full

@@ -437,4 +437,9 @@ Formatting 'TEST_DIR/t.IMGFMT', fmt=IMGFMT size=4194304
 == advertise a 4 MiB BAT table in a 1 MiB file ==
 == open must fail instead of reading the missing part as zeroes ==
 qemu-img: Could not open 'TEST_DIR/t.IMGFMT': Invalid image: Catalog is outside the image file
+Formatting 'TEST_DIR/t.IMGFMT', fmt=IMGFMT size=4194304
+== TEST STORING OF A DISABLED BITMAP ==
+== add a persistent dirty bitmap ==
+== disable it, the format can not store that and QEMU must say so ==
+qemu-img: warning: Bitmap b2c9e1a4-5d3f-4e8b-9a7c-6f0d1e2b3a45 is disabled, but it will be enabled on the next open
 *** done
