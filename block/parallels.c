@@ -255,6 +255,7 @@ static int GRAPH_RDLOCK parallels_fill_used_bitmap(BlockDriverState *bs)
     }
 
     s->used_bmap_size = DIV_ROUND_UP(payload_bytes, s->cluster_size);
+    s->prealloc_start = s->used_bmap_size;
     if (s->used_bmap_size == 0) {
         return 0;
     }
@@ -283,6 +284,7 @@ static void parallels_free_used_bitmap(BlockDriverState *bs)
 {
     BDRVParallelsState *s = bs->opaque;
     s->used_bmap_size = 0;
+    s->prealloc_start = 0;
     g_free(s->used_bmap);
     s->used_bmap = NULL;
 }
@@ -333,6 +335,18 @@ int64_t GRAPH_RDLOCK parallels_allocate_host_clusters(BlockDriverState *bs,
 
         host_off = s->data_start * BDRV_SECTOR_SIZE;
         host_off += first_free * s->cluster_size;
+
+        /*
+         * If cluster is reused, the caller may read stale data if it only
+         * overwrites it partially.  Make sure the rest is zeroed.
+         */
+        if (first_free < s->prealloc_start) {
+            ret = bdrv_pwrite_zeroes(bs->file, host_off,
+                                     *clusters * s->cluster_size, 0);
+            if (ret < 0) {
+                return ret;
+            }
+        }
     }
 
     ret = parallels_mark_used(bs, s->used_bmap, s->used_bmap_size,
@@ -341,6 +355,7 @@ int64_t GRAPH_RDLOCK parallels_allocate_host_clusters(BlockDriverState *bs,
         /* Image consistency is broken. Alarm! */
         return ret;
     }
+    s->prealloc_start = MAX(s->prealloc_start, first_free + *clusters);
 
     return host_off;
 }

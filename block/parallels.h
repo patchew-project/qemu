@@ -75,6 +75,8 @@ typedef struct BDRVParallelsState {
 
     unsigned long *used_bmap;
     unsigned long used_bmap_size;
+    /* First cluster of the preallocated tail, which was never handed out */
+    int64_t prealloc_start;
 
     uint32_t *bat_bitmap;
     unsigned int bat_size;
