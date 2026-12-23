@@ -3889,10 +3889,6 @@ static RISCVException write_mstateen0(CPURISCVState *env, int csrno,
     }
 
     if (riscv_cpu_mxl(env) == MXL_RV64) {
-        if (env->priv_ver >= PRIV_VERSION_1_13_0) {
-            wr_mask |= SMSTATEEN0_P1P13;
-        }
-
         if (riscv_cpu_cfg(env)->ext_smaia ||
             riscv_cpu_cfg(env)->ext_smcsrind) {
             wr_mask |= SMSTATEEN0_SVSLCT;
@@ -3948,7 +3944,7 @@ static RISCVException write_mstateen0h(CPURISCVState *env, int csrno,
 {
     uint64_t wr_mask = SMSTATEEN_STATEEN | SMSTATEEN0_HSENVCFG;
 
-    if (env->priv_ver >= PRIV_VERSION_1_13_0) {
+    if (riscv_has_ext(env, RVH) && env->priv_ver >= PRIV_VERSION_1_13_0) {
         wr_mask |= SMSTATEEN0_P1P13;
     }
 
