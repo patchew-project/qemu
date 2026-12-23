@@ -433,6 +433,7 @@ static bool csrind_or_aia_extensions_present(CPURISCVState *env)
 
 /* Forward declaration to minimize diff */
 static bool xiselect_cd_range(uint16_t isel);
+static bool xiselect_ctr_range(int csrno, uint16_t isel);
 
 static RISCVException csrind_smode(CPURISCVState *env, int csrno)
 {
@@ -446,6 +447,13 @@ static RISCVException csrind_smode(CPURISCVState *env, int csrno)
     isel = env->virt_enabled ? env->vsiselect : env->siselect;
     if (xiselect_cd_range(isel) && !get_field(env->menvcfg, MENVCFG_CDE)) {
         return RISCV_EXCP_ILLEGAL_INST;
+    }
+
+    if (xiselect_ctr_range(csrno, isel)) {
+        RISCVException ret = smstateen_acc_ok(env, 0, SMSTATEEN0_CTR);
+        if (ret != RISCV_EXCP_NONE) {
+            return ret;
+        }
     }
 
     return smode(env, csrno);
@@ -466,6 +474,13 @@ static RISCVException csrind_or_aia_smode(CPURISCVState *env, int csrno)
         if (xiselect_cd_range(isel) &&
             !get_field(env->menvcfg, MENVCFG_CDE)) {
             return RISCV_EXCP_ILLEGAL_INST;
+        }
+
+        if (xiselect_ctr_range(csrno, isel)) {
+            RISCVException ret = smstateen_acc_ok(env, 0, SMSTATEEN0_CTR);
+            if (ret != RISCV_EXCP_NONE) {
+                return ret;
+            }
         }
     }
 
@@ -506,6 +521,13 @@ static RISCVException csrind_hmode(CPURISCVState *env, int csrno)
         return RISCV_EXCP_ILLEGAL_INST;
     }
 
+    if (xiselect_ctr_range(csrno, env->vsiselect)) {
+        RISCVException ret = smstateen_acc_ok(env, 0, SMSTATEEN0_CTR);
+        if (ret != RISCV_EXCP_NONE) {
+            return ret;
+        }
+    }
+
     return hmode(env, csrno);
 }
 
@@ -515,15 +537,22 @@ static RISCVException csrind_or_aia_hmode(CPURISCVState *env, int csrno)
         return RISCV_EXCP_ILLEGAL_INST;
     }
 
-    /*
-     * vsiselect is shared with this predicate: only vsireg is affected.
-     * With menvcfg.CDE = 0 the counter range is unimplemented, so the
-     * access is an illegal instruction regardless of privilege mode.
-     */
-    if (csrno == CSR_VSIREG &&
-        xiselect_cd_range(env->vsiselect) &&
-        !get_field(env->menvcfg, MENVCFG_CDE)) {
-        return RISCV_EXCP_ILLEGAL_INST;
+    if (csrno == CSR_VSIREG) {
+        /*
+         * With menvcfg.CDE = 0 the counter range is unimplemented, so the
+         * access is an illegal instruction regardless of privilege mode.
+         */
+        if (xiselect_cd_range(env->vsiselect)
+            && !get_field(env->menvcfg, MENVCFG_CDE)) {
+            return RISCV_EXCP_ILLEGAL_INST;
+        }
+
+        if (xiselect_ctr_range(csrno, env->vsiselect)) {
+            RISCVException ret = smstateen_acc_ok(env, 0, SMSTATEEN0_CTR);
+            if (ret != RISCV_EXCP_NONE) {
+                return ret;
+            }
+        }
     }
 
     return hmode(env, csrno);
