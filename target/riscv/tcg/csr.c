@@ -5710,27 +5710,50 @@ static RISCVException write_hviprio2h(CPURISCVState *env, int csrno,
 static RISCVException read_vsstatus(CPURISCVState *env, int csrno,
                                     target_ulong *val)
 {
-    *val = env->vsstatus;
+    target_ulong mask = riscv_sstatus_rw_mask(env);
+
+    if (env->xl != MXL_RV32 || env->debugger) {
+        mask |= SSTATUS64_UXL;
+    }
+
+    if (riscv_cpu_cfg(env)->ext_zicfilp) {
+        mask |= SSTATUS_SPELP;
+    }
+
+    if (riscv_cpu_cfg(env)->ext_ssdbltrp) {
+        mask |= SSTATUS_SDT;
+    }
+
+    *val = add_status_sd(riscv_cpu_sxl(env), env->vsstatus & mask);
     return RISCV_EXCP_NONE;
 }
 
 static RISCVException write_vsstatus(CPURISCVState *env, int csrno,
                                      target_ulong val, uintptr_t ra)
 {
-    uint64_t mask = (target_ulong)-1;
-    if ((val & VSSTATUS64_UXL) == 0) {
-        mask &= ~VSSTATUS64_UXL;
-    } else {
-        val = riscv_update_xl_field(env, val, VSSTATUS64_UXL, 0);
+    target_ulong mask = riscv_sstatus_rw_mask(env);
+
+    if (env->xl != MXL_RV32 || env->debugger) {
+        if ((val & SSTATUS64_UXL) != 0) {
+            mask |= SSTATUS64_UXL;
+            val = riscv_update_xl_field(env, val, SSTATUS64_UXL, 0);
+        }
     }
-    if ((env->henvcfg & HENVCFG_DTE)) {
-        if ((val & SSTATUS_SDT) != 0) {
+
+    if (riscv_cpu_cfg(env)->ext_zicfilp) {
+        mask |= SSTATUS_SPELP;
+    }
+
+    if (riscv_cpu_cfg(env)->ext_ssdbltrp) {
+        mask |= SSTATUS_SDT;
+
+        if ((env->henvcfg & HENVCFG_DTE) != 0
+             && (val & SSTATUS_SDT) != 0) {
             val &= ~SSTATUS_SIE;
         }
-    } else {
-        val &= ~SSTATUS_SDT;
     }
-    env->vsstatus = (env->vsstatus & ~mask) | (uint64_t)val;
+
+    env->vsstatus = (env->vsstatus & ~mask) | (val & mask);
     return RISCV_EXCP_NONE;
 }
 
