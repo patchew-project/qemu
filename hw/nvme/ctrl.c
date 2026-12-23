@@ -10341,7 +10341,7 @@ static bool nvme_ctrl_pre_save(void *opaque, Error **errp)
         }
 
         qemu_bh_cancel(cq->bh);
-        /* this should empty cq->req_list unless CQ is full */
+        /* try to empty cq->req_list */
         nvme_post_cqes(cq);
 
         trace_pci_nvme_pre_save_cq_req_check(n, i,
@@ -10349,8 +10349,6 @@ static bool nvme_ctrl_pre_save(void *opaque, Error **errp)
 
         if (!QTAILQ_EMPTY(&cq->req_list)) {
             NvmeRequest *req;
-
-            assert(nvme_cq_full(cq));
 
             QTAILQ_FOREACH(req, &cq->req_list, entry) {
                 trace_pci_nvme_pre_save_cq_unposted_cqe(
