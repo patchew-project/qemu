@@ -214,7 +214,8 @@ of its data area are::
               a power of 2.
 
   28 - 31:    l1_size
-              The number of entries in the L1 table of the bitmap.
+              The number of entries in the L1 table of the bitmap. Zero
+              means no L1 table at all: every bit of the bitmap is clear.
 
   variable:   L1 offset table (l1_table), size: 8 * l1_size bytes
 

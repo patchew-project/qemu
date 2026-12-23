@@ -34,7 +34,7 @@ nbd_sock = file_path('nbd-sock', base_dir=iotests.sock_dir)
 nbd_sock2 = file_path('nbd-sock2', base_dir=iotests.sock_dir)
 disk = iotests.file_path('disk')
 bitmap = 'e4f2eed0-37fe-4539-b50b-85d2e7fd235f'
-MULTI_L1_UUID = '5f2e1c00-0000-4000-8000-0123456789ab'
+CRAFTED_UUID = '5f2e1c00-0000-4000-8000-0123456789ab'
 nbd_opts = f'driver=nbd,server.type=unix,server.path={nbd_sock}' \
         f',x-dirty-bitmap=qemu:dirty-bitmap:{bitmap}'
 
@@ -115,6 +115,15 @@ def write_sparse_image(body, tracks, nb_sectors, bat_entries, ext_sector):
         f.truncate(ext_sector * 512 + cluster_size)      # sparse zero tail
 
 
+def crafted_dirty_chunks(bid):
+    opts = f'driver=nbd,server.type=unix,server.path={nbd_sock2}' \
+           f',x-dirty-bitmap=qemu:dirty-bitmap:{bid}'
+    with qemu_nbd_popen('--read-only', f'--socket={nbd_sock2}',
+                        f'--bitmap={bid}', '-f', iotests.imgfmt, crafted):
+        return [chunk for chunk in qemu_img_map('--image-opts', opts)
+                if not chunk['data']]
+
+
 def report(name):
     log(f'--- {name}')
     try:
@@ -154,6 +163,12 @@ log('')
 good = bitmap_feature([0])
 check('well-formed extension',
       extension(feature(BITMAP_MAGIC, len(good)) + good + feature(0, 0)))
+
+# ploop stores a bitmap with no dirty bits yet this way.
+bf = bitmap_feature([], bid=CRAFTED_UUID)
+check('bitmap with an empty L1 table',
+      extension(feature(BITMAP_MAGIC, len(bf)) + bf + feature(0, 0)))
+log(f'dirty chunks: {len(crafted_dirty_chunks(CRAFTED_UUID))}')
 
 check('wrong extension magic',
       extension(feature(0, 0), magic=EXT_MAGIC ^ 1))
@@ -241,22 +256,16 @@ def check_multi_l1():
     ext_sector = (64 + 4 * bat_entries) // 512 + 8   # past the BAT
     l1 = [0, 1]                         # first half clean, second all ones
 
-    bmap = bitmap_feature(l1, gran_sectors, nb_sectors, MULTI_L1_UUID)
+    bmap = bitmap_feature(l1, gran_sectors, nb_sectors, CRAFTED_UUID)
     body = feature(BITMAP_MAGIC, len(bmap)) + bmap + feature(0, 0)
 
     write_sparse_image(body, tracks, nb_sectors, bat_entries, ext_sector)
 
     log('--- bitmap spanning two L1 entries')
-    opts = f'driver=nbd,server.type=unix,server.path={nbd_sock2}' \
-           f',x-dirty-bitmap=qemu:dirty-bitmap:{MULTI_L1_UUID}'
-    with qemu_nbd_popen('--read-only', f'--socket={nbd_sock2}',
-                        f'--bitmap={MULTI_L1_UUID}', '-f', iotests.imgfmt,
-                        crafted):
-        for chunk in qemu_img_map('--image-opts', opts):
-            if not chunk['data']:
-                first = chunk['start'] >> 30
-                last = (chunk['start'] + chunk['length']) >> 30
-                log(f'dirty {first}-{last} GiB')
+    for chunk in crafted_dirty_chunks(CRAFTED_UUID):
+        first = chunk['start'] >> 30
+        last = (chunk['start'] + chunk['length']) >> 30
+        log(f'dirty {first}-{last} GiB')
 
 
 check_multi_l1()

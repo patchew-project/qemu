@@ -7,6 +7,11 @@ Kill NBD server
 
 --- well-formed extension
 image opened
+--- bitmap with an empty L1 table
+image opened
+Start NBD server
+Kill NBD server
+dirty chunks: 0
 --- wrong extension magic
 image opened
 qemu-img: warning: Dropping the Format Extension of node 'NODE_NAME', which does not look like one: Wrong parallels Format Extension magic: 0xab234cef23dcea86, expected: 0xab234cef23dcea87
@@ -45,8 +50,8 @@ qemu-img: warning: Dropping the Format Extension of node 'NODE_NAME', which does
 image opened
 --- bitmap spanning two L1 entries
 Start NBD server
-dirty 32-64 GiB
 Kill NBD server
+dirty 32-64 GiB
 --- three separate ranges
 Start NBD server
 Kill NBD server

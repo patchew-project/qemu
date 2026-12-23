@@ -212,18 +212,18 @@ parallels_load_bitmap(BlockDriverState *bs, uint8_t *data, size_t data_size,
         return NULL;
     }
 
-    bm_size = bdrv_dirty_bitmap_size(bitmap);
-    tab_size = DIV_ROUND_UP(
-        bdrv_dirty_bitmap_serialization_size(bitmap, 0, bm_size),
-        s->cluster_size);
-    if (tab_size != bf.l1_size) {
-        error_setg(errp, "Bitmap table size %" PRIu32 " does not correspond "
-                   "to bitmap size and cluster size. Expected %" PRIu64,
-                   bf.l1_size, tab_size);
-        goto fail;
-    }
-
     if (bf.l1_size != 0) {
+        bm_size = bdrv_dirty_bitmap_size(bitmap);
+        tab_size = DIV_ROUND_UP(
+            bdrv_dirty_bitmap_serialization_size(bitmap, 0, bm_size),
+            s->cluster_size);
+        if (tab_size != bf.l1_size) {
+            error_setg(errp, "Bitmap table size %" PRIu32 " does not "
+                       "correspond to bitmap size and cluster size. "
+                       "Expected %" PRIu64, bf.l1_size, tab_size);
+            goto fail;
+        }
+
         l1_table = g_try_new(uint64_t, bf.l1_size);
         if (!l1_table) {
             error_setg(errp, "Failed to allocate the bitmap L1 table "
