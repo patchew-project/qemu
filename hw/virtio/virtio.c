@@ -1403,6 +1403,7 @@ static int virtqueue_packed_read_next_desc(VirtQueue *vq,
                                            *desc_cache,
                                            unsigned int max,
                                            unsigned int *next,
+                                           bool *wrap_counter,
                                            bool indirect)
 {
     /* If this descriptor says it doesn't chain, we're done. */
@@ -1416,10 +1417,16 @@ static int virtqueue_packed_read_next_desc(VirtQueue *vq,
             return VIRTQUEUE_READ_DESC_DONE;
         } else {
             (*next) -= vq->vring.num;
+            *wrap_counter ^= 1;
         }
     }
 
     vring_packed_desc_read(vq->vdev, desc, desc_cache, *next, false);
+    if (!indirect && !is_desc_avail(desc->flags, *wrap_counter)) {
+        virtio_error(vq->vdev, "Desc next at %u is not available", *next);
+        return VIRTQUEUE_READ_DESC_ERROR;
+    }
+
     return VIRTQUEUE_READ_DESC_MORE;
 }
 
@@ -1451,6 +1458,7 @@ static void virtqueue_packed_get_avail_bytes(VirtQueue *vq,
         unsigned int i = idx;
         int rc;
         unsigned int max = vq->vring.num;
+        bool chain_wrap_counter = wrap_counter;
 
         desc_cache = &caches->desc;
 
@@ -1514,9 +1522,13 @@ static void virtqueue_packed_get_avail_bytes(VirtQueue *vq,
             }
 
             rc = virtqueue_packed_read_next_desc(vq, &desc, desc_cache, max,
-                                                 &i, desc_cache ==
+                                                 &i, &chain_wrap_counter,
+                                                 desc_cache ==
                                                  &indirect_desc_cache);
         } while (rc == VIRTQUEUE_READ_DESC_MORE);
+        if (rc == VIRTQUEUE_READ_DESC_ERROR) {
+            goto err;
+        }
 
         if (desc_cache == &indirect_desc_cache) {
             address_space_cache_destroy(&indirect_desc_cache);
@@ -1910,6 +1922,7 @@ static void *virtqueue_packed_pop(VirtQueue *vq, size_t sz)
     VRingPackedDesc desc;
     uint16_t id;
     int rc;
+    bool wrap_counter;
 
     address_space_cache_init_empty(&indirect_desc_cache);
 
@@ -1929,6 +1942,7 @@ static void *virtqueue_packed_pop(VirtQueue *vq, size_t sz)
     }
 
     i = vq->last_avail_idx;
+    wrap_counter = vq->last_avail_wrap_counter;
 
     caches = vring_get_region_caches(vq);
     if (!caches) {
@@ -2005,9 +2019,13 @@ static void *virtqueue_packed_pop(VirtQueue *vq, size_t sz)
         }
 
         rc = virtqueue_packed_read_next_desc(vq, &desc, desc_cache, max, &i,
+                                             &wrap_counter,
                                              desc_cache ==
                                              &indirect_desc_cache);
     } while (rc == VIRTQUEUE_READ_DESC_MORE);
+    if (rc == VIRTQUEUE_READ_DESC_ERROR) {
+        goto err_undo_map;
+    }
 
     if (desc_cache != &indirect_desc_cache) {
         /* Buffer ID is included in the last descriptor in the list. */
@@ -2091,6 +2109,8 @@ static unsigned int virtqueue_packed_drop_all(VirtQueue *vq)
 
     while (vq->inuse < vq->vring.num) {
         unsigned int idx = vq->last_avail_idx;
+        bool wrap_counter = vq->last_avail_wrap_counter;
+        int rc;
         /*
          * works similar to virtqueue_pop but does not map buffers
          * and does not allocate any memory.
@@ -2102,9 +2122,14 @@ static unsigned int virtqueue_packed_drop_all(VirtQueue *vq)
         }
         elem.index = desc.id;
         elem.ndescs = 1;
-        while (virtqueue_packed_read_next_desc(vq, &desc, desc_cache,
-                                               vq->vring.num, &idx, false)) {
+        while ((rc = virtqueue_packed_read_next_desc(vq, &desc, desc_cache,
+                                                     vq->vring.num, &idx,
+                                                     &wrap_counter, false)) ==
+               VIRTQUEUE_READ_DESC_MORE) {
             ++elem.ndescs;
+        }
+        if (rc == VIRTQUEUE_READ_DESC_ERROR) {
+            break;
         }
         /*
          * immediately push the element, nothing to unmap
