@@ -1493,16 +1493,12 @@ static int rmw_cd_mhpmcounter(CPURISCVState *env, int ctr_idx,
                               target_ulong *val, target_ulong new_val,
                               target_ulong wr_mask)
 {
-    if (wr_mask != 0 && wr_mask != -1) {
-        return -EINVAL;
+    if (val) {
+        riscv_pmu_read_ctr(env, val, false, ctr_idx);
     }
 
-    if (!wr_mask && val) {
-        riscv_pmu_read_ctr(env, val, false, ctr_idx);
-    } else if (wr_mask) {
+    if (wr_mask) {
         riscv_pmu_write_ctr(env, new_val, ctr_idx);
-    } else {
-        return -EINVAL;
     }
 
     return 0;
@@ -1512,16 +1508,12 @@ static int rmw_cd_mhpmcounterh(CPURISCVState *env, int ctr_idx,
                                target_ulong *val, target_ulong new_val,
                                target_ulong wr_mask)
 {
-    if (wr_mask != 0 && wr_mask != -1) {
-        return -EINVAL;
+    if (val) {
+        riscv_pmu_read_ctr(env, val, true, ctr_idx);
     }
 
-    if (!wr_mask && val) {
-        riscv_pmu_read_ctr(env, val, true, ctr_idx);
-    } else if (wr_mask) {
+    if (wr_mask) {
         riscv_pmu_write_ctrh(env, new_val, ctr_idx);
-    } else {
-        return -EINVAL;
     }
 
     return 0;
@@ -1533,23 +1525,19 @@ static int rmw_cd_mhpmevent(CPURISCVState *env, int evt_index,
 {
     uint64_t mhpmevt_val = env->mhpmevent_val[evt_index];
 
-    if (wr_mask != 0 && wr_mask != -1) {
-        return -EINVAL;
-    }
-
-    if (!wr_mask && val) {
+    if (val) {
         *val = mhpmevt_val;
         if (riscv_cpu_cfg(env)->ext_sscofpmf) {
             *val &= ~MHPMEVENT_BIT_MINH;
         }
-    } else if (wr_mask) {
+    }
+
+    if (wr_mask) {
         wr_mask &= ~(MHPMEVENT_BIT_MINH | MHPMEVENT_WPRI);
         /* wr_mask is 64-bit so upper 32 bits of mhpmevt_val are retained */
         mhpmevt_val = (new_val & wr_mask) | (mhpmevt_val & ~wr_mask);
         env->mhpmevent_val[evt_index] = mhpmevt_val;
         riscv_pmu_update_event_map(env, mhpmevt_val, evt_index);
-    } else {
-        return -EINVAL;
     }
 
     return 0;
@@ -1562,23 +1550,19 @@ static int rmw_cd_mhpmeventh(CPURISCVState *env, int evt_index,
     uint64_t mhpmevt_val = env->mhpmevent_val[evt_index];
     uint32_t mhpmevth_val = extract64(mhpmevt_val, 32, 32);
 
-    if (wr_mask != 0 && wr_mask != -1) {
-        return -EINVAL;
-    }
-
-    if (!wr_mask && val) {
+    if (val) {
         *val = mhpmevth_val;
         if (riscv_cpu_cfg(env)->ext_sscofpmf) {
             *val &= ~MHPMEVENTH_BIT_MINH;
         }
-    } else if (wr_mask) {
+    }
+
+    if (wr_mask) {
         wr_mask &= ~(MHPMEVENTH_BIT_MINH | MHPMEVENTH_WPRI);
         mhpmevth_val = (new_val & wr_mask) | (mhpmevth_val & ~wr_mask);
         mhpmevt_val = deposit64(mhpmevt_val, 32, 32, mhpmevth_val);
         env->mhpmevent_val[evt_index] = mhpmevt_val;
         riscv_pmu_update_event_map(env, mhpmevt_val, evt_index);
-    } else {
-        return -EINVAL;
     }
 
     return 0;
@@ -1593,20 +1577,24 @@ static int rmw_cd_ctr_cfg(CPURISCVState *env, int cfg_index, target_ulong *val,
      */
     switch (cfg_index) {
     case 0:             /* CYCLECFG */
+        if (val) {
+            *val = env->mcyclecfg & ~MHPMEVENT_BIT_MINH;
+        }
+
         if (wr_mask) {
             wr_mask &= ~MCYCLECFG_BIT_MINH;
             env->mcyclecfg = (new_val & wr_mask) | (env->mcyclecfg & ~wr_mask);
-        } else {
-            *val = env->mcyclecfg & ~MHPMEVENT_BIT_MINH;
         }
         break;
     case 2:             /* INSTRETCFG */
+        if (val) {
+            *val = env->minstretcfg & ~MHPMEVENT_BIT_MINH;
+        }
+
         if (wr_mask) {
             wr_mask &= ~MINSTRETCFG_BIT_MINH;
             env->minstretcfg = (new_val & wr_mask) |
                                (env->minstretcfg & ~wr_mask);
-        } else {
-            *val = env->minstretcfg & ~MHPMEVENT_BIT_MINH;
         }
         break;
     default:
@@ -1627,22 +1615,26 @@ static int rmw_cd_ctr_cfgh(CPURISCVState *env, int cfg_index, target_ulong *val,
     switch (cfg_index) {
     case 0:         /* CYCLECFGH */
         cfgh = extract64(env->mcyclecfg, 32, 32);
+        if (val) {
+            *val = cfgh & ~MCYCLECFGH_BIT_MINH;
+        }
+
         if (wr_mask) {
             wr_mask &= ~MCYCLECFGH_BIT_MINH;
             cfgh = (new_val & wr_mask) | (cfgh & ~wr_mask);
             env->mcyclecfg = deposit64(env->mcyclecfg, 32, 32, cfgh);
-        } else {
-            *val = cfgh & ~MCYCLECFGH_BIT_MINH;
         }
         break;
     case 2:          /* INSTRETCFGH */
         cfgh = extract64(env->minstretcfg, 32, 32);
+        if (val) {
+            *val = cfgh & ~MINSTRETCFGH_BIT_MINH;
+        }
+
         if (wr_mask) {
             wr_mask &= ~MINSTRETCFGH_BIT_MINH;
             cfgh = (new_val & wr_mask) | (cfgh & ~wr_mask);
             env->minstretcfg = deposit64(env->minstretcfg, 32, 32, cfgh);
-        } else {
-            *val = cfgh & ~MINSTRETCFGH_BIT_MINH;
         }
         break;
     default:
