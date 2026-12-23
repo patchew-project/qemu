@@ -2290,15 +2290,37 @@ static bool get_phys_addr_lpae(CPUARMState *env, S1Translate *ptw,
                 new_descriptor &= ~(1ull << 7); /* clear AP[2] */
             }
         }
+
+        /* Extract attributes from the (modified) descriptor */
+        attrs = new_descriptor
+                & (MAKE_64BIT_MASK(2, 10) | MAKE_64BIT_MASK(50, 14));
+    } else {
+        /*
+         * For AccessType_AT, the same HD-qualified pre-emptive set/clear
+         * of AP/S2AP bit (ARM DDI 0487N.a, section J1.2.702,
+         * AArch64_S1DirectBasePermission) is still needed, but only
+         * for calculating and reporting of access permissions to
+         * PAR_EL1 and not for updating the PTE.
+         *
+         * So modify 'attrs', not 'new_descriptor'.
+         */
+        attrs = new_descriptor
+                & (MAKE_64BIT_MASK(2, 10) | MAKE_64BIT_MASK(50, 14));
+        if (param.hd
+            && extract64(descriptor, 51, 1)) { /* DBM */
+            if (regime_is_stage2(mmu_idx)) {
+                attrs |= 1ull << 7;    /* set S2AP[1] */
+            } else {
+                attrs &= ~(1ull << 7); /* clear AP[2] */
+            }
+        }
     }
 
     /*
-     * Extract attributes from the (modified) descriptor, and apply
-     * table descriptors. Stage 2 table descriptors do not include
+     * Apply table descriptors. Stage 2 table descriptors do not include
      * any attribute fields. HPD disables all the table attributes
      * except NSTable (which we have already handled).
      */
-    attrs = new_descriptor & (MAKE_64BIT_MASK(2, 10) | MAKE_64BIT_MASK(50, 14));
     if (!param.hpd) {
         attrs |= extract64(tableattrs, 0, 2) << 53;     /* XN, PXN */
         /*
