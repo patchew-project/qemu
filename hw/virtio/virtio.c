@@ -1460,6 +1460,11 @@ static void virtqueue_packed_get_avail_bytes(VirtQueue *vq,
         }
 
         if (desc.flags & VRING_DESC_F_INDIRECT) {
+            if (desc.flags & VRING_DESC_F_NEXT) {
+                virtio_error(vdev, "Indirect descriptor with NEXT flag");
+                goto err;
+            }
+
             if (!desc.len || (desc.len % sizeof(VRingPackedDesc))) {
                 virtio_error(vdev, "Invalid size for indirect buffer table");
                 goto err;
@@ -1487,6 +1492,12 @@ static void virtqueue_packed_get_avail_bytes(VirtQueue *vq,
         }
 
         do {
+            if (desc_cache == &indirect_desc_cache &&
+                (desc.flags & VRING_DESC_F_INDIRECT)) {
+                virtio_error(vdev, "Nested indirect descriptor");
+                goto err;
+            }
+
             /* If we've got too many, that implies a descriptor loop. */
             if (++num_bufs > max) {
                 virtio_error(vdev, "Looped descriptor");
@@ -1934,6 +1945,11 @@ static void *virtqueue_packed_pop(VirtQueue *vq, size_t sz)
     vring_packed_desc_read(vdev, &desc, desc_cache, i, true);
     id = desc.id;
     if (desc.flags & VRING_DESC_F_INDIRECT) {
+        if (desc.flags & VRING_DESC_F_NEXT) {
+            virtio_error(vdev, "Indirect descriptor with NEXT flag");
+            goto done;
+        }
+
         if (!desc.len || (desc.len % sizeof(VRingPackedDesc))) {
             virtio_error(vdev, "Invalid size for indirect buffer table");
             goto done;
@@ -1957,6 +1973,12 @@ static void *virtqueue_packed_pop(VirtQueue *vq, size_t sz)
     /* Collect all the descriptors */
     do {
         bool map_ok;
+
+        if (desc_cache == &indirect_desc_cache &&
+            (desc.flags & VRING_DESC_F_INDIRECT)) {
+            virtio_error(vdev, "Nested indirect descriptor");
+            goto err_undo_map;
+        }
 
         if (desc.flags & VRING_DESC_F_WRITE) {
             map_ok = virtqueue_map_desc(vdev, &in_num, addr + out_num,
