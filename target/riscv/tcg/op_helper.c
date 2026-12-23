@@ -647,9 +647,15 @@ void HELPER(wfi)(CPURISCVState *env)
     bool rvs = riscv_has_ext(env, RVS);
     bool prv_u = env->priv == PRV_U;
     bool prv_s = env->priv == PRV_S;
+    bool mstatus_tw = get_field(env->mstatus, MSTATUS_TW);
 
-    if (((prv_s || (!rvs && prv_u)) && get_field(env->mstatus, MSTATUS_TW)) ||
-        (rvs && prv_u && !env->virt_enabled)) {
+    if (((prv_s || (!rvs && prv_u)) && mstatus_tw)
+        || (rvs && prv_u && !env->virt_enabled)
+        /*
+         * VU-mode with mstatus_tw set throws illegal_insn
+         * instead of virtual_illegal_insn.
+         */
+        || (env->virt_enabled && prv_u && mstatus_tw)) {
         riscv_raise_exception(env, RISCV_EXCP_ILLEGAL_INST, GETPC());
     } else if (env->virt_enabled &&
                (prv_u || (prv_s && get_field(env->hstatus, HSTATUS_VTW)))) {
