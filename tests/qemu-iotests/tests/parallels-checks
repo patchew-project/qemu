@@ -534,6 +534,47 @@ poke_file "$TEST_IMG" "$(($BAT_OFFSET + 4))" "\x01\x00\x00\x00"
 echo "== the check completes and reports the duplicate =="
 _check_test_img
 
+# Clear image
+_make_test_img $SIZE
+
+echo "== TEST REUSE OF THE FORMAT EXTENSION CLUSTERS =="
+
+echo "== store a dirty bitmap, it takes two clusters behind the data =="
+$QEMU_IMG bitmap --add -f $IMGFMT "$TEST_IMG" $BITMAP 2>&1 | _filter_testdir
+{ $QEMU_IO -c "write -P 0x11 0 $CLUSTER_SIZE" "$TEST_IMG"; } 2>&1 | _filter_qemu_io | _filter_testdir
+
+echo "== write one sector into each of the next two clusters =="
+{ $QEMU_IO -c "write -P 0x22 $((CLUSTER_SIZE + 4096)) 512" \
+           -c "write -P 0x22 $((2 * CLUSTER_SIZE + 4096)) 512" \
+           "$TEST_IMG"; } 2>&1 | _filter_qemu_io | _filter_testdir
+
+echo "== the rest of both clusters was never written and reads as zeroes =="
+{ $QEMU_IO -r -c "read -P 0x00 $CLUSTER_SIZE 4096" \
+              -c "read -P 0x00 $((2 * CLUSTER_SIZE)) 4096" \
+              "$TEST_IMG"; } 2>&1 | _filter_qemu_io | _filter_testdir
+
+# Clear image
+_make_test_img $SIZE
+
+echo "== TEST REUSE OF A DISCARDED CLUSTER =="
+
+echo "== write two clusters =="
+{ $QEMU_IO -c "write -P 0x11 0 $CLUSTER_SIZE" \
+           -c "write -P 0x22 $CLUSTER_SIZE $CLUSTER_SIZE" \
+           "$TEST_IMG"; } 2>&1 | _filter_qemu_io | _filter_testdir
+
+echo "== discard the first cluster, the image file is told to keep the data =="
+QEMU_IO_OPTIONS=$QEMU_IO_OPTIONS_NO_FMT \
+$QEMU_IO -c "discard 0 $CLUSTER_SIZE" --image-opts \
+         "driver=$IMGFMT,file.filename=$TEST_IMG,file.discard=ignore" \
+         | _filter_qemu_io
+
+echo "== write one sector into a cluster which is not allocated yet =="
+{ $QEMU_IO -c "write -P 0x33 $((2 * CLUSTER_SIZE + 4096)) 512" "$TEST_IMG"; } 2>&1 | _filter_qemu_io | _filter_testdir
+
+echo "== the rest of that cluster was never written and reads as zeroes =="
+{ $QEMU_IO -r -c "read -P 0x00 $((2 * CLUSTER_SIZE)) 4096" "$TEST_IMG"; } 2>&1 | _filter_qemu_io | _filter_testdir
+
 # success, all done
 echo "*** done"
 rm -f $seq.full
