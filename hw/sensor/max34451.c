@@ -559,7 +559,7 @@ static int max34451_write_data(PMBusDevice *pmdev, const uint8_t *buf,
     case MAX34451_MFR_FW_SERIAL:
     case MAX34451_MFR_IOUT_AVG:
         /* Read only commands */
-        pmdev->pages[index].status_word |= PMBUS_STATUS_CML;
+        pmdev->pages[index].status_word |= PB_STATUS_CML;
         pmdev->pages[index].status_cml |= PB_CML_FAULT_INVALID_DATA;
         qemu_log_mask(LOG_GUEST_ERROR,
                       "%s: writing to read-only register 0x%02x\n",

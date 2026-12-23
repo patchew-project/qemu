@@ -23,6 +23,7 @@
 #define MAX34451_MFR_IOUT_PEAK          0xD5
 #define MAX34451_MFR_TEMPERATURE_PEAK   0xD6
 #define MAX34451_MFR_VOUT_MIN           0xD7
+#define MAX34451_MFR_NV_FAULT_LOG       0xDC
 
 #define DEFAULT_VOUT                    0
 #define DEFAULT_UV_LIMIT                0
@@ -338,6 +339,24 @@ static void test_all_pages(void *obj, void *data, QGuestAllocator *alloc)
     }
 }
 
+/* test that writing a read-only register only raises a CML fault */
+static void test_ro_write_fault(void *obj, void *data, QGuestAllocator *alloc)
+{
+    QI2CDevice *i2cdev = (QI2CDevice *)obj;
+    uint16_t status_word;
+    uint8_t i2c_byte;
+
+    i2c_set8(i2cdev, PMBUS_PAGE, 0);
+    i2c_set8(i2cdev, PMBUS_CLEAR_FAULTS, 0);
+
+    i2c_set8(i2cdev, MAX34451_MFR_NV_FAULT_LOG, 0);
+    status_word = max34451_i2c_get16(i2cdev, PMBUS_STATUS_WORD);
+    g_assert_cmphex(status_word, ==, PB_STATUS_CML);
+
+    i2c_byte = i2c_get8(i2cdev, PMBUS_STATUS_CML);
+    g_assert_cmphex(i2c_byte, ==, PB_CML_FAULT_INVALID_DATA);
+}
+
 static void max34451_register_nodes(void)
 {
     QOSGraphEdgeOptions opts = {
@@ -356,5 +375,6 @@ static void max34451_register_nodes(void)
     qos_add_test("test_ov_faults", "max34451", test_ov_faults, NULL);
     qos_add_test("test_ot_faults", "max34451", test_ot_faults, NULL);
     qos_add_test("test_all_pages", "max34451", test_all_pages, NULL);
+    qos_add_test("test_ro_write_fault", "max34451", test_ro_write_fault, NULL);
 }
 libqos_init(max34451_register_nodes);
