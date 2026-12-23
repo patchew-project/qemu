@@ -2707,6 +2707,8 @@ config_host_data.set('CONFIG_GETCPU',
 config_host_data.set('CONFIG_GETRANDOM',
                      cc.has_function('getrandom') and
                      cc.has_header_symbol('sys/random.h', 'GRND_NONBLOCK'))
+config_host_data.set('CONFIG_PRCTL_PR_SET_DUMPABLE',
+                     cc.has_header_symbol('sys/prctl.h', 'PR_SET_DUMPABLE'))
 config_host_data.set('CONFIG_PRCTL_PR_SET_TIMERSLACK',
                      cc.has_header_symbol('sys/prctl.h', 'PR_SET_TIMERSLACK'))
 config_host_data.set('CONFIG_RTNETLINK',

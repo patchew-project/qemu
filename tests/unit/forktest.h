@@ -12,6 +12,12 @@
 
 #include <signal.h>
 #include <sys/wait.h>
+#ifdef CONFIG_POSIX
+# include <sys/resource.h>
+#endif
+#ifdef CONFIG_PRCTL_PR_SET_DUMPABLE
+# include <sys/prctl.h>
+#endif
 
 /* Test case passed without aborting, as expected. */
 #define FORKTEST_EXIT_OK 0
@@ -28,6 +34,21 @@
 static inline void forktest_exit(int code)
 {
     _exit(code);
+}
+
+/* disable core dumps in caller's process */
+static inline void forktest_disable_coredumps(void)
+{
+#ifdef CONFIG_PRCTL_PR_SET_DUMPABLE
+    prctl(PR_SET_DUMPABLE, 0L);
+#elif defined(CONFIG_POSIX)
+    struct rlimit rlim;
+
+    if (getrlimit(RLIMIT_CORE, &rlim) == 0) {
+        rlim.rlim_cur = 0;
+        setrlimit(RLIMIT_CORE, &rlim);
+    }
+#endif
 }
 
 /* Wraps the actual test code to run, forked into a subprocess. */
@@ -63,6 +84,10 @@ static inline void forktest_run(ForkTest test)
         g_error("fork failed: %s", g_strerror(errno));
     }
     if (pid == 0) {
+        if (test.expect_abort) {
+            /* prevent test's expected abort() from writing a core dump */
+            forktest_disable_coredumps();
+        }
         test.child_fn(test.opaque);
         forktest_exit(FORKTEST_EXIT_MISSED);
     }
