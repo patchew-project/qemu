@@ -299,6 +299,73 @@ static void do_readdir_split(QVirtio9P *v9p, uint32_t count)
     g_free(wnames[0]);
 }
 
+/* verify atomicity of 9p server's FID type assignments */
+static void fs_fid_type_atomic_claim(void *obj, void *data,
+                                     QGuestAllocator *t_alloc)
+{
+    QVirtio9P *v9p = obj;
+    v9fs_set_allocator(t_alloc);
+    P9Req *req_open, *req_xattr;
+    P9Hdr hdr[2];
+    struct V9fsDirent *entries = NULL;
+    uint32_t count, nentries, err;
+
+    tattach({ .client = v9p });
+
+    /* clone the root fid */
+    twalk({ .client = v9p, .fid = 0, .newfid = 1, .nwname = 0 });
+
+    /*
+     * By using .noSend = true the following two requests (Tlopen and
+     * Txattrcreate) are scheduled and eventually transmitted simultaneously to
+     * 9p server. This is mandatory for this test, as it is about concurrency
+     * of FID-type assigning requests.
+     */
+    req_open = tlopen({
+        .client = v9p, .fid = 1, .flags = O_RDONLY, .tag = 0, .noSend = true
+    }).req;
+
+    req_xattr = txattrcreate({
+        .client = v9p, .fid = 1, .name = "user.foo", .size = 1, .flags = 0,
+        .tag = 1, .requestOnly = true
+    }).req;
+
+    /*
+     * Collect both responses, whatever order they arrive in, and store them
+     * in the slot named by their request tag.
+     */
+    for (int i = 0; i < 2; i++) {
+        P9Hdr h = v9fs_resp_pop_next_hdr(v9p);
+        g_assert(h.tag == 0 || h.tag == 1); /* one of the two request tags */
+        hdr[h.tag] = h;
+    }
+
+    /*
+     * Tlopen was sent first and the FID type assignment is atomic, so Tlopen
+     * must have won the race and Txattrcreate must have been rejected. Any
+     * other outcome would indicate a broken FID-type transition by 9p server.
+     */
+    g_assert_cmpint(hdr[0].id, ==, P9_RLOPEN);
+    v9fs_rlopen(req_open, NULL, NULL);
+    g_assert_cmpint(hdr[1].id, ==, P9_RLERROR);
+    v9fs_rlerror(req_xattr, &err);
+    g_assert_cmpint(err, ==, EINVAL);
+
+    /*
+     * As we have a valid open directory FID, let's retrieve some directory
+     * entries (not mandatory for this test case, rather a bonus check).
+     */
+    treaddir({
+        .client = v9p, .fid = 1, .offset = 0, .count = P9_MAX_SIZE - 11,
+        .rreaddir = { .count = &count, .nentries = &nentries,
+                      .entries = &entries }
+    });
+    v9fs_free_dirents(entries);
+
+    /* the FID must be clunkable */
+    tclunk({ .client = v9p, .fid = 1 });
+}
+
 /*
  * Test 9p server's xattr FID count limit enforcement.
  *
@@ -1114,6 +1181,8 @@ static void register_virtio_9p_test(void)
                  fs_readdir_split_256,  &opts);
     qos_add_test("synth/readdir/split_128", "virtio-9p",
                  fs_readdir_split_128,  &opts);
+    qos_add_test("synth/fid_type/atomic_claim", "virtio-9p",
+                 fs_fid_type_atomic_claim, &opts);
     qos_add_test("synth/xattr_limit/default", "virtio-9p",
                  fs_synth_xattr_limit_default, &opts);
     opts.before = synth_max_xattr_custom_opt;
@@ -1138,6 +1207,8 @@ static void register_virtio_9p_test(void)
                  &opts);
     qos_add_test("local/use_after_unlink", "virtio-9p", fs_use_after_unlink,
                  &opts);
+    qos_add_test("local/fid_type/atomic_claim", "virtio-9p",
+                 fs_fid_type_atomic_claim, &opts);
     qos_add_test("local/deep_absolute_path", "virtio-9p",
                  fs_deep_absolute_path, &opts);
     qos_add_test("local/xattr_limit/default", "virtio-9p",
