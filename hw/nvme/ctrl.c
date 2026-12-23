@@ -8129,6 +8129,7 @@ static void nvme_ctrl_reset(NvmeCtrl *n, NvmeResetType rst)
     while (!QTAILQ_EMPTY(&n->aer_queue)) {
         NvmeAsyncEvent *event = QTAILQ_FIRST(&n->aer_queue);
         QTAILQ_REMOVE(&n->aer_queue, event, entry);
+        n->aer_queued--;
         g_free(event);
     }
 
@@ -8145,8 +8146,9 @@ static void nvme_ctrl_reset(NvmeCtrl *n, NvmeResetType rst)
         }
     }
 
-    n->aer_queued = 0;
+    assert(n->aer_queued == 0);
     n->aer_mask = 0;
+    memset(n->aer_reqs, 0, sizeof(NvmeRequest *) * (n->params.aerl + 1));
     n->outstanding_aers = 0;
     n->qs_created = false;
 
