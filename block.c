@@ -7048,19 +7048,11 @@ bdrv_inactivate_recurse(BlockDriverState *bs, bool top_level)
         return 0;
     }
 
-    /* Inactivate this node */
-    if (bs->drv->bdrv_inactivate) {
-        ret = bs->drv->bdrv_inactivate(bs);
-        if (ret < 0) {
-            return ret;
-        }
-    }
-
     QLIST_FOREACH(parent, &bs->parents, next_parent) {
         if (parent->klass->inactivate) {
             ret = parent->klass->inactivate(parent);
             if (ret < 0) {
-                return ret;
+                goto fail;
             }
         }
     }
@@ -7069,7 +7061,16 @@ bdrv_inactivate_recurse(BlockDriverState *bs, bool top_level)
                              &cumulative_shared_perms);
     if (cumulative_perms & (BLK_PERM_WRITE | BLK_PERM_WRITE_UNCHANGED)) {
         /* Our inactive parents still need write access. Inactivation failed. */
-        return -EPERM;
+        ret = -EPERM;
+        goto fail;
+    }
+
+    /* Inactivate this node */
+    if (bs->drv->bdrv_inactivate) {
+        ret = bs->drv->bdrv_inactivate(bs);
+        if (ret < 0) {
+            goto fail;
+        }
     }
 
     bs->open_flags |= BDRV_O_INACTIVE;
@@ -7090,6 +7091,15 @@ bdrv_inactivate_recurse(BlockDriverState *bs, bool top_level)
     }
 
     return 0;
+
+fail:
+    /* The node stays active, so the parents which agreed are active again */
+    QLIST_FOREACH(parent, &bs->parents, next_parent) {
+        if (parent->klass->activate) {
+            parent->klass->activate(parent, NULL);
+        }
+    }
+    return ret;
 }
 
 /* All block nodes must be drained. */
