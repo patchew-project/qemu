@@ -69,6 +69,8 @@ typedef struct BDRVParallelsState {
     ParallelsHeader *header;
     uint32_t header_size;
     bool header_unclean;
+    /* The Format Extension may be stale: the image lacks the closed mark */
+    bool ext_untrusted;
 
     unsigned long *bat_dirty_bmap;
     unsigned int  bat_dirty_block;

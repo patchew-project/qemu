@@ -1454,6 +1454,9 @@ static int parallels_open(BlockDriverState *bs, QDict *options, int flags,
         need_check = s->header_unclean = true;
     }
 
+    /* Only a writer which maintains the Format Extension leaves the magic */
+    s->ext_untrusted = le32_to_cpu(ph.inuse) != HEADER_CLOSED_MAGIC;
+
     {
         bool ok = parallels_test_data_off(s, file_nb_sectors, &data_start);
         need_check = need_check || !ok;
@@ -1486,13 +1489,13 @@ static int parallels_open(BlockDriverState *bs, QDict *options, int flags,
                              "'%s', which does not look like one: ",
                              bdrv_get_device_or_node_name(bs));
         } else if (ret < 0) {
-            if (!s->header_unclean) {
+            if (!s->ext_untrusted) {
                 error_propagate(errp, ext_err);
                 goto fail;
             }
             s->ext_end = 0;
             warn_reportf_err(ext_err, "Dropping the Format Extension of node "
-                             "'%s', which was not closed correctly: ",
+                             "'%s', which can not be trusted: ",
                              bdrv_get_device_or_node_name(bs));
         }
     }

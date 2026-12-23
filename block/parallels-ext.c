@@ -335,7 +335,7 @@ parallels_parse_format_extension(BlockDriverState *bs, uint8_t *ext_cluster,
                 goto fail;
             }
             bdrv_dirty_bitmap_set_persistence(bitmap, true);
-            if (s->header_unclean) {
+            if (s->ext_untrusted) {
                 bdrv_dirty_bitmap_set_inconsistent(bitmap);
             }
             bitmaps = g_slist_append(bitmaps, bitmap);

@@ -66,6 +66,7 @@ with qemu_nbd_popen('--read-only', f'--socket={nbd_sock}',
 
 EXT_MAGIC = 0xAB234CEF23DCEA87
 BITMAP_MAGIC = 0x20385FAE252CB34A
+CLOSED_MAGIC = 0x312e3276   # in_use of an image which was closed correctly
 
 CLUSTER = 512           # one sector per track
 SECTORS = 8             # 4 KiB disk
@@ -96,8 +97,8 @@ def extension(body, magic=EXT_MAGIC, checksum=True):
 
 def parallels_header(tracks, bat_entries, nb_sectors, ext_sector, data_off=1):
     return struct.pack('<16sIIIIIQIIIQ', b'WithouFreSpacExt', 2, 16, 0,
-                       tracks, bat_entries, nb_sectors, 0, data_off, 0,
-                       ext_sector)
+                       tracks, bat_entries, nb_sectors, CLOSED_MAGIC, data_off,
+                       0, ext_sector)
 
 
 def write_sparse_image(body, tracks, nb_sectors, bat_entries, ext_sector):
