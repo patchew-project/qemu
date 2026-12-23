@@ -91,7 +91,7 @@ vdso_syscall3 __vdso_getcpu, __NR_gettimeofday
  * DW_CFA_expression form that the kernel uses, and is equally correct.
  */
 
-	.cfi_def_cfa	%esp, SIGFRAME_SIGCONTEXT_eip + 4
+	.cfi_def_cfa	%esp, SIGFRAME_SIGCONTEXT_eip
 
 	.cfi_offset	%eip, -4
 			/* err, -8 */
@@ -122,7 +122,7 @@ __kernel_sigreturn:
 	int	$0x80
 endf	__kernel_sigreturn
 
-	.cfi_def_cfa_offset RT_SIGFRAME_SIGCONTEXT_eip + 4
+	.cfi_def_cfa_offset RT_SIGFRAME_SIGCONTEXT_eip
 	nop
 
 __kernel_rt_sigreturn:
