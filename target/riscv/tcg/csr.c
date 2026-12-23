@@ -4723,10 +4723,10 @@ static RISCVException rmw_vsip64(CPURISCVState *env, int csrno,
 
     /* Bring VS-level bits to correct position */
     vsbits = new_val & (VS_MODE_INTERRUPTS >> 1);
-    new_val &= ~(VS_MODE_INTERRUPTS >> 1);
+    new_val &= ~(VS_MODE_INTERRUPTS | VS_MODE_INTERRUPTS >> 1);
     new_val |= vsbits << 1;
     vsbits = wr_mask & (VS_MODE_INTERRUPTS >> 1);
-    wr_mask &= ~(VS_MODE_INTERRUPTS >> 1);
+    wr_mask &= ~(VS_MODE_INTERRUPTS | VS_MODE_INTERRUPTS >> 1);
     wr_mask |= vsbits << 1;
 
     ret = rmw_hvip64(env, csrno, &rval, new_val,
