@@ -51,6 +51,7 @@
 #define HEADER_MAGIC2 "WithouFreSpacExt"
 #define HEADER_VERSION 2
 #define HEADER_INUSE_MAGIC  (0x746F6E59)
+#define HEADER_CLOSED_MAGIC (0x312e3276)
 #define MAX_PARALLELS_IMAGE_FACTOR (1ull << 32)
 #define PARALLELS_HEADER_READ_CHUNK (64 * 1024 * 1024)
 
@@ -1597,7 +1598,7 @@ static int GRAPH_RDLOCK parallels_inactivate(BlockDriverState *bs)
         return leak;
     }
 
-    s->header->inuse = 0;
+    s->header->inuse = cpu_to_le32(HEADER_CLOSED_MAGIC);
     return parallels_update_header(bs);
 }
 
