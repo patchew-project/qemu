@@ -431,6 +431,12 @@ static int GRAPH_RDLOCK parallels_save_bitmap(BlockDriverState *bs,
         return 0;
     }
 
+    /* Neither can it store that a bitmap is disabled */
+    if (!bdrv_dirty_bitmap_enabled(bitmap)) {
+        warn_report("Bitmap %s is disabled, but it will be enabled on the "
+                    "next open", bdrv_dirty_bitmap_name(bitmap));
+    }
+
     name = bdrv_dirty_bitmap_name(bitmap);
     ret = qemu_uuid_parse(name, &uuid);
     if (ret < 0) {
