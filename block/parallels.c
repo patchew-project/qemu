@@ -1430,6 +1430,10 @@ static int parallels_open(BlockDriverState *bs, QDict *options, int flags,
     }
 
     size = bat_entry_off(s->bat_size);
+    if (DIV_ROUND_UP(size, BDRV_SECTOR_SIZE) > file_nb_sectors) {
+        error_setg(errp, "Invalid image: Catalog is outside the image file");
+        return -EINVAL;
+    }
     s->header_size = ROUND_UP(size, bdrv_opt_mem_align(bs->file->bs));
     s->header = qemu_try_blockalign(bs->file->bs, s->header_size);
     if (s->header == NULL) {
