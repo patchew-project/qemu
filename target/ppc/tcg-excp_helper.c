@@ -270,6 +270,7 @@ void ppc_cpu_do_transaction_failed(CPUState *cs, hwaddr physaddr,
     case POWERPC_EXCP_POWER9:
     case POWERPC_EXCP_POWER10:
     case POWERPC_EXCP_POWER11:
+    case POWERPC_EXCP_POWER12:
         /*
          * Machine check codes can be found in processor User Manual or
          * Linux or skiboot source.

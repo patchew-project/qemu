@@ -222,6 +222,8 @@ typedef enum powerpc_excp_t {
     POWERPC_EXCP_POWER10,
     /* POWER11 exception model           */
     POWERPC_EXCP_POWER11,
+    /* POWER12 exception model           */
+    POWERPC_EXCP_POWER12,
     /* PPE42 exception model            */
     POWERPC_EXCP_PPE42,
 } powerpc_excp_t;
