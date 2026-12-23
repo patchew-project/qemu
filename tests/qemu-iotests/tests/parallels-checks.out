@@ -432,4 +432,9 @@ wrote 512/512 bytes at offset 2101248
 == the rest of that cluster was never written and reads as zeroes ==
 read 4096/4096 bytes at offset 2097152
 4 KiB, X ops; XX:XX:XX.X (XXX YYY/sec and XXX ops/sec)
+Formatting 'TEST_DIR/t.IMGFMT', fmt=IMGFMT size=4194304
+== TEST BAT TABLE WHICH THE IMAGE FILE DOES NOT HOLD ==
+== advertise a 4 MiB BAT table in a 1 MiB file ==
+== open must fail instead of reading the missing part as zeroes ==
+qemu-img: Could not open 'TEST_DIR/t.IMGFMT': Invalid image: Catalog is outside the image file
 *** done

@@ -594,6 +594,17 @@ echo "== write one sector into a cluster which is not allocated yet =="
 echo "== the rest of that cluster was never written and reads as zeroes =="
 { $QEMU_IO -r -c "read -P 0x00 $((2 * CLUSTER_SIZE)) 4096" "$TEST_IMG"; } 2>&1 | _filter_qemu_io | _filter_testdir
 
+# Clear image
+_make_test_img $SIZE
+
+echo "== TEST BAT TABLE WHICH THE IMAGE FILE DOES NOT HOLD =="
+
+echo "== advertise a 4 MiB BAT table in a 1 MiB file =="
+poke_file "$TEST_IMG" "$BAT_ENTRIES_OFFSET" "\x00\x00\x10\x00"
+
+echo "== open must fail instead of reading the missing part as zeroes =="
+_img_info
+
 # success, all done
 echo "*** done"
 rm -f $seq.full
