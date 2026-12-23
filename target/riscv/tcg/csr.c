@@ -435,16 +435,20 @@ static bool csrind_or_aia_extensions_present(CPURISCVState *env)
 static bool xiselect_cd_range(uint16_t isel);
 static bool xiselect_ctr_range(int csrno, uint16_t isel);
 
-static RISCVException csrind_smode(CPURISCVState *env, int csrno)
+/*
+ * Helper to avoid code duplication between csrind_smode and csrind_hmode.
+ * It checks xiselect ranges and its specific restrictions.
+ *
+ * 'isel' is either siselect or vsiselect.  It's easier to let callers
+ * handle it.
+ */
+static RISCVException csrind_xiselect_check(CPURISCVState *env, int csrno,
+                                            target_ulong isel)
 {
-    target_ulong isel;
-
-    if (!csrind_extensions_present(env)) {
-        return RISCV_EXCP_ILLEGAL_INST;
-    }
-
-    /* In VS-mode a sireg* access is redirected to vsireg* via vsiselect */
-    isel = env->virt_enabled ? env->vsiselect : env->siselect;
+    /*
+     * menvcfg.CDE = 0 makes the counter range unimplemented, so a
+     * vsireg* access selecting it is an illegal instruction.
+     */
     if (xiselect_cd_range(isel) && !get_field(env->menvcfg, MENVCFG_CDE)) {
         return RISCV_EXCP_ILLEGAL_INST;
     }
@@ -454,6 +458,27 @@ static RISCVException csrind_smode(CPURISCVState *env, int csrno)
         if (ret != RISCV_EXCP_NONE) {
             return ret;
         }
+    }
+
+    return RISCV_EXCP_NONE;
+}
+
+
+static RISCVException csrind_smode(CPURISCVState *env, int csrno)
+{
+    RISCVException ret;
+    target_ulong isel;
+
+    if (!csrind_extensions_present(env)) {
+        return RISCV_EXCP_ILLEGAL_INST;
+    }
+
+    /* In VS-mode a sireg* access is redirected to vsireg* via vsiselect */
+    isel = env->virt_enabled ? env->vsiselect : env->siselect;
+
+    ret = csrind_xiselect_check(env, csrno, isel);
+    if (ret != RISCV_EXCP_NONE) {
+        return ret;
     }
 
     return smode(env, csrno);
@@ -469,18 +494,14 @@ static RISCVException csrind_or_aia_smode(CPURISCVState *env, int csrno)
 
     /* siselect is shared with this predicate: only sireg is affected. */
     if (csrno == CSR_SIREG) {
+        RISCVException ret;
+
         /* In VS-mode a sireg access is redirected to vsireg via vsiselect */
         isel = env->virt_enabled ? env->vsiselect : env->siselect;
-        if (xiselect_cd_range(isel) &&
-            !get_field(env->menvcfg, MENVCFG_CDE)) {
-            return RISCV_EXCP_ILLEGAL_INST;
-        }
 
-        if (xiselect_ctr_range(csrno, isel)) {
-            RISCVException ret = smstateen_acc_ok(env, 0, SMSTATEEN0_CTR);
-            if (ret != RISCV_EXCP_NONE) {
-                return ret;
-            }
+        ret = csrind_xiselect_check(env, csrno, isel);
+        if (ret != RISCV_EXCP_NONE) {
+            return ret;
         }
     }
 
@@ -508,24 +529,15 @@ static RISCVException hmode32(CPURISCVState *env, int csrno)
 
 static RISCVException csrind_hmode(CPURISCVState *env, int csrno)
 {
+    RISCVException ret;
+
     if (!csrind_extensions_present(env)) {
         return RISCV_EXCP_ILLEGAL_INST;
     }
 
-    /*
-     * menvcfg.CDE = 0 makes the counter range unimplemented, so a
-     * vsireg* access selecting it is an illegal instruction.
-     */
-    if (xiselect_cd_range(env->vsiselect) &&
-        !get_field(env->menvcfg, MENVCFG_CDE)) {
-        return RISCV_EXCP_ILLEGAL_INST;
-    }
-
-    if (xiselect_ctr_range(csrno, env->vsiselect)) {
-        RISCVException ret = smstateen_acc_ok(env, 0, SMSTATEEN0_CTR);
-        if (ret != RISCV_EXCP_NONE) {
-            return ret;
-        }
+    ret = csrind_xiselect_check(env, csrno, env->vsiselect);
+    if (ret != RISCV_EXCP_NONE) {
+        return ret;
     }
 
     return hmode(env, csrno);
@@ -538,20 +550,11 @@ static RISCVException csrind_or_aia_hmode(CPURISCVState *env, int csrno)
     }
 
     if (csrno == CSR_VSIREG) {
-        /*
-         * With menvcfg.CDE = 0 the counter range is unimplemented, so the
-         * access is an illegal instruction regardless of privilege mode.
-         */
-        if (xiselect_cd_range(env->vsiselect)
-            && !get_field(env->menvcfg, MENVCFG_CDE)) {
-            return RISCV_EXCP_ILLEGAL_INST;
-        }
+        RISCVException ret;
 
-        if (xiselect_ctr_range(csrno, env->vsiselect)) {
-            RISCVException ret = smstateen_acc_ok(env, 0, SMSTATEEN0_CTR);
-            if (ret != RISCV_EXCP_NONE) {
-                return ret;
-            }
+        ret = csrind_xiselect_check(env, csrno, env->vsiselect);
+        if (ret != RISCV_EXCP_NONE) {
+            return ret;
         }
     }
 
