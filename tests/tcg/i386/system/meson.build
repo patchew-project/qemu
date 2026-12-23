@@ -34,7 +34,17 @@ foreach t: tcg_tests['multiarch-softmmu']['tests']
   endforeach
 endforeach
 
+# Boot directly in real mode on both x86 targets.
+x86_smm_tlb = {
+  'cflags': ['-nostdlib', '-Wl,--oformat=binary,--build-id=none'],
+  'qemu_args': ['-machine', 'pc,smm=on', '-accel', 'tcg', '-display', 'none',
+                '-nic', 'none', '-vga', 'std',
+                '-device', 'isa-debug-exit,iobase=0xf4,iosize=0x4',
+                '-snapshot', '-hda'],
+}
+
 tests += {
+  'smm-tlb.S': x86_smm_tlb,
   'wraparound.S': { 'cflags': cflags, 'qemu_args': ['-m', '4G'] + qemu_def_args }
 }
 

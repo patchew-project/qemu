@@ -36,6 +36,7 @@ foreach t: tcg_tests['multiarch-softmmu']['tests']
 endforeach
 
 tests += {
+  '../../i386/system/smm-tlb.S': x86_smm_tlb,
   'patch-target.c': {
     'cflags': cflags,
     'qemu_args': qemu_def_args,
