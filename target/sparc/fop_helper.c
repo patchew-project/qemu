@@ -358,21 +358,6 @@ float64 HELPER(fmaddd)(CPUSPARCState *env, float64 s1,
     return ret;
 }
 
-float32 HELPER(fnadds)(CPUSPARCState *env, float32 src1, float32 src2)
-{
-    float32 ret = float32_add(src1, src2, &env->fp_status);
-
-    /*
-     * NaN inputs or result do not get a sign change.
-     * Nor, apparently, does zero: on hardware, -(x + -x) yields +0.
-     */
-    if (!float32_is_any_nan(ret) && !float32_is_zero(ret)) {
-        ret = float32_chs(ret);
-    }
-    check_ieee_exceptions(env, GETPC());
-    return ret;
-}
-
 float32 HELPER(fnmuls)(CPUSPARCState *env, float32 src1, float32 src2)
 {
     float32 ret = float32_mul(src1, src2, &env->fp_status);
@@ -380,21 +365,6 @@ float32 HELPER(fnmuls)(CPUSPARCState *env, float32 src1, float32 src2)
     /* NaN inputs or result do not get a sign change. */
     if (!float32_is_any_nan(ret)) {
         ret = float32_chs(ret);
-    }
-    check_ieee_exceptions(env, GETPC());
-    return ret;
-}
-
-float64 HELPER(fnaddd)(CPUSPARCState *env, float64 src1, float64 src2)
-{
-    float64 ret = float64_add(src1, src2, &env->fp_status);
-
-    /*
-     * NaN inputs or result do not get a sign change.
-     * Nor, apparently, does zero: on hardware, -(x + -x) yields +0.
-     */
-    if (!float64_is_any_nan(ret) && !float64_is_zero(ret)) {
-        ret = float64_chs(ret);
     }
     check_ieee_exceptions(env, GETPC());
     return ret;

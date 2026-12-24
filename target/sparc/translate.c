@@ -1460,12 +1460,36 @@ static void gen_op_fhsubd(TCGv_i64 d, TCGv_i64 s1, TCGv_i64 s2)
     gen_helper_fmaddd(d, tcg_env, fone, s1, s2, mone, op);
 }
 
-/* Use muladd to compute -((1 * src1) + src2 / 2) with one rounding. */
+/*
+ * FNADD and FNHADD negate the exact sum before rounding. Use the
+ * equivalent -(1 * src1) - src2, scaling by 2^-1 for FNHADD.
+ * float_muladd_negate_result would negate after rounding and flip
+ * the sign of zero on exact cancellation (OSA 2015, Table 8-3).
+ */
+static void gen_op_fnadds(TCGv_i32 d, TCGv_i32 s1, TCGv_i32 s2)
+{
+    TCGv_i32 fone = tcg_constant_i32(float32_one);
+    TCGv_i32 zero = tcg_constant_i32(0);
+    TCGv_i32 op = tcg_constant_i32(float_muladd_negate_product |
+                                   float_muladd_negate_c);
+    gen_helper_fmadds(d, tcg_env, fone, s1, s2, zero, op);
+}
+
+static void gen_op_fnaddd(TCGv_i64 d, TCGv_i64 s1, TCGv_i64 s2)
+{
+    TCGv_i64 fone = tcg_constant_i64(float64_one);
+    TCGv_i32 zero = tcg_constant_i32(0);
+    TCGv_i32 op = tcg_constant_i32(float_muladd_negate_product |
+                                   float_muladd_negate_c);
+    gen_helper_fmaddd(d, tcg_env, fone, s1, s2, zero, op);
+}
+
 static void gen_op_fnhadds(TCGv_i32 d, TCGv_i32 s1, TCGv_i32 s2)
 {
     TCGv_i32 fone = tcg_constant_i32(float32_one);
     TCGv_i32 mone = tcg_constant_i32(-1);
-    TCGv_i32 op = tcg_constant_i32(float_muladd_negate_result);
+    TCGv_i32 op = tcg_constant_i32(float_muladd_negate_product |
+                                   float_muladd_negate_c);
     gen_helper_fmadds(d, tcg_env, fone, s1, s2, mone, op);
 }
 
@@ -1473,7 +1497,8 @@ static void gen_op_fnhaddd(TCGv_i64 d, TCGv_i64 s1, TCGv_i64 s2)
 {
     TCGv_i64 fone = tcg_constant_i64(float64_one);
     TCGv_i32 mone = tcg_constant_i32(-1);
-    TCGv_i32 op = tcg_constant_i32(float_muladd_negate_result);
+    TCGv_i32 op = tcg_constant_i32(float_muladd_negate_product |
+                                   float_muladd_negate_c);
     gen_helper_fmaddd(d, tcg_env, fone, s1, s2, mone, op);
 }
 
@@ -5145,6 +5170,7 @@ TRANS(FORs, VIS1, do_fff, a, tcg_gen_or_i32)
 
 TRANS(FHADDs, VIS3, do_fff, a, gen_op_fhadds)
 TRANS(FHSUBs, VIS3, do_fff, a, gen_op_fhsubs)
+TRANS(FNADDs, VIS3, do_fff, a, gen_op_fnadds)
 TRANS(FNHADDs, VIS3, do_fff, a, gen_op_fnhadds)
 
 TRANS(FPADDS16s, VIS3, do_fff, a, gen_op_fpadds16s)
@@ -5172,7 +5198,6 @@ TRANS(FADDs, ALL, do_env_fff, a, gen_helper_fadds)
 TRANS(FSUBs, ALL, do_env_fff, a, gen_helper_fsubs)
 TRANS(FMULs, ALL, do_env_fff, a, gen_helper_fmuls)
 TRANS(FDIVs, ALL, do_env_fff, a, gen_helper_fdivs)
-TRANS(FNADDs, VIS3, do_env_fff, a, gen_helper_fnadds)
 TRANS(FNMULs, VIS3, do_env_fff, a, gen_helper_fnmuls)
 
 static bool do_dff(DisasContext *dc, arg_r_r_r *a,
@@ -5311,6 +5336,7 @@ TRANS(BSHUFFLE, VIS2, do_ddd, a, gen_op_bshuffle)
 
 TRANS(FHADDd, VIS3, do_ddd, a, gen_op_fhaddd)
 TRANS(FHSUBd, VIS3, do_ddd, a, gen_op_fhsubd)
+TRANS(FNADDd, VIS3, do_ddd, a, gen_op_fnaddd)
 TRANS(FNHADDd, VIS3, do_ddd, a, gen_op_fnhaddd)
 
 TRANS(FPADD64, VIS3B, do_ddd, a, tcg_gen_add_i64)
@@ -5382,7 +5408,6 @@ TRANS(FADDd, ALL, do_env_ddd, a, gen_helper_faddd)
 TRANS(FSUBd, ALL, do_env_ddd, a, gen_helper_fsubd)
 TRANS(FMULd, ALL, do_env_ddd, a, gen_helper_fmuld)
 TRANS(FDIVd, ALL, do_env_ddd, a, gen_helper_fdivd)
-TRANS(FNADDd, VIS3, do_env_ddd, a, gen_helper_fnaddd)
 TRANS(FNMULd, VIS3, do_env_ddd, a, gen_helper_fnmuld)
 
 static bool trans_FsMULd(DisasContext *dc, arg_r_r_r *a)
