@@ -37,6 +37,8 @@
 #include "hw/uefi/var-service-api.h"
 #include "hw/arm/fdt.h"
 #include "hw/watchdog/sbsa_gwdt.h"
+#include "hw/core/remote-port-memory-master.h"
+#include "hw/core/remote-port-gpio.h"
 
 /*
  * internal struct that contains the information to create dynamic
@@ -142,6 +144,8 @@ static const BindingEntry bindings[] = {
     TYPE_BINDING(TYPE_RAMFB_DEVICE, no_fdt_node),
     TYPE_BINDING(TYPE_UEFI_VARS_SYSBUS, add_uefi_vars_node),
     TYPE_BINDING(TYPE_WDT_SBSA, no_fdt_node),
+    TYPE_BINDING(TYPE_REMOTE_PORT_MEMORY_MASTER, no_fdt_node),
+    TYPE_BINDING(TYPE_REMOTE_PORT_GPIO, no_fdt_node),
     TYPE_BINDING("", NULL), /* last element */
 };
 

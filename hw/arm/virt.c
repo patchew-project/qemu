@@ -94,6 +94,8 @@
 #include "hw/cxl/cxl_host.h"
 #include "qemu/guest-random.h"
 #include "hw/watchdog/sbsa_gwdt.h"
+#include "hw/core/remote-port-gpio.h"
+#include "hw/core/remote-port-memory-master.h"
 
 static GlobalProperty arm_virt_compat_defaults[] = {
     { TYPE_VIRTIO_IOMMU_PCI, "aw-bits", "48" },
@@ -4180,6 +4182,8 @@ static void virt_machine_class_init(ObjectClass *oc, const void *data)
     machine_class_allow_dynamic_sysbus_dev(mc, TYPE_UEFI_VARS_SYSBUS);
     machine_class_allow_dynamic_sysbus_dev(mc, TYPE_ARM_SMMUV3);
     machine_class_allow_dynamic_sysbus_dev(mc, TYPE_WDT_SBSA);
+    machine_class_allow_dynamic_sysbus_dev(mc, TYPE_REMOTE_PORT_MEMORY_MASTER);
+    machine_class_allow_dynamic_sysbus_dev(mc, TYPE_REMOTE_PORT_GPIO);
 #ifdef CONFIG_TPM
     machine_class_allow_dynamic_sysbus_dev(mc, TYPE_TPM_TIS_SYSBUS);
 #endif

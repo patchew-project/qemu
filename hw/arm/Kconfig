@@ -9,6 +9,7 @@ config ARM_VIRT
     imply TPM_TIS_I2C
     imply NVDIMM
     imply IOMMUFD
+    imply REMOTE_PORT
     select ARM_GIC
     select ARM_GICV5 if TCG
     select ACPI
