@@ -18,6 +18,7 @@ The ``xiangshan-kunminghu`` machine supports the following devices:
 * Incoming MSI Controller (IMSIC)
 * Advanced Platform-Level Interrupt Controller (APLIC)
 * 1 UART
+* 8 virtio-mmio transports
 
 Boot options
 ------------

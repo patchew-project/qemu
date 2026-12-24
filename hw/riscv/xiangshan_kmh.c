@@ -38,9 +38,11 @@
 #include "hw/intc/riscv_aplic.h"
 #include "hw/intc/riscv_imsic.h"
 #include "hw/core/qdev-properties.h"
+#include "hw/core/sysbus.h"
 #include "hw/riscv/boot.h"
 #include "hw/riscv/xiangshan_kmh.h"
 #include "hw/riscv/riscv_hart.h"
+#include "hw/virtio/virtio-mmio.h"
 #include "system/system.h"
 
 static const MemMapEntry xiangshan_kmh_memmap[] = {
@@ -51,6 +53,9 @@ static const MemMapEntry xiangshan_kmh_memmap[] = {
     [XIANGSHAN_KMH_APLIC_S] =      { 0x31120000,        0x4000 },
     [XIANGSHAN_KMH_IMSIC_M] =      { 0x3A800000,       0x10000 },
     [XIANGSHAN_KMH_IMSIC_S] =      { 0x3B000000,       0x80000 },
+    [XIANGSHAN_KMH_VIRTIO] =       { 0x10001000,
+                                     XIANGSHAN_KMH_VIRTIO_COUNT *
+                                     XIANGSHAN_KMH_VIRTIO_SIZE },
     [XIANGSHAN_KMH_DRAM] =         { 0x80000000,           0x0 },
 };
 
@@ -102,6 +107,7 @@ static void xiangshan_kmh_soc_realize(DeviceState *dev, Error **errp)
     const MemMapEntry *memmap = xiangshan_kmh_memmap;
     MemoryRegion *system_memory = get_system_memory();
     uint32_t num_harts = ms->smp.cpus;
+    int i;
 
     qdev_prop_set_uint32(DEVICE(&s->cpus), "num-harts", num_harts);
     qdev_prop_set_uint32(DEVICE(&s->cpus), "hartid-base", 0);
@@ -116,6 +122,21 @@ static void xiangshan_kmh_soc_realize(DeviceState *dev, Error **errp)
     serial_mm_init(system_memory, memmap[XIANGSHAN_KMH_UART0].base, 2,
                    qdev_get_gpio_in(s->irqchip, XIANGSHAN_KMH_UART0_IRQ),
                    115200, serial_hd(0), DEVICE_LITTLE_ENDIAN);
+
+    /* virtio-mmio */
+    for (i = 0; i < XIANGSHAN_KMH_VIRTIO_COUNT; i++) {
+        DeviceState *vdev = qdev_new(TYPE_VIRTIO_MMIO);
+        SysBusDevice *sbd = SYS_BUS_DEVICE(vdev);
+
+        qdev_prop_set_bit(vdev, "force-legacy", false);
+        sysbus_realize_and_unref(sbd, &error_fatal);
+        sysbus_connect_irq(sbd, 0,
+                           qdev_get_gpio_in(s->irqchip,
+                           XIANGSHAN_KMH_VIRTIO_IRQ_BASE + i));
+        sysbus_mmio_map(sbd, 0,
+                        memmap[XIANGSHAN_KMH_VIRTIO].base +
+                        i * XIANGSHAN_KMH_VIRTIO_SIZE);
+    }
 
     /* CLINT */
     riscv_aclint_swi_create(system_memory,
