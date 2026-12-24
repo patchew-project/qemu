@@ -103,6 +103,15 @@ static void virtio_input_handle_event(DeviceState *dev, QemuConsole *src,
                     evt->btn.button == INPUT_BUTTON_WHEEL_UP ? 1 : -1);
                 virtio_input_send(vinput, &event);
             }
+        } else if (evt->btn.button == INPUT_BUTTON_WHEEL_LEFT ||
+                   evt->btn.button == INPUT_BUTTON_WHEEL_RIGHT) {
+            if (evt->btn.down) {
+                event.type  = cpu_to_le16(EV_REL);
+                event.code  = cpu_to_le16(REL_HWHEEL);
+                event.value = cpu_to_le32(
+                    evt->btn.button == INPUT_BUTTON_WHEEL_RIGHT ? 1 : -1);
+                virtio_input_send(vinput, &event);
+            }
         } else if (keymap_button[evt->btn.button]) {
             event.type  = cpu_to_le16(EV_KEY);
             event.code  = cpu_to_le16(keymap_button[evt->btn.button]);
@@ -347,7 +356,7 @@ static struct virtio_input_config virtio_mouse_config[] = {
         .subsel    = EV_REL,
         .size      = 2,
         .u.bitmap  = {
-            (1 << REL_X) | (1 << REL_Y),
+            (1 << REL_X) | (1 << REL_Y) | (1 << REL_HWHEEL),
             (1 << (REL_WHEEL - 8))
         },
     },
@@ -409,7 +418,7 @@ static struct virtio_input_config virtio_tablet_config[] = {
         .subsel    = EV_REL,
         .size      = 2,
         .u.bitmap  = {
-            0,
+            (1 << REL_HWHEEL),
             (1 << (REL_WHEEL - 8))
         },
     },{
