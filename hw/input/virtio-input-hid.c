@@ -94,14 +94,15 @@ static void virtio_input_handle_event(DeviceState *dev, QemuConsole *src,
         virtio_input_send(vinput, &event);
         break;
     case INPUT_EVENT_KIND_BTN:
-        if ((evt->btn.button == INPUT_BUTTON_WHEEL_UP ||
-             evt->btn.button == INPUT_BUTTON_WHEEL_DOWN) &&
-            evt->btn.down) {
-            event.type  = cpu_to_le16(EV_REL);
-            event.code  = cpu_to_le16(REL_WHEEL);
-            event.value = cpu_to_le32(evt->btn.button == INPUT_BUTTON_WHEEL_UP
-                                      ? 1 : -1);
-            virtio_input_send(vinput, &event);
+        if (evt->btn.button == INPUT_BUTTON_WHEEL_UP ||
+            evt->btn.button == INPUT_BUTTON_WHEEL_DOWN) {
+            if (evt->btn.down) {
+                event.type  = cpu_to_le16(EV_REL);
+                event.code  = cpu_to_le16(REL_WHEEL);
+                event.value = cpu_to_le32(
+                    evt->btn.button == INPUT_BUTTON_WHEEL_UP ? 1 : -1);
+                virtio_input_send(vinput, &event);
+            }
         } else if (keymap_button[evt->btn.button]) {
             event.type  = cpu_to_le16(EV_KEY);
             event.code  = cpu_to_le16(keymap_button[evt->btn.button]);
