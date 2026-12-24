@@ -81,6 +81,29 @@ void rp_restart_sync_timer(RemotePort *s)
     ptimer_transaction_commit(s->sync.ptimer);
 }
 
+bool rp_register_dev(RemotePort *s, RemotePortDevice *dev, uint32_t chan,
+                     Error **errp)
+{
+    if (chan >= REMOTE_PORT_MAX_DEVS) {
+        error_setg(errp, "channel number %" PRIu32 " is out of range",
+                   chan);
+        return false;
+    }
+
+    /* Skip if device registered via 'remote-port-dev%d' property */
+    if (s->devs[chan] == dev) {
+        return true;
+    }
+
+    if (s->devs[chan]) {
+        error_setg(errp, "channel %" PRIu32 " is already in use", chan);
+        return false;
+    }
+
+    s->devs[chan] = dev;
+    return true;
+}
+
 static void rp_fatal_error(RemotePort *s, const char *reason)
 {
     int64_t clk = rp_normalized_vmclk(s);
@@ -721,6 +744,11 @@ static void rp_init(Object *obj)
                sizeof s->dev_state[i].rsp_queue[t].rsp.pkt->busaccess + 1024);
         }
     }
+}
+
+struct rp_peer_state *rp_get_peer(RemotePort *s)
+{
+    return &s->peer;
 }
 
 static void rp_class_init(ObjectClass *klass, const void *data)
