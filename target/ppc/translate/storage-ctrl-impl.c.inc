@@ -326,8 +326,9 @@ static bool do_wait(DisasContext *ctx, arg_X_wait *a)
 
     /*
      * wait without WC field or with WC=0 waits for an exception / interrupt
-     * to occur.
+     * to occur.  User mode has no interrupts to wait for, treat it as a no-op.
      */
+#ifndef CONFIG_USER_ONLY
     if (wc == 0) {
         TCGv_i32 t0 = tcg_constant_i32(1);
         tcg_gen_st_i32(t0, tcg_env,
@@ -335,6 +336,7 @@ static bool do_wait(DisasContext *ctx, arg_X_wait *a)
         /* Stop translation, as the CPU is supposed to sleep from now */
         gen_exception_nip(ctx, EXCP_HLT, ctx->base.pc_next);
     }
+#endif
 
     /*
      * Other wait types must not just wait until an exception occurs because
