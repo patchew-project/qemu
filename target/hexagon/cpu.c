@@ -307,7 +307,7 @@ void hexagon_dump(CPUHexagonState *env, FILE *f, int flags)
 #endif
     qemu_fprintf(f, "}\n");
 
-    if (flags & CPU_DUMP_FPU) {
+    if ((flags & CPU_DUMP_FPU) && hex_hvx(env)) {
         qemu_fprintf(f, "Vector Registers = {\n");
         for (int i = 0; i < NUM_VREGS; i++) {
             print_vreg(f, env, i, true);
@@ -556,6 +556,15 @@ static void hexagon_cpu_disas_set_info(const CPUState *cs,
     info->target_info = &cpu->cfg;
 }
 
+static bool hexagon_cpu_has_hvx(HexagonCPU *cpu)
+{
+#ifdef CONFIG_USER_ONLY
+    return cpu->cfg.hex_def->hex_version >= HEX_VER_V60;
+#else
+    return cpu->hvx_ctx[0];
+#endif
+}
+
 static bool hexagon_cpu_has_hlx(HexagonCPU *cpu)
 {
     if (cpu->cfg.hex_def->hex_version < HEX_VER_V85) {
@@ -601,9 +610,11 @@ static void hexagon_cpu_realize(DeviceState *dev, Error **errp)
 #endif
     cpu_env(cs)->hmx_state = cpu->hmx;
 
-    gdb_register_coprocessor(cs, hexagon_hvx_gdb_read_register,
-                             hexagon_hvx_gdb_write_register,
-                             gdb_find_static_feature("hexagon-hvx.xml"));
+    if (hexagon_cpu_has_hvx(cpu)) {
+        gdb_register_coprocessor(cs, hexagon_hvx_gdb_read_register,
+                                 hexagon_hvx_gdb_write_register,
+                                 gdb_find_static_feature("hexagon-hvx.xml"));
+    }
 
     if (hexagon_cpu_has_hlx(cpu)) {
         gdb_register_coprocessor(cs, hexagon_hlx_gdb_read_register,

@@ -86,8 +86,10 @@ abi_ulong get_elf_hwcap(CPUState *cs)
         return 0;
     }
 
-    hwcaps |= HWCAP_HEXAGON_HVX;
-    hwcaps |= HWCAP_HEXAGON_HVX_LENGTH_128B;
+    if (hex_ver >= HEX_VER_V60) {
+        hwcaps |= HWCAP_HEXAGON_HVX;
+        hwcaps |= HWCAP_HEXAGON_HVX_LENGTH_128B;
+    }
     if (hex_ver >= HEX_VER_V68) {
         hwcaps |= HWCAP_HEXAGON_HVX_IEEE_FP;
     }

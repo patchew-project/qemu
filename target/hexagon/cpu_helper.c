@@ -476,7 +476,7 @@ void hexagon_modify_ssr(CPUHexagonState *env, uint32_t new, uint32_t old)
     bool xa_changed = GET_SSR_FIELD(SSR_XA, new) != GET_SSR_FIELD(SSR_XA, old);
     bool xe_changed = GET_SSR_FIELD(SSR_XE, new) != GET_SSR_FIELD(SSR_XE, old);
 
-    if (xa_changed || xe_changed) {
+    if (env_archcpu(env)->hvx_ctx[0] && (xa_changed || xe_changed)) {
         unsigned idx = xa_changed
             ? hexagon_hvx_select_context(env, new)
             : hexagon_hvx_context_index(env_archcpu(env),
