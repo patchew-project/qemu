@@ -12,6 +12,7 @@ foreach t: tcg_tests['multiarch-linux-user']['tests']
 endforeach
 
 tests += {
+  'test_bce.c': {},
   'test_bit.c': {},
   'test_fclass.c': {},
   'test_fcsr.c': {},

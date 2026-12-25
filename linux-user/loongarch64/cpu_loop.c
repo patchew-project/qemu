@@ -95,7 +95,7 @@ void cpu_loop(CPULoongArchState *env)
             }
             break;
         case EXCCODE_BCE:
-            force_sig_fault(TARGET_SIGSYS, TARGET_SI_KERNEL, env->pc);
+            force_sig_fault(TARGET_SIGSEGV, TARGET_SEGV_BNDERR, sys->CSR_BADV);
             break;
 
         /*
