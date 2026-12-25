@@ -50,6 +50,9 @@ struct QcomDspMachineClass {
     const QcomDspMachineInfo *info;
 };
 
+/* Size of the ETM and L2 configuration windows of the core */
+#define QCOM_DSP_CORE_REGS_SIZE 0x1000
+
 /* Describes a register window the machine stubs out as unimplemented. */
 typedef struct QcomDspRegion {
     const char *name;
@@ -86,6 +89,38 @@ typedef struct QcomDspTcsr {
 } QcomDspTcsr;
 
 void qcom_dsp_add_tcsr(const QcomDspTcsr *tcsr);
+
+/*
+ * The QDSP6SS public registers at @base.  The boot code of the DSP reads
+ * from them where its device tree is (BOOT_PARAMS0 and 5), and which chip
+ * family and version selects the tree in it (BOOT_PARAMS2 and 3).
+ */
+typedef struct QcomDspQdsp6ssPub {
+    hwaddr base;
+    uint32_t version;
+    uint32_t devtree_base;
+    uint32_t devtree_size;
+    uint32_t chip_family_id;
+    uint32_t chip_version;
+} QcomDspQdsp6ssPub;
+
+void qcom_dsp_add_qdsp6ss_pub(const QcomDspQdsp6ssPub *pub);
+
+/*
+ * Stub out the ETM and L2 configuration register windows, which the config
+ * table of the machine places.
+ */
+void qcom_dsp_add_core_regions(MachineState *ms);
+
+/*
+ * The window of the random number generator of the SoC that the firmware
+ * polls until it reads as non-zero.  It is not modelled: it is RAM in which
+ * every word is 1.
+ */
+#define QCOM_DSP_RNG_EE_BASE 0x010c4000
+#define QCOM_DSP_RNG_EE_SIZE 0x1000
+
+void qcom_dsp_add_rng_ee(void);
 
 /*
  * Stub out @ports consecutive QUP GENI serial engines of @size bytes.  They

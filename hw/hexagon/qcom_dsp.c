@@ -15,6 +15,7 @@
 #include "hw/hexagon/hex-board.h"
 #include "hw/hexagon/hex-subsys.h"
 #include "hw/hexagon/qcom_dsp.h"
+#include "hw/misc/qcom-qdsp6ss-pub.h"
 #include "hw/misc/qcom-tcsr.h"
 #include "hw/misc/unimp.h"
 #include "qemu/datadir.h"
@@ -97,6 +98,47 @@ void qcom_dsp_add_tcsr(const QcomDspTcsr *tcsr)
                          extract64(tcsr->smem_targ_info, 32, 32));
     sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
     sysbus_mmio_map(SYS_BUS_DEVICE(dev), 0, tcsr->base);
+}
+
+void qcom_dsp_add_qdsp6ss_pub(const QcomDspQdsp6ssPub *pub)
+{
+    DeviceState *dev = qdev_new(TYPE_QCOM_QDSP6SS_PUB);
+
+    qdev_prop_set_uint32(dev, "version", pub->version);
+    qdev_prop_set_uint32(dev, "boot-params0", pub->devtree_base);
+    qdev_prop_set_uint32(dev, "boot-params2", pub->chip_family_id);
+    qdev_prop_set_uint32(dev, "boot-params3", pub->chip_version);
+    qdev_prop_set_uint32(dev, "boot-params5", pub->devtree_size);
+    sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
+    sysbus_mmio_map(SYS_BUS_DEVICE(dev), 0, pub->base);
+}
+
+void qcom_dsp_add_core_regions(MachineState *ms)
+{
+    const struct hexagon_machine_config *cfg = qcom_dsp_info(ms)->cfg;
+    const QcomDspRegion regions[] = {
+        { "etm", (hwaddr)cfg->cfgtable.etm_base << 16,
+          QCOM_DSP_CORE_REGS_SIZE },
+        { "l2cfg", (hwaddr)cfg->cfgtable.l2cfg_base << 16,
+          QCOM_DSP_CORE_REGS_SIZE },
+    };
+
+    qcom_dsp_add_regions(ms, regions, ARRAY_SIZE(regions));
+}
+
+void qcom_dsp_add_rng_ee(void)
+{
+    MemoryRegion *ram = g_new(MemoryRegion, 1);
+    uint32_t *p;
+
+    memory_region_init_ram(ram, NULL, "rng-ee", QCOM_DSP_RNG_EE_SIZE,
+                           &error_fatal);
+    p = memory_region_get_ram_ptr(ram);
+    for (unsigned int i = 0; i < QCOM_DSP_RNG_EE_SIZE / sizeof(*p); i++) {
+        stl_le_p(&p[i], 1);
+    }
+    memory_region_add_subregion(get_system_memory(), QCOM_DSP_RNG_EE_BASE,
+                                ram);
 }
 
 void qcom_soc_add_qup_geni_ports(const char *soc, hwaddr base,

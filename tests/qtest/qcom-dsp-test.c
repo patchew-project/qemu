@@ -30,6 +30,7 @@ static const char *const qcom_dsp_machines[] = {
     "sc8480xp-nsp0",
     "sa8797p-nsp0",
     "sm8975-nsp",
+    "sar2230p-adsp",
 };
 
 static void test_console(const void *machine)
@@ -106,6 +107,7 @@ static const TcsrCase tcsr_cases[] = {
     { "sc8480xp-nsp0", 0x01f40000, 0x01fc8000, 0xa0190200, 0xffff },
     { "sa8797p-nsp0", 0x01f40000, 0x01fc8000, 0xa0170201, 0xffff },
     { "sm8975-nsp", 0x03ad3000, 0x03ad1000, 0xa0230200, 0xffff },
+    { "sar2230p-adsp", 0x01f40000, 0x01fc8000, 0xa01f0100, 0xffff },
 };
 
 static void test_tcsr(const void *data)
@@ -126,6 +128,83 @@ static void test_tcsr(const void *data)
     /* The owner has 8 or 16 bits */
     writel(lock, 0x1ff);
     g_assert_cmphex(readl(lock), ==, 0x1ff & c->owner_mask);
+    qtest_end();
+}
+
+/* Registers of the QDSP6SS public control registers */
+#define PUB_VERSION 0x000
+#define PUB_BOOT_PARAMS 0x060
+#define PUB_BOOT_CMD 0x404
+#define PUB_BOOT_STATUS 0x408
+#define PUB_MEM_CFG 0x430
+#define PUB_MEM_CMD 0x434
+#define PUB_MEM_STATUS 0x438
+#define PUB_VEC_VU_CBCR 0x6b0
+#define PUB_DPM_CTL 0x800
+#define PUB_DPM_STOP_STATUS 0x804
+
+typedef struct PubCase {
+    const char *machine;
+    uint64_t base;
+    uint32_t version;
+    uint32_t devtree_base;
+    uint32_t chip_family_id;
+    uint32_t devtree_size;
+} PubCase;
+
+/* The QDSP6SS public registers, which tell the boot code where its tree is */
+static const PubCase pub_cases[] = {
+    { "sar2230p-adsp", 0x06c00000, 0x40020000, 0x9e000000, 0x00a30000,
+      0x20000 },
+};
+
+static void test_qdsp6ss_pub(const void *data)
+{
+    const PubCase *c = data;
+    g_autofree char *args = g_strdup_printf("-machine %s", c->machine);
+    uint64_t base = c->base;
+
+    qtest_start(args);
+
+    g_assert_cmphex(readl(base + PUB_VERSION), ==, c->version);
+    /* VERSION is read only */
+    writel(base + PUB_VERSION, 0);
+    g_assert_cmphex(readl(base + PUB_VERSION), ==, c->version);
+
+    g_assert_cmphex(readl(base + PUB_BOOT_PARAMS + 0), ==, c->devtree_base);
+    g_assert_cmphex(readl(base + PUB_BOOT_PARAMS + 8), ==, c->chip_family_id);
+    g_assert_cmphex(readl(base + PUB_BOOT_PARAMS + 12), ==, 0x100);
+    g_assert_cmphex(readl(base + PUB_BOOT_PARAMS + 20), ==, c->devtree_size);
+
+    /* The boot sequence completes at once, and its status is read only */
+    g_assert_cmphex(readl(base + PUB_BOOT_STATUS), ==, 0);
+    writel(base + PUB_BOOT_CMD, 1);
+    g_assert_cmphex(readl(base + PUB_BOOT_STATUS), ==, 1);
+    writel(base + PUB_BOOT_STATUS, 0);
+    g_assert_cmphex(readl(base + PUB_BOOT_STATUS), ==, 1);
+    writel(base + PUB_BOOT_CMD, 0);
+    g_assert_cmphex(readl(base + PUB_BOOT_STATUS), ==, 0);
+
+    /* The clock is off until it is enabled */
+    g_assert_cmphex(readl(base + PUB_VEC_VU_CBCR), ==, 0x80000000);
+    writel(base + PUB_VEC_VU_CBCR, 1);
+    g_assert_cmphex(readl(base + PUB_VEC_VU_CBCR), ==, 1);
+    writel(base + PUB_VEC_VU_CBCR, 0);
+    g_assert_cmphex(readl(base + PUB_VEC_VU_CBCR), ==, 0x80000000);
+
+    /* The status of an enable register follows it */
+    g_assert_cmphex(readl(base + PUB_DPM_STOP_STATUS), ==, 1);
+    writel(base + PUB_DPM_CTL, 0);
+    g_assert_cmphex(readl(base + PUB_DPM_STOP_STATUS), ==, 0);
+
+    /* MEM_CMD applies MEM_CFG to the cores and the peripherals */
+    g_assert_cmphex(readl(base + PUB_MEM_STATUS), ==, 0x001f001f);
+    writel(base + PUB_MEM_CFG, 0);
+    writel(base + PUB_MEM_CMD, 1);
+    g_assert_cmphex(readl(base + PUB_MEM_STATUS), ==, 0x001f0000);
+    writel(base + PUB_MEM_CMD, 2);
+    g_assert_cmphex(readl(base + PUB_MEM_STATUS), ==, 0);
+
     qtest_end();
 }
 
@@ -154,6 +233,13 @@ int main(int argc, char **argv)
                                                 tcsr_cases[i].machine);
 
         qtest_add_data_func(path, &tcsr_cases[i], test_tcsr);
+    }
+
+    for (int i = 0; i < ARRAY_SIZE(pub_cases); i++) {
+        g_autofree char *path = g_strdup_printf("/qcom-dsp/%s/qdsp6ss-pub",
+                                                pub_cases[i].machine);
+
+        qtest_add_data_func(path, &pub_cases[i], test_qdsp6ss_pub);
     }
 
     return g_test_run();
