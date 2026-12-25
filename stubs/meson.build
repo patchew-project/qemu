@@ -80,6 +80,7 @@ if have_system
   stub_ss.add(files('win32-kbd-hook.c'))
   stub_ss.add(files('xen-hw-stub.c'))
   stub_ss.add(files('qmp-arm-gic.c'))
+  stub_ss.add(files('qmp-arm-mpam.c'))
   stub_ss.add(files('qmp-i386-rtc.c'))
   stub_ss.add(files('qmp-i386-sev.c'))
   stub_ss.add(files('qmp-i386-sgx.c'))

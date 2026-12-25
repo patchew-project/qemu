@@ -65,6 +65,7 @@
 { 'include': 'yank.json' }
 { 'include': 'misc.json' }
 { 'include': 'misc-arm.json' }
+{ 'include': 'mpam.json' }
 { 'include': 'misc-i386.json' }
 { 'include': 'audio.json' }
 { 'include': 'acpi.json' }
