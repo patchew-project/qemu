@@ -24,6 +24,12 @@
 #define QCS6490_CFGSPACE_BASE 0x09990000
 #define QCS6490_CFGSPACE_SIZE 0x00070000
 
+static const QcomDspTcsr qcs6490_tcsr = {
+    .base = 0x01f00000,
+    .soc_hw_version = 0x60180100,
+    .mutex_owner_bits = 8,
+};
+
 static const QcomDspRegion qcs6490_regions[] = {
     { "ss-csr", 0x0a380000, 0x10000 },
 };
@@ -37,6 +43,7 @@ static void qcs6490_cdsp_init_devices(MachineState *ms)
     memory_region_add_subregion_overlap(get_system_memory(),
                                         QCS6490_CFGSPACE_BASE, cfgspace, -1);
     qcom_dsp_add_regions(ms, qcs6490_regions, ARRAY_SIZE(qcs6490_regions));
+    qcom_dsp_add_tcsr(&qcs6490_tcsr);
     qcom_dsp_add_device(TYPE_QCOM_LUCID_PLL, 0x0a001000);
     qcom_dsp_add_device(TYPE_QCOM_LUCID_PLL, 0x0a340000);
     qcom_dsp_add_device(TYPE_QCOM_RCG, 0x0a341000);

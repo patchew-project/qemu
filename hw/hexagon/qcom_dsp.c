@@ -9,11 +9,13 @@
 #include "qapi/error.h"
 #include "hw/core/boards.h"
 #include "hw/core/loader.h"
+#include "hw/core/qdev-properties.h"
 #include "hw/core/sysbus.h"
 #include "hw/hexagon/hexagon.h"
 #include "hw/hexagon/hex-board.h"
 #include "hw/hexagon/hex-subsys.h"
 #include "hw/hexagon/qcom_dsp.h"
+#include "hw/misc/qcom-tcsr.h"
 #include "hw/misc/unimp.h"
 #include "qemu/datadir.h"
 #include "qemu/error-report.h"
@@ -69,6 +71,32 @@ void qcom_dsp_add_device(const char *type, hwaddr base)
 
     sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
     sysbus_mmio_map(SYS_BUS_DEVICE(dev), 0, base);
+}
+
+void qcom_dsp_add_tcsr(const QcomDspTcsr *tcsr)
+{
+    DeviceState *dev = qdev_new(TYPE_QCOM_TCSR);
+
+    qdev_prop_set_uint32(dev, "soc-hw-version", tcsr->soc_hw_version);
+    if (tcsr->mutex_owner_bits) {
+        qdev_prop_set_uint32(dev, "mutex-owner-bits", tcsr->mutex_owner_bits);
+    }
+    if (tcsr->mutex_base) {
+        qdev_prop_set_uint32(dev, "mutex-base", tcsr->mutex_base);
+    }
+    if (tcsr->soc_hw_version_offset) {
+        qdev_prop_set_uint32(dev, "soc-hw-version-offset",
+                             tcsr->soc_hw_version_offset);
+    }
+    if (tcsr->tz_wonce_base) {
+        qdev_prop_set_uint32(dev, "tz-wonce-base", tcsr->tz_wonce_base);
+    }
+    qdev_prop_set_uint32(dev, "tz-wonce0",
+                         extract64(tcsr->smem_targ_info, 0, 32));
+    qdev_prop_set_uint32(dev, "tz-wonce1",
+                         extract64(tcsr->smem_targ_info, 32, 32));
+    sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
+    sysbus_mmio_map(SYS_BUS_DEVICE(dev), 0, tcsr->base);
 }
 
 void qcom_soc_add_qup_geni_ports(const char *soc, hwaddr base,

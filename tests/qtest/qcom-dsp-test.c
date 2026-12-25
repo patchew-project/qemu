@@ -91,6 +91,44 @@ static void test_tcm(const void *unused)
     qtest_end();
 }
 
+typedef struct TcsrCase {
+    const char *machine;
+    uint64_t mutex_base;
+    uint64_t soc_hw_version;
+    uint32_t version;
+    uint32_t owner_mask;
+} TcsrCase;
+
+/* Where the TCSR has its mutexes, and its SoC version, in each SoC */
+static const TcsrCase tcsr_cases[] = {
+    { "qcs6490-cdsp", 0x01f40000, 0x01fc8000, 0x60180100, 0xff },
+    { "sa8775p-cdsp", 0x01f40000, 0x01fc8000, 0x60190200, 0xff },
+    { "sc8480xp-nsp0", 0x01f40000, 0x01fc8000, 0xa0190200, 0xffff },
+    { "sa8797p-nsp0", 0x01f40000, 0x01fc8000, 0xa0170201, 0xffff },
+    { "sm8975-nsp", 0x03ad3000, 0x03ad1000, 0xa0230200, 0xffff },
+};
+
+static void test_tcsr(const void *data)
+{
+    const TcsrCase *c = data;
+    g_autofree char *args = g_strdup_printf("-machine %s", c->machine);
+    uint64_t lock = c->mutex_base + 3 * 0x1000;
+
+    qtest_start(args);
+    g_assert_cmphex(readl(c->soc_hw_version), ==, c->version);
+    /* A mutex is taken by a write of an owner if it is free */
+    g_assert_cmphex(readl(lock), ==, 0);
+    writel(lock, 3);
+    writel(lock, 2);
+    g_assert_cmphex(readl(lock), ==, 3);
+    writel(lock, 0);
+    g_assert_cmphex(readl(lock), ==, 0);
+    /* The owner has 8 or 16 bits */
+    writel(lock, 0x1ff);
+    g_assert_cmphex(readl(lock), ==, 0x1ff & c->owner_mask);
+    qtest_end();
+}
+
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL);
@@ -110,6 +148,13 @@ int main(int argc, char **argv)
     }
 
     qtest_add_data_func("/qcom-dsp/sm8975-nsp/tcm", NULL, test_tcm);
+
+    for (int i = 0; i < ARRAY_SIZE(tcsr_cases); i++) {
+        g_autofree char *path = g_strdup_printf("/qcom-dsp/%s/tcsr",
+                                                tcsr_cases[i].machine);
+
+        qtest_add_data_func(path, &tcsr_cases[i], test_tcsr);
+    }
 
     return g_test_run();
 }

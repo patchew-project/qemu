@@ -15,6 +15,12 @@
 
 #define TYPE_SA8797P_NSP0_MACHINE MACHINE_TYPE_NAME("sa8797p-nsp0")
 
+static const QcomDspTcsr sa8797p_nsp0_tcsr = {
+    .base = 0x01f00000,
+    .soc_hw_version = 0xa0170201,
+    .smem_targ_info = 0x89eff4d0,   /* in the SMEM at 0x89b00000 */
+};
+
 static const QcomDspRegion sa8797p_nsp0_regions[] = {
     { "gcc", 0x00100000, 0x200000 },
     { "ne-gcc", 0x08900000, 0x100000 },
@@ -36,6 +42,7 @@ static void sa8797p_nsp0_init_devices(MachineState *ms)
 {
     qcom_dsp_add_regions(ms, sa8797p_nsp0_regions,
                          ARRAY_SIZE(sa8797p_nsp0_regions));
+    qcom_dsp_add_tcsr(&sa8797p_nsp0_tcsr);
 
     qcom_soc_add_qup_geni_ports("sa8797p", 0x09b86000, 5, 0x2000);
     qcom_soc_add_qup_geni_ports("sa8797p", 0x09c06000, 5, 0x2000);

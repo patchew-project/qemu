@@ -15,8 +15,13 @@
 
 #define TYPE_SC8480XP_NSP0_MACHINE MACHINE_TYPE_NAME("sc8480xp-nsp0")
 
+static const QcomDspTcsr sc8480xp_nsp0_tcsr = {
+    .base = 0x01f00000,
+    .soc_hw_version = 0xa0190200,
+    .smem_targ_info = 0xfffff3b0,   /* in the SMEM at 0xffe00000 */
+};
+
 static const QcomDspRegion sc8480xp_nsp0_regions[] = {
-    { "tcsr", 0x01f40000, 0xc0000 },
     { "hwkm-prng", 0x010ca000 },
     { "pll", 0x32340000 },
     { "clkctl", 0x32344000, 0x4000 },
@@ -60,6 +65,7 @@ static void sc8480xp_nsp0_init_devices(MachineState *ms)
 {
     qcom_dsp_add_regions(ms, sc8480xp_nsp0_regions,
                          ARRAY_SIZE(sc8480xp_nsp0_regions));
+    qcom_dsp_add_tcsr(&sc8480xp_nsp0_tcsr);
 
     qcom_soc_add_qup_geni_ports("sc8480xp", 0x07980000, 15, 0x4000);
     qcom_soc_add_qup_geni_ports("sc8480xp", 0x00b80000, 8, 0x4000);

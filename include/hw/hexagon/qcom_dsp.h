@@ -69,6 +69,25 @@ void qcom_dsp_add_regions(MachineState *ms, const QcomDspRegion *regions,
 void qcom_dsp_add_device(const char *type, hwaddr base);
 
 /*
+ * A TCSR window at @base, with its SoC version.  The registers are in the
+ * default layout unless the offsets, which are never zero, say otherwise, and
+ * the owner of a mutex has 16 bits unless @mutex_owner_bits says 8.
+ * @smem_targ_info is where the boot code leaves the target info of the shared
+ * memory (SMEM), in the first TZ_WONCE registers, or zero if it leaves none.
+ */
+typedef struct QcomDspTcsr {
+    hwaddr base;
+    uint32_t soc_hw_version;
+    uint32_t mutex_owner_bits;
+    uint32_t mutex_base;
+    uint32_t soc_hw_version_offset;
+    uint32_t tz_wonce_base;
+    uint64_t smem_targ_info;
+} QcomDspTcsr;
+
+void qcom_dsp_add_tcsr(const QcomDspTcsr *tcsr);
+
+/*
  * Stub out @ports consecutive QUP GENI serial engines of @size bytes.  They
  * belong to the SoC @soc rather than to the DSP.
  */
