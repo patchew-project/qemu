@@ -2691,10 +2691,17 @@ static bool virtio_packed_should_notify(VirtIODevice *vdev, VirtQueue *vq)
     v = vq->signalled_used_valid;
     vq->signalled_used_valid = true;
 
+    if (!virtio_vdev_has_feature(vdev, VIRTIO_RING_F_EVENT_IDX)) {
+        return e.flags != VRING_PACKED_EVENT_FLAG_DISABLE;
+    }
+
     if (e.flags == VRING_PACKED_EVENT_FLAG_DISABLE) {
         return false;
     } else if (e.flags == VRING_PACKED_EVENT_FLAG_ENABLE) {
         return true;
+    } else if (e.flags != VRING_PACKED_EVENT_FLAG_DESC) {
+        virtio_error(vdev, "Invalid packed event flags 0x%x", e.flags);
+        return false;
     }
 
     return !v || vring_packed_need_event(vq, vq->used_wrap_counter,
