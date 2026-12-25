@@ -589,10 +589,13 @@ void qemu_print_log_usage(FILE *f)
 ssize_t rust_fwrite(const void *ptr, size_t size, size_t nmemb, FILE *stream)
 {
     /*
-     * Same as fwrite, but return -errno because Rust libc does not provide
-     * portable access to errno. :(
+     * Same as fwrite, but return -errno if nothing could be written, because
+     * Rust libc does not provide portable access to errno. :(
      */
-    int ret = fwrite(ptr, size, nmemb, stream);
-    return ret < 0 ? -errno : 0;
+    size_t ret = fwrite(ptr, size, nmemb, stream);
+    if (ret == 0 && nmemb > 0) {
+        return -errno;
+    }
+    return ret;
 }
 #endif
