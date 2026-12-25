@@ -83,9 +83,12 @@ starts the kernel through Hexagon VM host firmware. QEMU loads the firmware
 ELF as linked. On ``virt``, it also loads the kernel ELF as linked. The
 board-specific machines add their configured kernel base to the kernel ELF's
 physical load addresses, so those kernels are relative to the start of the
-board's guest window. QEMU starts thread zero at a boot stub at
-``0x99c00000``. The stub passes the DTB address with the low word in ``r0``
-and the high word in ``r1``, then jumps to the firmware's ELF entry point.
+board's guest window. QEMU starts thread zero at a boot stub. On ``virt``,
+whose RAM starts at zero, the stub is at ``0x99c00000``. On the board-specific
+machines it is ``0x19c00000`` above the start of DDR (``0x99c00000`` where DDR
+starts at ``0x80000000``). QEMU exits if the stub is not in RAM. The stub
+passes the DTB address with the low word in ``r0`` and the high word in
+``r1``, then jumps to the firmware's ELF entry point.
 The Hexagon VM host defines the child VM's register and execution state.
 
 QEMU places the DTB after the loaded kernel.  QEMU copies it to guest RAM

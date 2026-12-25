@@ -259,12 +259,20 @@ void hex_board_fdt_add_vm_timer(MachineState *ms, hwaddr base, hwaddr size,
                            extract64(size, 0, 32));
 }
 
+/* The immext words of the stub, which have the base that it is loaded at */
+enum {
+    STUB_IMMEXT_FDT_LO = 0,
+    STUB_IMMEXT_FDT_HI = 3,
+    STUB_IMMEXT_ENTRY = 6,
+};
+
 enum {
     STUB_FDT_HI = 11,
     STUB_FDT_LO,
     STUB_ENTRY_ADDR,
 };
 
+/* The stub is for 0x99c00000, and loads at another base with immext patched */
 static const uint32_t vm_boot_stub[] = {
     /* Load fdt_base_low value into r0: */
     0x099c4000, /* { immext(#0x99c00000) */
@@ -288,6 +296,15 @@ static const uint32_t vm_boot_stub[] = {
     0x0, /* Pad for fdt_base_low */
     0x0, /* Pad for next_stage_entry */
 };
+
+/* An immext of the upper 26 bits of the 64-byte aligned address @base */
+static uint32_t vm_stub_immext(hwaddr base)
+{
+    uint32_t imm26 = extract64(base, 6, 26);
+
+    return 0x00004000 | deposit32(extract32(imm26, 0, 14), 16, 12,
+                                  extract32(imm26, 14, 12));
+}
 
 static uint64_t vm_guest_translate(void *opaque, uint64_t addr)
 {
@@ -346,10 +363,31 @@ uint64_t hex_board_load_vm_guest(MachineState *ms, const char *firmware,
     hwaddr ram_end = ddr_base + ms->ram_size;
     uint32_t stub[ARRAY_SIZE(vm_boot_stub)];
 
-    if (ddr_base > stub_base || ram_end <= kernel_load_offset) {
+    if (ram_end <= kernel_load_offset) {
         error_report("RAM (%" PRIu64 " MiB at 0x%" HWADDR_PRIx ") is too "
                      "small: the kernel is loaded at 0x%" HWADDR_PRIx,
                      ms->ram_size / MiB, ddr_base, kernel_load_offset);
+        exit(1);
+    }
+    /*
+     * The immext words of the stub have the upper 26 bits of its 32 bit
+     * address, and its instructions have the lower 6 bits to reach the words
+     * in it.  Overlaps with the images and the device tree are caught by the
+     * ROM loader.
+     */
+    QEMU_BUILD_BUG_ON(sizeof(vm_boot_stub) > 64);
+    if (!QEMU_IS_ALIGNED(stub_base, 64) ||
+        stub_base > UINT32_MAX - sizeof(stub) + 1) {
+        error_report("the VM boot stub cannot be at 0x%" HWADDR_PRIx ": its "
+                     "address has to be 64-byte aligned and in the lower "
+                     "4 GiB", stub_base);
+        exit(1);
+    }
+    if (stub_base < ddr_base || stub_base + sizeof(stub) > ram_end) {
+        error_report("the VM boot stub at 0x%" HWADDR_PRIx " is not in RAM "
+                     "(0x%" HWADDR_PRIx " to 0x%" HWADDR_PRIx "): RAM is too "
+                     "small or the stub is not placed in it", stub_base,
+                     ddr_base, ram_end - 1);
         exit(1);
     }
 
@@ -364,6 +402,9 @@ uint64_t hex_board_load_vm_guest(MachineState *ms, const char *firmware,
     for (size_t i = 0; i < ARRAY_SIZE(stub); i++) {
         stub[i] = cpu_to_le32(vm_boot_stub[i]);
     }
+    stub[STUB_IMMEXT_FDT_LO] = cpu_to_le32(vm_stub_immext(stub_base));
+    stub[STUB_IMMEXT_FDT_HI] = cpu_to_le32(vm_stub_immext(stub_base));
+    stub[STUB_IMMEXT_ENTRY] = cpu_to_le32(vm_stub_immext(stub_base));
     stub[STUB_FDT_LO] = cpu_to_le32(extract64(*fdt_addr, 0, 32));
     stub[STUB_FDT_HI] = cpu_to_le32(extract64(*fdt_addr, 32, 32));
     stub[STUB_ENTRY_ADDR] = cpu_to_le32(extract64(firmware_entry, 0, 32));

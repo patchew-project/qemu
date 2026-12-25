@@ -29,7 +29,6 @@ enum {
     QCOM_DSP_UART0,
     QCOM_DSP_VIRTIO,
     QCOM_DSP_GPT,
-    QCOM_DSP_BOOT,
 };
 
 static const MemMapEntry qcom_dsp_memmap[] = {
@@ -37,7 +36,6 @@ static const MemMapEntry qcom_dsp_memmap[] = {
     [QCOM_DSP_VIRTIO] = { 0x37010000, 0x00001000 },
     /* Not a device: the window the kernel's H2 timer driver binds to. */
     [QCOM_DSP_GPT] = { 0xab000000, 0x00001000 },
-    [QCOM_DSP_BOOT] = { 0x99c00000, 0x00000200 },
 };
 
 static const int QCOM_DSP_UART0_IRQ = 15;
@@ -46,6 +44,9 @@ static const int QCOM_DSP_VIRTIO_IRQ = 96;
 static const int QCOM_DSP_GPT_IRQ = 12;
 
 #define QCOM_DSP_L2_ECC_SIZE 0x1000
+
+/* The VM boot stub is this far above the start of DDR */
+#define QCOM_DSP_BOOT_OFFSET 0x19c00000
 
 static const QcomDspMachineInfo *qcom_dsp_info(MachineState *ms)
 {
@@ -232,7 +233,8 @@ static bool qcom_dsp_load_images(QcomDspMachineState *qms, uint64_t *start)
     if (ms->kernel_filename && qms->firmware_path) {
         *start = hex_board_load_vm_guest(ms, qms->firmware_path,
                                          info->cfg->ddr_base, info->kernel_addr,
-                                         qcom_dsp_memmap[QCOM_DSP_BOOT].base,
+                                         info->cfg->ddr_base +
+                                         QCOM_DSP_BOOT_OFFSET,
                                          qms->fdt_size, &qms->fdt_addr);
         return true;
     }
