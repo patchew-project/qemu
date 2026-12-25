@@ -94,9 +94,9 @@ void cpu_loop(CPUPPCState *env)
             break;
         case POWERPC_EXCP_DSI:      /* Data storage exception                */
         case POWERPC_EXCP_ISI:      /* Instruction storage exception         */
-            /* FIXME: handle maperr in ppc_cpu_record_sigsegv. */
-            force_sig_fault(TARGET_SIGSEGV, TARGET_SEGV_MAPERR,
-                            env->spr[SPR_DAR]);
+            si_code = (env->error_code & DSISR_PROTFAULT)
+                      ? TARGET_SEGV_ACCERR : TARGET_SEGV_MAPERR;
+            force_sig_fault(TARGET_SIGSEGV, si_code, env->spr[SPR_DAR]);
             break;
         case POWERPC_EXCP_EXTERNAL: /* External input                        */
             cpu_abort(cs, "External interrupt while in user mode. "

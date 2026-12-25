@@ -28,7 +28,8 @@ void ppc_cpu_record_sigsegv(CPUState *cs, vaddr address,
                             bool maperr, uintptr_t retaddr)
 {
     CPUPPCState *env = cpu_env(cs);
-    int exception, error_code;
+    int exception;
+    int error_code = maperr ? DSISR_NOPTE : DSISR_PROTFAULT;
 
     /*
      * Both DSISR and the "trap number" (exception vector offset,
@@ -39,12 +40,10 @@ void ppc_cpu_record_sigsegv(CPUState *cs, vaddr address,
      */
     if (access_type == MMU_INST_FETCH) {
         exception = POWERPC_EXCP_ISI;
-        error_code = 0x40000000;
     } else {
         exception = POWERPC_EXCP_DSI;
-        error_code = 0x40000000;
         if (access_type == MMU_DATA_STORE) {
-            error_code |= 0x02000000;
+            error_code |= DSISR_ISSTORE;
         }
         env->spr[SPR_DAR] = address;
         env->spr[SPR_DSISR] = error_code;

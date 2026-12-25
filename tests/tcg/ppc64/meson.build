@@ -24,6 +24,7 @@ tests += {
   '../ppc64/mffsce.c': {},
   '../ppc64/mtfsf.c': {},
   '../ppc64/non_signalling_xscv.c': {'cc_feat': 'power8'},
+  '../ppc64/segv-code.c': {},
   '../ppc64/signal_save_restore_xer.c': {},
   '../ppc64/test-aes.c': {},
   '../ppc64/vector.c': {'cc_feat': 'power10', 'qemu_args': ['-cpu', 'POWER10']},
