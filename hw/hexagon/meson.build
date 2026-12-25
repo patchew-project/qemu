@@ -16,6 +16,7 @@ hexagon_ss.add(when: 'CONFIG_HEX_SC8480XP_NSP0', if_true: files('sc8480xp_nsp0.c
 hexagon_ss.add(when: 'CONFIG_HEX_SA8797P_NSP0', if_true: files('sa8797p_nsp0.c'))
 hexagon_ss.add(when: 'CONFIG_HEX_SA8797_ADSP1', if_true: files('sa8797_adsp1.c'))
 hexagon_ss.add(when: 'CONFIG_HEX_SAR2230P_ADSP', if_true: files('sar2230p_adsp.c'))
+hexagon_ss.add(when: 'CONFIG_HEX_SM8975_ADSP', if_true: files('sm8975_adsp.c'))
 hexagon_ss.add(when: 'CONFIG_HEX_SM8975_NSP', if_true: files('sm8975_nsp.c'))
 
 hw_arch += {'hexagon': hexagon_ss}

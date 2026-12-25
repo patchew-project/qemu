@@ -30,6 +30,11 @@ typedef struct QcomDspMachineInfo {
     const struct hexagon_machine_config *cfg;
     /* Where the H2 loadlinux of this SoC expects to find the Linux kernel. */
     hwaddr kernel_addr;
+    /*
+     * What differs between the SoCs that share a machine file, for its
+     * init_devices to find in the class of the machine; may be NULL.
+     */
+    const void *variant;
     /* Add the devices that are specific to this SoC; may be NULL. */
     void (*init_devices)(MachineState *ms);
 } QcomDspMachineInfo;

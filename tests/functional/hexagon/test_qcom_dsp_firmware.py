@@ -104,6 +104,23 @@ class Sa8797Adsp1FirmwareTest(QcomDspFirmwareTest):
 
 
 @skipUntrustedTest()
+class Sm8975AdspFirmwareTest(QcomDspFirmwareTest):
+    MACHINE = 'sm8975-adsp'
+    # Pinned to the linux-firmware commit that has this image
+    ASSET_FIRMWARE = Asset(
+        'https://gitlab.com/kernel-firmware/linux-firmware/-/raw/'
+        '4e2d40de8ce5ed23e7b4924d2abda6b92bdf7ba0/qcom/hawi/adsp.mbn',
+        '27cf077ebfb9a3359ddb478fe38892f5f77c337991a238516d5738cf168a6dd1')
+    ASSET_DEVICE_TREE = Asset(
+        'https://gitlab.com/kernel-firmware/linux-firmware/-/raw/'
+        '4e2d40de8ce5ed23e7b4924d2abda6b92bdf7ba0/qcom/hawi/adsp_dtb.mbn',
+        '55c322c50509df018c9be248bbfa4b13b49702d0b55fff9dda33b407f0f40f20')
+
+    def test_sm8975_adsp_firmware(self):
+        self.boot_firmware()
+
+
+@skipUntrustedTest()
 class Sm8975NspFirmwareTest(QcomDspFirmwareTest):
     MACHINE = 'sm8975-nsp'
     MILESTONE = 'QURT root task started'

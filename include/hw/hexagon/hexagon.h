@@ -34,6 +34,7 @@ typedef enum {
     v81_sc8480xp_rev = 0x8081,
     v81_sar2230p_rev = 0xd081,
     v81dgb_1_rev = 0xcc81,
+    v83m_1_rev = 0xc083,
     v85qa_1_rev = 0x8185,
     v85na_1_rev = 0x8085,
     v85_sm8975_rev = v85na_1_rev,
