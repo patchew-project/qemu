@@ -501,6 +501,16 @@ void build_srat_acpi_generic_port(GArray *table_data, uint32_t node,
 void build_slit(GArray *table_data, BIOSLinker *linker, MachineState *ms,
                 const char *oem_id, const char *oem_table_id);
 
+/*
+ * PPTT rev 3 Cache ID (ACPI 6.5 Table 5.157): the first CPU of the
+ * topology container in the high bits, cache level and an
+ * instruction-cache flag in the low bits.  The MPAM table cache
+ * locator uses the same encoding.
+ */
+#define PPTT_CACHE_ID(type, level, cpu)                          \
+    (((uint32_t)(cpu) << 4) | ((uint32_t)(level) << 1) |         \
+     ((type) == INSTRUCTION_CACHE))
+
 void build_pptt(GArray *table_data, BIOSLinker *linker, MachineState *ms,
                 const char *oem_id, const char *oem_table_id,
                 int num_caches, CPUCoreCaches *caches);
