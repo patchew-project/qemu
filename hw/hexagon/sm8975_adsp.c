@@ -1,5 +1,5 @@
 /*
- * SM8975 LPASS ADSP.
+ * SM8975 and SM8950 LPASS ADSP.
  *
  * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  * SPDX-License-Identifier: GPL-2.0-or-later
@@ -18,6 +18,7 @@
 #include "machine_cfg_sm8975_adsp.h.inc"
 
 #define TYPE_SM8975_ADSP_MACHINE MACHINE_TYPE_NAME("sm8975-adsp")
+#define TYPE_SM8950_ADSP_MACHINE MACHINE_TYPE_NAME("sm8950-adsp")
 
 /* QDSP6SS clock controller: the PLL, and the root clock generator after it */
 #define ADSP_Q6_CC_BASE       0x07040000UL
@@ -166,6 +167,15 @@ static const Sm8975AdspVariant sm8975_adsp_variant = {
     .qdsp6ss_version = 0x10020000,
 };
 
+static const Sm8975AdspVariant sm8950_adsp_variant = {
+    .soc = "sm8950",
+    .island_size = 0x005c0000,
+    .devtree_size = 0x30000,
+    .chip_family_id = 0x00ad0000,
+    .soc_hw_version = 0xa02a0100,
+    .qdsp6ss_version = 0x10050000,
+};
+
 static const QcomDspMachineInfo sm8975_adsp_info = {
     .desc = "SM8975 LPASS ADSP",
     .cpu_type = HEXAGON_CPU_TYPE_NAME("v83"),
@@ -177,12 +187,28 @@ static const QcomDspMachineInfo sm8975_adsp_info = {
     .init_devices = sm8975_adsp_init_devices,
 };
 
+static const QcomDspMachineInfo sm8950_adsp_info = {
+    .desc = "SM8950 LPASS ADSP",
+    .cpu_type = HEXAGON_CPU_TYPE_NAME("v83"),
+    .cpus = 6,
+    .rev = v83m_1_rev,
+    .cfg = &sm8975_adsp,
+    .kernel_addr = 0xa0000000,
+    .variant = &sm8950_adsp_variant,
+    .init_devices = sm8975_adsp_init_devices,
+};
+
 static const TypeInfo sm8975_adsp_types[] = {
     {
         .name = TYPE_SM8975_ADSP_MACHINE,
         .parent = TYPE_QCOM_DSP_MACHINE,
         .class_init = qcom_dsp_class_init,
         .class_data = &sm8975_adsp_info,
+    }, {
+        .name = TYPE_SM8950_ADSP_MACHINE,
+        .parent = TYPE_QCOM_DSP_MACHINE,
+        .class_init = qcom_dsp_class_init,
+        .class_data = &sm8950_adsp_info,
     },
 };
 

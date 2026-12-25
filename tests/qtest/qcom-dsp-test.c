@@ -33,6 +33,7 @@ static const char *const qcom_dsp_machines[] = {
     "sar2230p-adsp",
     "sa8797-adsp1",
     "sm8975-adsp",
+    "sm8950-adsp",
 };
 
 static void test_console(const void *machine)
@@ -112,6 +113,7 @@ static const TcsrCase tcsr_cases[] = {
     { "sar2230p-adsp", 0x01f40000, 0x01fc8000, 0xa01f0100, 0xffff },
     { "sa8797-adsp1", 0x01f40000, 0x01fc8000, 0xa0170201, 0xffff },
     { "sm8975-adsp", 0x03ad3000, 0x03ad1000, 0xa0230200, 0xffff },
+    { "sm8950-adsp", 0x03ad3000, 0x03ad1000, 0xa02a0100, 0xffff },
 };
 
 static void test_tcsr(const void *data)
@@ -164,6 +166,8 @@ static const PubCase pub_cases[] = {
       0x10000 },
     { "sm8975-adsp", 0x07000000, 0x10020000, 0xa1380000, 0x00aa0000,
       0x2c000 },
+    { "sm8950-adsp", 0x07000000, 0x10050000, 0xa1380000, 0x00ad0000,
+      0x30000 },
 };
 
 static void test_qdsp6ss_pub(const void *data)
@@ -249,6 +253,7 @@ typedef struct Q6CcCase {
 static const Q6CcCase q6_cc_cases[] = {
     { "sa8797-adsp1", 0x06040000 },
     { "sm8975-adsp", 0x07040000 },
+    { "sm8950-adsp", 0x07040000 },
 };
 
 static void test_q6_cc(const void *data)

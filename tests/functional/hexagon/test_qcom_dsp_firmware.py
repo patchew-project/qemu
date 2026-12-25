@@ -104,6 +104,23 @@ class Sa8797Adsp1FirmwareTest(QcomDspFirmwareTest):
 
 
 @skipUntrustedTest()
+class Sm8950AdspFirmwareTest(QcomDspFirmwareTest):
+    MACHINE = 'sm8950-adsp'
+    # Pinned to the linux-firmware commit that has this image
+    ASSET_FIRMWARE = Asset(
+        'https://gitlab.com/kernel-firmware/linux-firmware/-/raw/'
+        '7d32f2ae6be5b7281305f534841e75eeec33ebe2/qcom/maili/adsp.mbn',
+        '171991acb4cc6c02f4e56f99eb3e46bb500031e57426968bcaddd92f52518613')
+    ASSET_DEVICE_TREE = Asset(
+        'https://gitlab.com/kernel-firmware/linux-firmware/-/raw/'
+        '7d32f2ae6be5b7281305f534841e75eeec33ebe2/qcom/maili/adsp_dtb.mbn',
+        '4958a987e637a97f1700d34c548e3a37cb8c8d075879822a7a0bae31e6b42d33')
+
+    def test_sm8950_adsp_firmware(self):
+        self.boot_firmware()
+
+
+@skipUntrustedTest()
 class Sm8975AdspFirmwareTest(QcomDspFirmwareTest):
     MACHINE = 'sm8975-adsp'
     # Pinned to the linux-firmware commit that has this image

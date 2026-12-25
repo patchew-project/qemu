@@ -356,6 +356,7 @@ static const QtimerMachineCfg qtimer_machines[] = {
     { "sa8797p-nsp0", &sa8797p_nsp0 },
     { "sm8975-nsp", &sm8975_nsp },
     { "sm8975-adsp", &sm8975_adsp },
+    { "sm8950-adsp", &sm8975_adsp },
     { "sa8797-adsp1", &sa8797_adsp1 },
     { "sar2230p-adsp", &sar2230p_adsp },
 };
