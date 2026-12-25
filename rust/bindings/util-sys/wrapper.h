@@ -26,6 +26,7 @@ typedef struct Visitor Visitor;
 #include "qemu/log.h"
 #include "qemu/module.h"
 #include "qemu/option.h"
+#include "qemu/rcu.h"
 #include "qemu/timer.h"
 #include "qapi/visitor.h"
 #include "qobject/qbool.h"

@@ -155,3 +155,78 @@ macro_rules! log_mask_ln {
         }
     }};
 }
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        ffi::{CStr, CString},
+        fs,
+        path::PathBuf,
+        ptr, thread,
+    };
+
+    use super::*;
+
+    #[test]
+    fn test_log_with_arguments() {
+        let tmp =
+            unsafe { glib_sys::g_dir_make_tmp(c"qemu-rust-log-XXXXXX".as_ptr(), ptr::null_mut()) };
+        assert!(!tmp.is_null());
+        let name = unsafe { CStr::from_ptr(tmp) };
+        #[cfg(unix)]
+        let dir = {
+            use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+            PathBuf::from(OsStr::from_bytes(name.to_bytes()))
+        };
+        #[cfg(windows)]
+        let dir = PathBuf::from(name.to_str().unwrap());
+        unsafe {
+            glib_sys::g_free(tmp.cast());
+        }
+        let path = dir.join("qemu.log");
+        let c_path = CString::new(path.as_os_str().as_encoded_bytes()).unwrap();
+        assert!(unsafe {
+            bindings::qemu_set_log_filename_flags(
+                c_path.as_ptr(),
+                bindings::LOG_GUEST_ERROR as i32,
+                ptr::null_mut(),
+            )
+        });
+
+        // Use a fresh thread so we know it isn't already registered with RCU.
+        let result = thread::spawn(|| {
+            unsafe {
+                bindings::rcu_register_thread();
+            }
+            let (a, b) = (1, 2);
+            let result = LogGuard::log_fmt(format_args!("a {a} b {b} end\n"));
+            log_mask_ln!(Log::GuestError, "a {a} b {b} end");
+            unsafe {
+                bindings::rcu_unregister_thread();
+            }
+            result
+        })
+        .join()
+        .unwrap();
+
+        // QEMU closes the old log file in an RCU callback.
+        unsafe {
+            assert!(bindings::qemu_set_log_filename_flags(
+                ptr::null(),
+                0,
+                ptr::null_mut(),
+            ));
+            bindings::drain_call_rcu();
+        }
+        let text = fs::read_to_string(&path);
+        fs::remove_file(path).unwrap();
+        fs::remove_dir(dir).unwrap();
+
+        result.unwrap();
+        // The log is a text file: on Windows its lines end in "\r\n"
+        assert_eq!(
+            text.unwrap().replace("\r\n", "\n"),
+            "a 1 b 2 end\na 1 b 2 end\n"
+        );
+    }
+}
