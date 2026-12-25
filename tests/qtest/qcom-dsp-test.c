@@ -31,6 +31,7 @@ static const char *const qcom_dsp_machines[] = {
     "sa8797p-nsp0",
     "sm8975-nsp",
     "sar2230p-adsp",
+    "sa8797-adsp1",
 };
 
 static void test_console(const void *machine)
@@ -108,6 +109,7 @@ static const TcsrCase tcsr_cases[] = {
     { "sa8797p-nsp0", 0x01f40000, 0x01fc8000, 0xa0170201, 0xffff },
     { "sm8975-nsp", 0x03ad3000, 0x03ad1000, 0xa0230200, 0xffff },
     { "sar2230p-adsp", 0x01f40000, 0x01fc8000, 0xa01f0100, 0xffff },
+    { "sa8797-adsp1", 0x01f40000, 0x01fc8000, 0xa0170201, 0xffff },
 };
 
 static void test_tcsr(const void *data)
@@ -156,6 +158,8 @@ typedef struct PubCase {
 static const PubCase pub_cases[] = {
     { "sar2230p-adsp", 0x06c00000, 0x40020000, 0x9e000000, 0x00a30000,
       0x20000 },
+    { "sa8797-adsp1", 0x06000000, 0x50000000, 0x9df80000, 0x009c0000,
+      0x10000 },
 };
 
 static void test_qdsp6ss_pub(const void *data)
@@ -208,6 +212,92 @@ static void test_qdsp6ss_pub(const void *data)
     qtest_end();
 }
 
+/* Registers of the PLL and root clock generator of the clock controller */
+#define PLL_MODE 0x00
+#define PLL_OPMODE 0x04
+#define PLL_STATE 0x08
+
+#define PLL_MODE_RESET_N BIT(2)
+#define PLL_MODE_PCAL_NOT_DONE BIT(8)
+#define PLL_MODE_ACK_LATCH BIT(13)
+#define PLL_MODE_LATCH_INPUT BIT(14)
+#define PLL_MODE_LOCKED (BIT(29) | BIT(30) | BIT(31))
+
+/* The root clock generator is after the PLL, in the same window */
+#define RCG_OFFSET 0x8000
+#define RCG_CMD 0x20
+#define RCG_CFG 0x24
+#define RCG_CORE_CBCR 0x40
+
+#define RCG_CMD_UPDATE BIT(0)
+#define RCG_CMD_ROOT_EN BIT(1)
+#define RCG_CMD_DIRTY_CFG BIT(4)
+#define RCG_CMD_ROOT_OFF BIT(31)
+
+#define CBCR_CLK_ENABLE BIT(0)
+#define CBCR_CLK_OFF BIT(31)
+
+typedef struct Q6CcCase {
+    const char *machine;
+    uint64_t base;
+} Q6CcCase;
+
+static const Q6CcCase q6_cc_cases[] = {
+    { "sa8797-adsp1", 0x06040000 },
+};
+
+static void test_q6_cc(const void *data)
+{
+    const Q6CcCase *c = data;
+    g_autofree char *args = g_strdup_printf("-machine %s", c->machine);
+    uint64_t base = c->base;
+    uint64_t rcg = base + RCG_OFFSET;
+
+    qtest_start(args);
+
+    g_assert_cmphex(readl(base + PLL_MODE), ==, PLL_MODE_PCAL_NOT_DONE);
+    g_assert_cmphex(readl(base + PLL_STATE), ==, 4);
+
+    writel(base + PLL_MODE, PLL_MODE_RESET_N);
+    g_assert_cmphex(readl(base + PLL_MODE), ==, PLL_MODE_RESET_N);
+
+    writel(base + PLL_OPMODE, 1);
+    g_assert_cmphex(readl(base + PLL_MODE), ==,
+                    PLL_MODE_RESET_N | PLL_MODE_LOCKED);
+
+    writel(base + PLL_MODE, PLL_MODE_RESET_N | PLL_MODE_LATCH_INPUT);
+    g_assert_cmphex(readl(base + PLL_MODE), ==,
+                    PLL_MODE_RESET_N | PLL_MODE_LATCH_INPUT |
+                    PLL_MODE_ACK_LATCH | PLL_MODE_LOCKED);
+
+    writel(base + PLL_MODE, 0);
+    g_assert_cmphex(readl(base + PLL_MODE), ==, PLL_MODE_PCAL_NOT_DONE);
+
+    writel(base + PLL_STATE, 0);
+    g_assert_cmphex(readl(base + PLL_STATE), ==, 4);
+
+    writel(base + 0x1000, 0xffffffff);
+    g_assert_cmphex(readl(base + 0x1000), ==, 0);
+
+    g_assert_cmphex(readl(rcg + RCG_CMD), ==, 0);
+    writel(rcg + RCG_CFG, 0x105);
+    g_assert_cmphex(readl(rcg + RCG_CFG), ==, 0x105);
+    g_assert_cmphex(readl(rcg + RCG_CMD), ==, RCG_CMD_DIRTY_CFG);
+
+    writel(rcg + RCG_CMD, RCG_CMD_UPDATE | RCG_CMD_ROOT_EN);
+    g_assert_cmphex(readl(rcg + RCG_CMD), ==, RCG_CMD_ROOT_EN);
+    writel(rcg + RCG_CMD, RCG_CMD_UPDATE);
+    g_assert_cmphex(readl(rcg + RCG_CMD), ==, RCG_CMD_ROOT_OFF);
+
+    g_assert_cmphex(readl(rcg + RCG_CORE_CBCR), ==, CBCR_CLK_ENABLE);
+    writel(rcg + RCG_CORE_CBCR, 0);
+    g_assert_cmphex(readl(rcg + RCG_CORE_CBCR), ==, CBCR_CLK_OFF);
+    writel(rcg + RCG_CORE_CBCR, CBCR_CLK_ENABLE);
+    g_assert_cmphex(readl(rcg + RCG_CORE_CBCR), ==, CBCR_CLK_ENABLE);
+
+    qtest_end();
+}
+
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL);
@@ -240,6 +330,13 @@ int main(int argc, char **argv)
                                                 pub_cases[i].machine);
 
         qtest_add_data_func(path, &pub_cases[i], test_qdsp6ss_pub);
+    }
+
+    for (int i = 0; i < ARRAY_SIZE(q6_cc_cases); i++) {
+        g_autofree char *path = g_strdup_printf("/qcom-dsp/%s/q6-cc",
+                                                q6_cc_cases[i].machine);
+
+        qtest_add_data_func(path, &q6_cc_cases[i], test_q6_cc);
     }
 
     return g_test_run();

@@ -123,6 +123,14 @@ void qcom_dsp_add_core_regions(MachineState *ms);
 void qcom_dsp_add_rng_ee(void);
 
 /*
+ * Create a QTimer with its access control block at @base and @frames frames
+ * after it.  The interrupt of frame i is the L2VIC line irqs[i], for the
+ * first @num_irqs frames.
+ */
+void qcom_dsp_add_qtimer(MachineState *ms, hwaddr base, unsigned int frames,
+                         const int *irqs, unsigned int num_irqs);
+
+/*
  * Stub out @ports consecutive QUP GENI serial engines of @size bytes.  They
  * belong to the SoC @soc rather than to the DSP.
  */

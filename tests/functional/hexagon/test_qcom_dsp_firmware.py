@@ -15,6 +15,8 @@ class QcomDspFirmwareTest(QemuSystemTest):
 
     MACHINE = None
     ASSET_FIRMWARE = None
+    # Device tree that the host loads for the firmware, if it needs one
+    ASSET_DEVICE_TREE = None
     MILESTONE = 'Entering main() ...'
 
     def boot_firmware(self):
@@ -23,6 +25,10 @@ class QcomDspFirmwareTest(QemuSystemTest):
 
         self.vm.set_console(semihosting=True)
         self.vm.add_args('-kernel', firmware)
+        if self.ASSET_DEVICE_TREE:
+            # An ELF whose segment is where the firmware expects it
+            self.vm.add_args('-device',
+                             'loader,file=' + self.ASSET_DEVICE_TREE.fetch())
         self.vm.launch()
         wait_for_console_pattern(self, 'QURT kernel started',
                                  failure_message='Fatal Error')
@@ -77,6 +83,23 @@ class Sa8797pNsp0FirmwareTest(QcomDspFirmwareTest):
         '410e7ca3b340e80835e464545a218d9376310a09f24bc87de40bc25f7f5e3240')
 
     def test_sa8797p_nsp0_firmware(self):
+        self.boot_firmware()
+
+
+@skipUntrustedTest()
+class Sa8797Adsp1FirmwareTest(QcomDspFirmwareTest):
+    MACHINE = 'sa8797-adsp1'
+    # Pinned to the linux-firmware commit that has this image
+    ASSET_FIRMWARE = Asset(
+        'https://gitlab.com/kernel-firmware/linux-firmware/-/raw/'
+        '1488e938c045f33cf85c494e16479ecd8eefd936/qcom/nord/adsp1.mbn',
+        '9e3ab35294726f973ce928b8b83a70a31a50f6945537fe314ca506e64368ba7f')
+    ASSET_DEVICE_TREE = Asset(
+        'https://gitlab.com/kernel-firmware/linux-firmware/-/raw/'
+        '1488e938c045f33cf85c494e16479ecd8eefd936/qcom/nord/adsp1_dtb.mbn',
+        'ba540823a7edf1177d11f652cff4d7ef9a70bef7ef0a06edf8496184c78f07a7')
+
+    def test_sa8797_adsp1_firmware(self):
         self.boot_firmware()
 
 

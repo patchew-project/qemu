@@ -18,6 +18,7 @@
 #include "hw/misc/qcom-qdsp6ss-pub.h"
 #include "hw/misc/qcom-tcsr.h"
 #include "hw/misc/unimp.h"
+#include "hw/timer/qct-qtimer.h"
 #include "qemu/datadir.h"
 #include "qemu/error-report.h"
 #include "qemu/units.h"
@@ -139,6 +140,22 @@ void qcom_dsp_add_rng_ee(void)
     }
     memory_region_add_subregion(get_system_memory(), QCOM_DSP_RNG_EE_BASE,
                                 ram);
+}
+
+void qcom_dsp_add_qtimer(MachineState *ms, hwaddr base, unsigned int frames,
+                         const int *irqs, unsigned int num_irqs)
+{
+    HexagonCommonMachineState *hms = HEXAGON_COMMON_MACHINE(ms);
+    DeviceState *dev = qdev_new(TYPE_QCT_QTIMER);
+
+    qdev_prop_set_uint32(dev, "nr_frames", frames);
+    sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
+    sysbus_mmio_map(SYS_BUS_DEVICE(dev), 0, base);
+    sysbus_mmio_map(SYS_BUS_DEVICE(dev), 1, base + 0x1000);
+    for (unsigned int i = 0; i < num_irqs; i++) {
+        sysbus_connect_irq(SYS_BUS_DEVICE(dev), i,
+                           qdev_get_gpio_in(hms->l2vic, irqs[i]));
+    }
 }
 
 void qcom_soc_add_qup_geni_ports(const char *soc, hwaddr base,
