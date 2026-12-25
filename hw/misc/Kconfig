@@ -306,3 +306,6 @@ config QCOM_QDSP6SS_CLK
 
 config QCOM_QDSP6SS_PUB
     bool
+
+config QCOM_TCSR
+    bool

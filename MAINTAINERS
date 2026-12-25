@@ -1399,9 +1399,11 @@ S: Supported
 F: hw/hexagon/
 F: hw/misc/qcom-qdsp6ss-clk.c
 F: hw/misc/qcom-qdsp6ss-pub.c
+F: hw/misc/qcom-tcsr.c
 F: include/hw/hexagon/
 F: include/hw/misc/qcom-qdsp6ss-clk.h
 F: include/hw/misc/qcom-qdsp6ss-pub.h
+F: include/hw/misc/qcom-tcsr.h
 F: configs/devices/hexagon-softmmu/default.mak
 F: docs/system/hexagon/
 F: tests/functional/hexagon/
