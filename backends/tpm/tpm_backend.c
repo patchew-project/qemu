@@ -204,3 +204,12 @@ static void register_types(void)
 }
 
 type_init(register_types);
+
+void tpm_backend_get_health(TPMBackend *tb, TPMHealthInfo *info)
+{
+    TPMBackendClass *k = TPM_BACKEND_GET_CLASS(tb);
+
+    if (k->get_health) {
+        k->get_health(tb, info);
+    }
+}

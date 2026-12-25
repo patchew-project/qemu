@@ -238,3 +238,19 @@ TpmModelList *qmp_query_tpm_models(Error **errp)
 
     return head;
 }
+
+TPMHealthInfoList *qmp_query_tpm_health(Error **errp)
+{
+    TPMBackend *drv;
+    TPMHealthInfoList *head = NULL, **tail = &head;
+
+    QLIST_FOREACH(drv, &tpm_backends, list) {
+        TPMHealthInfo *info = g_new0(TPMHealthInfo, 1);
+
+        info->id = g_strdup(drv->id);
+        tpm_backend_get_health(drv, info);
+        QAPI_LIST_APPEND(tail, info);
+    }
+
+    return head;
+}

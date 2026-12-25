@@ -17,6 +17,7 @@
 #include "qemu/option.h"
 #include "system/tpm.h"
 #include "qapi/error.h"
+#include "qapi/qapi-types-tpm.h"
 
 #ifdef CONFIG_TPM
 
@@ -80,6 +81,8 @@ struct TPMBackendClass {
     TpmTypeOptions *(*get_tpm_options)(TPMBackend *t);
 
     void (*handle_request)(TPMBackend *s, TPMBackendCmd *cmd, Error **errp);
+
+    void (*get_health)(TPMBackend *tb, TPMHealthInfo *info);
 };
 
 /**
@@ -210,6 +213,8 @@ void tpm_backend_finish_sync(TPMBackend *s);
 TPMInfo *tpm_backend_query_tpm(TPMBackend *s);
 
 TPMBackend *qemu_find_tpm_be(const char *id);
+
+void tpm_backend_get_health(TPMBackend *tb, TPMHealthInfo *info);
 
 #endif /* CONFIG_TPM */
 

@@ -177,3 +177,40 @@
 ##
 { 'command': 'query-tpm', 'returns': ['TPMInfo'],
   'if': 'CONFIG_TPM' }
+
+##
+# @TPMHealthInfo:
+#
+# Health and activity information for a TPM backend.
+#
+# @id: The TPM backend ID (e.g., "tpm0").
+#
+# @alive: Whether the peer emulator process is alive, checked via
+#     kill(pid, 0).  Omitted if the peer PID is unavailable (for
+#     example, non-emulator backends or non-Linux hosts).
+#
+# @in-flight-ms: How long the current TPM command has been executing,
+#     in milliseconds.  Omitted if no command is currently in flight.
+#
+# Since: 12.0
+##
+{ 'struct': 'TPMHealthInfo',
+  'data': { 'id': 'str',
+            '*alive': 'bool',
+            '*in-flight-ms': 'int' },
+  'if': 'CONFIG_TPM' }
+
+##
+# @query-tpm-health:
+#
+# Return health and in-flight command status for all configured TPM
+# backends.
+#
+# Returns: A list of @TPMHealthInfo objects.
+#
+# Since: 12.0
+##
+{ 'command': 'query-tpm-health',
+  'returns': ['TPMHealthInfo'],
+  'allow-oob': true,
+  'if': 'CONFIG_TPM' }
