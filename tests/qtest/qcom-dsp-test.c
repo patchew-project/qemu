@@ -34,6 +34,7 @@ static const char *const qcom_dsp_machines[] = {
     "sa8797-adsp1",
     "sm8975-adsp",
     "sm8950-adsp",
+    "arduino-uno-q-adsp",
 };
 
 static void test_console(const void *machine)
@@ -114,6 +115,7 @@ static const TcsrCase tcsr_cases[] = {
     { "sa8797-adsp1", 0x01f40000, 0x01fc8000, 0xa0170201, 0xffff },
     { "sm8975-adsp", 0x03ad3000, 0x03ad1000, 0xa0230200, 0xffff },
     { "sm8950-adsp", 0x03ad3000, 0x03ad1000, 0xa02a0100, 0xffff },
+    { "arduino-uno-q-adsp", 0x00340000, 0x003c8000, 0x90030100, 0xff },
 };
 
 static void test_tcsr(const void *data)

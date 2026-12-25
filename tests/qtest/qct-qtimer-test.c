@@ -17,6 +17,7 @@
 #include "hw/hexagon/machine_cfg_sa8797p_nsp0.h.inc"
 #include "hw/hexagon/machine_cfg_sc8480xp_nsp0.h.inc"
 #include "hw/hexagon/machine_cfg_sa8775_cdsp0.h.inc"
+#include "hw/hexagon/machine_cfg_arduino_uno_q_adsp.h.inc"
 #include "hw/hexagon/machine_cfg_sm8975_adsp.h.inc"
 #include "hw/hexagon/machine_cfg_sa8797_adsp1.h.inc"
 #include "hw/hexagon/machine_cfg_sar2230p_adsp.h.inc"
@@ -355,6 +356,7 @@ static const QtimerMachineCfg qtimer_machines[] = {
     { "sc8480xp-nsp0", &sc8480xp_nsp0 },
     { "sa8797p-nsp0", &sa8797p_nsp0 },
     { "sm8975-nsp", &sm8975_nsp },
+    { "arduino-uno-q-adsp", &arduino_uno_q_adsp },
     { "sm8975-adsp", &sm8975_adsp },
     { "sm8950-adsp", &sm8975_adsp },
     { "sa8797-adsp1", &sa8797_adsp1 },
