@@ -12,6 +12,7 @@
 
 #include "qemu/osdep.h"
 #include "libqtest.h"
+#include "libqos/pci-pc.h"
 #include "qobject/qdict.h"
 #include "qobject/qstring.h"
 
@@ -127,6 +128,36 @@ static void test_pci_unplug_json_request(void)
     qtest_quit(qtest);
 }
 
+static void test_edu_unplug_busy(void)
+{
+    QTestState *qtest;
+    QPCIBus *bus;
+    QPCIDevice *dev;
+    QPCIBar bar;
+
+    if (!qtest_has_device("edu") || !qtest_has_machine("pc")) {
+        g_test_skip("Device edu or machine 'pc' not available");
+        return;
+    }
+
+    qtest = qtest_init("-machine pc -device edu,id=dev0,addr=04.0");
+    bus = qpci_new_pc(qtest, NULL);
+    dev = qpci_device_find(bus, QPCI_DEVFN(4, 0));
+    g_assert_nonnull(dev);
+    qpci_device_enable(dev);
+    bar = qpci_iomap(dev, 0, NULL);
+
+    /* Interrupt after the factorial; the large value keeps the thread busy */
+    qpci_io_writel(dev, bar, 0x20, 0x80);
+    qpci_io_writel(dev, bar, 0x08, 0x20000000);
+
+    process_device_remove(qtest, "dev0");
+
+    g_free(dev);
+    qpci_free_pc(bus);
+    qtest_quit(qtest);
+}
+
 static void test_q35_pci_unplug_json_request(void)
 {
     QTestState *qtest;
@@ -224,6 +255,10 @@ int main(int argc, char **argv)
                    test_pci_unplug_request);
     qtest_add_func("/device-plug/pci-unplug-json-request",
                    test_pci_unplug_json_request);
+
+    if (!strcmp(arch, "x86_64")) {
+        qtest_add_func("/device-plug/edu-unplug-busy", test_edu_unplug_busy);
+    }
 
     if (!strcmp(arch, "s390x")) {
         qtest_add_func("/device-plug/ccw-unplug",

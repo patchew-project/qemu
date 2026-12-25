@@ -51,6 +51,7 @@ struct EduState {
     QemuThread thread;
     QemuMutex thr_mutex;
     QemuCond thr_cond;
+    QEMUBH *irq_bh;
     bool stopping;
 
     uint32_t addr4;
@@ -318,6 +319,11 @@ static const MemoryRegionOps edu_mmio_ops = {
 
 };
 
+static void edu_fact_irq_bh(void *opaque)
+{
+    edu_raise_irq(opaque, FACT_IRQ);
+}
+
 /*
  * We purposely use a thread, so that users are forced to wait for the status
  * register.
@@ -361,9 +367,8 @@ static void *edu_fact_thread(void *opaque)
         smp_mb__after_rmw();
 
         if (qatomic_read(&edu->status) & EDU_STATUS_IRQFACT) {
-            bql_lock();
-            edu_raise_irq(edu, FACT_IRQ);
-            bql_unlock();
+            /* Do not take the BQL here, pci_edu_uninit() joins us under it. */
+            qemu_bh_schedule(edu->irq_bh);
         }
     }
 
@@ -382,6 +387,9 @@ static void pci_edu_realize(PCIDevice *pdev, Error **errp)
     }
 
     timer_init_ms(&edu->dma_timer, QEMU_CLOCK_VIRTUAL, edu_dma_timer, edu);
+
+    edu->irq_bh = qemu_bh_new_guarded(edu_fact_irq_bh, edu,
+                                      &DEVICE(edu)->mem_reentrancy_guard);
 
     qemu_mutex_init(&edu->thr_mutex);
     qemu_cond_init(&edu->thr_cond);
@@ -402,6 +410,7 @@ static void pci_edu_uninit(PCIDevice *pdev)
     qemu_mutex_unlock(&edu->thr_mutex);
     qemu_cond_signal(&edu->thr_cond);
     qemu_thread_join(&edu->thread);
+    qemu_bh_delete(edu->irq_bh);
 
     qemu_cond_destroy(&edu->thr_cond);
     qemu_mutex_destroy(&edu->thr_mutex);
