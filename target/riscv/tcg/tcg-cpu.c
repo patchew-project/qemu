@@ -103,7 +103,8 @@ static TCGTBCPUState riscv_get_tb_cpu_state(CPUState *cs)
 {
     CPURISCVState *env = cpu_env(cs);
     RISCVCPU *cpu = env_archcpu(env);
-    RISCVExtStatus fs, vs;
+    RISCVExtStatus vs;
+    bool fs_enabled;
     uint32_t flags = 0;
     uint64_t ext_flags = 0;
     bool pm_signext = riscv_cpu_virt_mem_enabled(env, false);
@@ -156,13 +157,12 @@ static TCGTBCPUState riscv_get_tb_cpu_state(CPUState *cs)
     }
 
 #ifdef CONFIG_USER_ONLY
-    fs = EXT_STATUS_DIRTY;
+    fs_enabled = true;
     vs = EXT_STATUS_DIRTY;
 #else
     flags = FIELD_DP32(flags, TB_FLAGS, PRIV, env->priv);
 
     flags |= riscv_env_mmu_index(env, 0);
-    fs = get_field(env->mstatus, MSTATUS_FS);
     vs = get_field(env->mstatus, MSTATUS_VS);
 
     if (env->virt_enabled) {
@@ -171,14 +171,24 @@ static TCGTBCPUState riscv_get_tb_cpu_state(CPUState *cs)
          * Merge DISABLED and !DIRTY states using MIN.
          * We will set both fields when dirtying.
          */
-        fs = MIN(fs, get_field(env->mstatus_hs, MSTATUS_FS));
         vs = MIN(vs, get_field(env->mstatus_hs, MSTATUS_VS));
     }
 
     /* With Zfinx, floating point is enabled/disabled by Smstateen. */
     if (!riscv_has_ext(env, RVF)) {
-        fs = (smstateen_acc_ok(env, 0, SMSTATEEN0_FCSR) == RISCV_EXCP_NONE)
-             ? EXT_STATUS_DIRTY : EXT_STATUS_DISABLED;
+        fs_enabled =
+            (smstateen_acc_ok(env, 0, SMSTATEEN0_FCSR) == RISCV_EXCP_NONE);
+    } else {
+        /*
+         * Only track whether FS is enabled (non-Off), not whether it is
+         * already Dirty.  Instructions that raise FP exceptions can
+         * conditionally dirty FS at runtime via riscv_cpu_check_fflags(),
+         * so assuming FS == Dirty across direct TB chaining is unsound.
+         */
+        fs_enabled = (env->mstatus & MSTATUS_FS) != 0;
+        if (env->virt_enabled) {
+            fs_enabled &= (env->mstatus_hs & MSTATUS_FS) != 0;
+        }
     }
 
     if ((cpu->cfg.debug || cpu->cfg.ext_sdtrig)
@@ -187,7 +197,7 @@ static TCGTBCPUState riscv_get_tb_cpu_state(CPUState *cs)
     }
 #endif
 
-    flags = FIELD_DP32(flags, TB_FLAGS, FS, fs);
+    flags = FIELD_DP32(flags, TB_FLAGS, FS_ENABLED, fs_enabled);
     flags = FIELD_DP32(flags, TB_FLAGS, VS, vs);
     flags = FIELD_DP32(flags, TB_FLAGS, XL, env->xl);
     flags = FIELD_DP32(flags, TB_FLAGS, AXL, cpu_address_xl(env));
