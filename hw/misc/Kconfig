@@ -303,3 +303,6 @@ source macio/Kconfig
 
 config QCOM_QDSP6SS_CLK
     bool
+
+config QCOM_QDSP6SS_PUB
+    bool
