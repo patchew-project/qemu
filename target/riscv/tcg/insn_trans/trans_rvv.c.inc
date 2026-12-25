@@ -2083,10 +2083,11 @@ GEN_OPIVV_GVEC_TRANS(vminu_vv, umin)
 GEN_OPIVV_GVEC_TRANS(vmin_vv,  smin)
 GEN_OPIVV_GVEC_TRANS(vmaxu_vv, umax)
 GEN_OPIVV_GVEC_TRANS(vmax_vv,  smax)
-GEN_OPIVX_TRANS(vminu_vx, opivx_check)
-GEN_OPIVX_TRANS(vmin_vx,  opivx_check)
-GEN_OPIVX_TRANS(vmaxu_vx, opivx_check)
-GEN_OPIVX_TRANS(vmax_vx,  opivx_check)
+
+GEN_OPIVX_GVEC_TRANS(vminu_vx, umins)
+GEN_OPIVX_GVEC_TRANS(vmin_vx,  smins)
+GEN_OPIVX_GVEC_TRANS(vmaxu_vx, umaxs)
+GEN_OPIVX_GVEC_TRANS(vmax_vx,  smaxs)
 
 /* Vector Single-Width Integer Multiply Instructions */
 
