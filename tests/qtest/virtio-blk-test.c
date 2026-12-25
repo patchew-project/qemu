@@ -879,6 +879,119 @@ static void *virtio_blk_test_setup(GString *cmd_line, void *arg)
     return arg;
 }
 
+static void packed_write_desc(uint64_t ring_addr, uint16_t idx,
+                              uint64_t addr, uint32_t len,
+                              uint16_t id, uint16_t flags)
+{
+    struct vring_packed_desc desc = {
+        .addr = cpu_to_le64(addr),
+        .len = cpu_to_le32(len),
+        .id = cpu_to_le16(id),
+        .flags = cpu_to_le16(flags),
+    };
+
+    memwrite(ring_addr + idx * sizeof(desc), &desc, sizeof(desc));
+}
+
+static void packed_wrap_chain(void *obj, void *data, QGuestAllocator *alloc)
+{
+    QVirtioBlk *blk_if = obj;
+    QVirtioDevice *dev = blk_if->vdev;
+    QVirtQueue *vq;
+    uint64_t features;
+    uint64_t req0_addr, req1_addr, req2_addr, req3_addr;
+    QVirtioBlkReq req;
+    char buf[512] = { 0 };
+    uint8_t dev_status;
+    gint64 deadline;
+
+    features = qvirtio_get_features(dev);
+    g_assert_true(features & (1ULL << VIRTIO_F_RING_PACKED));
+    features &= ~(QVIRTIO_F_BAD_FEATURE |
+                  (1ULL << VIRTIO_RING_F_INDIRECT_DESC) |
+                  (1ULL << VIRTIO_RING_F_EVENT_IDX));
+    qvirtio_set_features(dev, features);
+
+    vq = qvirtqueue_setup(dev, alloc, 0);
+    g_assert_cmpuint(vq->size, ==, 8);
+    qvirtio_set_driver_ok(dev);
+
+    /* Request 1 (indices 0..1): valid 2-descriptor flush in wrap phase 1 */
+    memset(&req, 0, sizeof(req));
+    req.type = VIRTIO_BLK_T_FLUSH;
+    req0_addr = virtio_blk_request(alloc, dev, &req, 0);
+    packed_write_desc(vq->desc, 0, req0_addr, 16, 0,
+                      (1 << VRING_PACKED_DESC_F_AVAIL) | VRING_DESC_F_NEXT);
+    packed_write_desc(vq->desc, 1, req0_addr + 16, 1, 1,
+                      (1 << VRING_PACKED_DESC_F_AVAIL) | VRING_DESC_F_WRITE);
+    qvirtqueue_kick(global_qtest, dev, vq, 0);
+    while (readb(req0_addr + 16) == 0xFF) {
+        g_usleep(1000);
+    }
+
+    /* Request 2 (indices 2..3): valid 2-descriptor flush in wrap phase 1 */
+    memset(&req, 0, sizeof(req));
+    req.type = VIRTIO_BLK_T_FLUSH;
+    req1_addr = virtio_blk_request(alloc, dev, &req, 0);
+    packed_write_desc(vq->desc, 2, req1_addr, 16, 2,
+                      (1 << VRING_PACKED_DESC_F_AVAIL) | VRING_DESC_F_NEXT);
+    packed_write_desc(vq->desc, 3, req1_addr + 16, 1, 3,
+                      (1 << VRING_PACKED_DESC_F_AVAIL) | VRING_DESC_F_WRITE);
+    qvirtqueue_kick(global_qtest, dev, vq, 2);
+    while (readb(req1_addr + 16) == 0xFF) {
+        g_usleep(1000);
+    }
+
+    /* Request 3 (indices 4..6): valid 3-descriptor read in wrap phase 1 */
+    memset(&req, 0, sizeof(req));
+    req.type = VIRTIO_BLK_T_IN;
+    req.sector = 0;
+    req.data = buf;
+    req2_addr = virtio_blk_request(alloc, dev, &req, sizeof(buf));
+    packed_write_desc(vq->desc, 4, req2_addr, 16, 4,
+                      (1 << VRING_PACKED_DESC_F_AVAIL) | VRING_DESC_F_NEXT);
+    packed_write_desc(vq->desc, 5, req2_addr + 16, sizeof(buf), 5,
+                      (1 << VRING_PACKED_DESC_F_AVAIL) | VRING_DESC_F_NEXT |
+                      VRING_DESC_F_WRITE);
+    packed_write_desc(vq->desc, 6, req2_addr + 16 + sizeof(buf), 1, 6,
+                      (1 << VRING_PACKED_DESC_F_AVAIL) | VRING_DESC_F_WRITE);
+    qvirtqueue_kick(global_qtest, dev, vq, 4);
+    while (readb(req2_addr + 16 + sizeof(buf)) == 0xFF) {
+        g_usleep(1000);
+    }
+
+    /*
+     * Request 4 starts at idx 7 (16-byte header) and chains across ring wrap
+     * to idx 0, which holds a stale wrap-1 writable 1-byte descriptor.
+     * Without wrap validation, QEMU completes a valid 2-desc flush request;
+     * with wrap validation, QEMU rejects stale entry 0 with NEEDS_RESET.
+     */
+    memset(&req, 0, sizeof(req));
+    req.type = VIRTIO_BLK_T_FLUSH;
+    req3_addr = virtio_blk_request(alloc, dev, &req, 0);
+    packed_write_desc(vq->desc, 0, req3_addr + 16, 1, 0,
+                      (1 << VRING_PACKED_DESC_F_AVAIL) | VRING_DESC_F_WRITE);
+    packed_write_desc(vq->desc, 7, req3_addr, 16, 7,
+                      (1 << VRING_PACKED_DESC_F_AVAIL) | VRING_DESC_F_NEXT);
+    qvirtqueue_kick(global_qtest, dev, vq, 7);
+
+    deadline = g_get_monotonic_time() + 500000;
+    do {
+        dev_status = dev->bus->get_status(dev);
+        if (dev_status & VIRTIO_CONFIG_S_NEEDS_RESET) {
+            break;
+        }
+        g_usleep(1000);
+    } while (g_get_monotonic_time() < deadline);
+    g_assert_true(dev_status & VIRTIO_CONFIG_S_NEEDS_RESET);
+
+    guest_free(alloc, req3_addr);
+    guest_free(alloc, req2_addr);
+    guest_free(alloc, req1_addr);
+    guest_free(alloc, req0_addr);
+    qvirtqueue_cleanup(dev->bus, vq, alloc);
+}
+
 static void register_virtio_blk_test(void)
 {
     QOSGraphTestOptions opts = {
@@ -909,6 +1022,10 @@ static void register_virtio_blk_test(void)
     opts.edge.extra_device_opts = "serial=012345678901234567890123456789";
     qos_add_test("get_id/serial_short_trunc", "virtio-blk",
                  get_id_serial_short_trunc, &opts);
+
+    opts.edge.extra_device_opts = "packed=on,queue-size=8";
+    qos_add_test("packed_wrap_chain", "virtio-blk",
+                 packed_wrap_chain, &opts);
 }
 
 libqos_init(register_virtio_blk_test);
