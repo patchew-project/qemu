@@ -45,6 +45,10 @@
 #include "chardev/char-fe.h"
 #include "trace.h"
 #include "qom/object.h"
+#include <signal.h>
+#include <sys/socket.h>
+#include "io/channel-socket.h"
+#include "chardev/char-socket.h"
 
 #define TYPE_TPM_EMULATOR "tpm-emulator"
 OBJECT_DECLARE_SIMPLE_TYPE(TPMEmulator, TPM_EMULATOR)
@@ -85,6 +89,13 @@ struct TPMEmulator {
 
     bool relock_storage;
     VMChangeStateEntry *vmstate;
+
+    /* Peer liveness & in-flight command tracking */
+    pid_t peer_pid;
+    bool has_peer_pid;
+    bool cmd_in_flight;
+    int64_t cmd_start_ns;
+    QemuMutex health_lock;
 };
 
 struct tpm_error {
@@ -271,6 +282,11 @@ static void tpm_emulator_handle_request(TPMBackend *tb, TPMBackendCmd *cmd,
 
     trace_tpm_emulator_handle_request();
 
+    qemu_mutex_lock(&tpm_emu->health_lock);
+    tpm_emu->cmd_in_flight = true;
+    tpm_emu->cmd_start_ns = qemu_clock_get_ns(QEMU_CLOCK_REALTIME);
+    qemu_mutex_unlock(&tpm_emu->health_lock);
+
     if (tpm_emulator_set_locality(tpm_emu, cmd->locty, errp) < 0 ||
         tpm_emulator_unix_tx_bufs(tpm_emu, cmd->in, cmd->in_len,
                                   cmd->out, cmd->out_len,
@@ -278,6 +294,10 @@ static void tpm_emulator_handle_request(TPMBackend *tb, TPMBackendCmd *cmd,
         tpm_util_write_fatal_error_response(cmd->out, cmd->out_len,
                                             TPM_EMULATOR(tb)->tpm_version);
     }
+
+    qemu_mutex_lock(&tpm_emu->health_lock);
+    tpm_emu->cmd_in_flight = false;
+    qemu_mutex_unlock(&tpm_emu->health_lock);
 }
 
 static int tpm_emulator_probe_caps(TPMEmulator *tpm_emu)
@@ -616,6 +636,27 @@ static int tpm_emulator_block_migration(TPMEmulator *tpm_emu)
     return 0;
 }
 
+static void tpm_emulator_update_peer_pid(TPMEmulator *tpm_emu)
+{
+#ifdef SO_PEERCRED
+    Chardev *chr = qemu_chr_fe_get_driver(&tpm_emu->ctrl_chr);
+    if (chr && object_dynamic_cast(OBJECT(chr), TYPE_CHARDEV_SOCKET)) {
+        SocketChardev *s = SOCKET_CHARDEV(chr);
+        QIOChannelSocket *sioc = QIO_CHANNEL_SOCKET(s->ioc);
+        struct ucred cred;
+        socklen_t len = sizeof(cred);
+
+        if (sioc && getsockopt(sioc->fd, SOL_SOCKET, SO_PEERCRED,
+                               &cred, &len) == 0 && cred.pid > 0) {
+            qemu_mutex_lock(&tpm_emu->health_lock);
+            tpm_emu->peer_pid = cred.pid;
+            tpm_emu->has_peer_pid = true;
+            qemu_mutex_unlock(&tpm_emu->health_lock);
+        }
+    }
+#endif
+}
+
 static int tpm_emulator_prepare_data_fd(TPMEmulator *tpm_emu)
 {
     ptm_res res;
@@ -641,6 +682,8 @@ static int tpm_emulator_prepare_data_fd(TPMEmulator *tpm_emu)
         error_report_err(err);
         goto err_exit;
     }
+
+    tpm_emulator_update_peer_pid(tpm_emu);
 
     close(fds[1]);
 
@@ -1039,6 +1082,7 @@ static void tpm_emulator_inst_init(Object *obj)
     tpm_emu->options = g_new0(TPMEmulatorOptions, 1);
     tpm_emu->cur_locty_number = ~0;
     qemu_mutex_init(&tpm_emu->mutex);
+    qemu_mutex_init(&tpm_emu->health_lock);
     tpm_emu->vmstate =
         qemu_add_vm_change_state_handler(tpm_emulator_vm_state_change,
                                          tpm_emu);
@@ -1086,10 +1130,29 @@ static void tpm_emulator_inst_finalize(Object *obj)
     tpm_sized_buffer_reset(&state_blobs->permanent);
     tpm_sized_buffer_reset(&state_blobs->savestate);
 
+    qemu_mutex_destroy(&tpm_emu->health_lock);
     qemu_mutex_destroy(&tpm_emu->mutex);
     qemu_del_vm_change_state_handler(tpm_emu->vmstate);
 
     vmstate_unregister(NULL, &vmstate_tpm_emulator, obj);
+}
+
+static void tpm_emulator_get_health(TPMBackend *tb, TPMHealthInfo *info)
+{
+    TPMEmulator *tpm_emu = TPM_EMULATOR(tb);
+
+    qemu_mutex_lock(&tpm_emu->health_lock);
+    if (tpm_emu->has_peer_pid) {
+        info->has_alive = true;
+        info->alive = (kill(tpm_emu->peer_pid, 0) == 0 || errno == EPERM);
+    }
+    if (tpm_emu->cmd_in_flight) {
+        int64_t elapsed_ns =
+            qemu_clock_get_ns(QEMU_CLOCK_REALTIME) - tpm_emu->cmd_start_ns;
+        info->has_in_flight_ms = true;
+        info->in_flight_ms = elapsed_ns / 1000000;
+    }
+    qemu_mutex_unlock(&tpm_emu->health_lock);
 }
 
 static void tpm_emulator_class_init(ObjectClass *klass, const void *data)
@@ -1109,6 +1172,8 @@ static void tpm_emulator_class_init(ObjectClass *klass, const void *data)
     tbc->get_tpm_options = tpm_emulator_get_tpm_options;
 
     tbc->handle_request = tpm_emulator_handle_request;
+
+    tbc->get_health = tpm_emulator_get_health;
 }
 
 static const TypeInfo tpm_emulator_info = {
