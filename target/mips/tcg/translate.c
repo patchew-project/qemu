@@ -4160,10 +4160,6 @@ static void gen_loongson_lsdc2(DisasContext *ctx, int rt,
     case OPC_GSLDXC1:
 #endif
         check_cp1_enabled(ctx);
-        /* prefetch, implement as NOP */
-        if (rt == 0) {
-            return;
-        }
         break;
     case OPC_GSSWXC1:
 #if defined(TARGET_MIPS64)
