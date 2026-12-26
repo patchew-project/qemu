@@ -456,7 +456,7 @@ uint64_t HELPER(pmaxub)(uint64_t fs, uint64_t ft)
 
     vs.d = fs;
     vt.d = ft;
-    for (i = 0; i < 4; i++) {
+    for (i = 0; i < 8; i++) {
         vs.ub[i] = (vs.ub[i] >= vt.ub[i] ? vs.ub[i] : vt.ub[i]);
     }
     return vs.d;
@@ -469,7 +469,7 @@ uint64_t HELPER(pminub)(uint64_t fs, uint64_t ft)
 
     vs.d = fs;
     vt.d = ft;
-    for (i = 0; i < 4; i++) {
+    for (i = 0; i < 8; i++) {
         vs.ub[i] = (vs.ub[i] <= vt.ub[i] ? vs.ub[i] : vt.ub[i]);
     }
     return vs.d;
