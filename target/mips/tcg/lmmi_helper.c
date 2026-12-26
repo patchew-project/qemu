@@ -496,7 +496,7 @@ uint64_t HELPER(pcmpgtw)(uint64_t fs, uint64_t ft)
     vs.d = fs;
     vt.d = ft;
     for (i = 0; i < 2; i++) {
-        vs.uw[i] = -(vs.uw[i] > vt.uw[i]);
+        vs.uw[i] = -(vs.sw[i] > vt.sw[i]);
     }
     return vs.d;
 }
@@ -522,7 +522,7 @@ uint64_t HELPER(pcmpgth)(uint64_t fs, uint64_t ft)
     vs.d = fs;
     vt.d = ft;
     for (i = 0; i < 4; i++) {
-        vs.uh[i] = -(vs.uh[i] > vt.uh[i]);
+        vs.uh[i] = -(vs.sh[i] > vt.sh[i]);
     }
     return vs.d;
 }
@@ -548,7 +548,7 @@ uint64_t HELPER(pcmpgtb)(uint64_t fs, uint64_t ft)
     vs.d = fs;
     vt.d = ft;
     for (i = 0; i < 8; i++) {
-        vs.ub[i] = -(vs.ub[i] > vt.ub[i]);
+        vs.ub[i] = -(vs.sb[i] > vt.sb[i]);
     }
     return vs.d;
 }
