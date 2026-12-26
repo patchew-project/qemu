@@ -44,10 +44,10 @@ typedef union {
 #endif
 
 #define SATSB(x)  (x < -0x80 ? -0x80 : x > 0x7f ? 0x7f : x)
-#define SATUB(x)  (x > 0xff ? 0xff : x)
+#define SATUB(x)  (x < 0 ? 0 : x > 0xff ? 0xff : x)
 
 #define SATSH(x)  (x < -0x8000 ? -0x8000 : x > 0x7fff ? 0x7fff : x)
-#define SATUH(x)  (x > 0xffff ? 0xffff : x)
+#define SATUH(x)  (x < 0 ? 0 : x > 0xffff ? 0xffff : x)
 
 #define SATSW(x) \
     (x < -0x80000000ll ? -0x80000000ll : x > 0x7fffffff ? 0x7fffffff : x)
