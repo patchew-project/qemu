@@ -1,5 +1,15 @@
 subdir('system')
 
+tests = tcg_tests_mips64
+
+tests += {
+  'loongson-insns.c': {
+    'cflags': ['-march=loongson3a'],
+    'qemu_args': ['-cpu', 'Loongson-3A1000'],
+    'protocol': 'tap',
+  },
+}
+
 if 'qemu-mips64el' in emulators
   tcg_tests += {
     'mips64el-linux-user': {
@@ -8,7 +18,7 @@ if 'qemu-mips64el' in emulators
       'folder': 'mips64el',
       'gdb_arch': 'mips64el',
       'qemu': emulators['qemu-mips64el'],
-      'tests': tcg_tests_mips64,
+      'tests': tests,
     }
   }
 
