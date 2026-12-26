@@ -388,6 +388,17 @@ static void gen_update_cc_op(DisasContext *s)
     }
 }
 
+/*
+ * Computing a condition can replace CC_SRC with EFLAGS and change cc_op.
+ * If a later memory access of the same instruction faults, restore the
+ * new cc_op, not the one from the start of the instruction.  Only for
+ * instructions that cannot fault before the change.
+ */
+static void gen_restore_cc_op_on_fault(DisasContext *s)
+{
+    tcg_set_insn_start_param(s->base.insn_start, 1, s->cc_op);
+}
+
 /* In instruction encodings for byte register accesses the
  * register number usually indicates "low 8 bits of register N";
  * however there are some special cases where N 4..7 indicates

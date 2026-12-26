@@ -56,6 +56,7 @@ tests += {
 
 tests += {
   'adox.c': {'cflags': ['-O2']},
+  'cfcmov-fault.c': {'qemu_args': ['-cpu', 'max']},
   'cmpxchg.c': {},
   'cross-modifying-code.c': {
     'cflags': ['-pthread', '-Wl,--no-warn-rwx-segments']
@@ -64,6 +65,7 @@ tests += {
   'fxsave.c': {},
   'noexec.c': {},
   'segment-prefixes.c': {},
+  'setcc-fault.c': {},
   'test-1648.c': {},
   'test-2175.c': {},
   'test-2413.c': {},

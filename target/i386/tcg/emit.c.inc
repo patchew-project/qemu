@@ -1641,6 +1641,7 @@ static void gen_CFCMOVcc_ld(DisasContext *s, X86DecodedInsn *decode)
     MemOp ot = decode->op[2].ot;
 
     gen_jcc_noeob(s, cond ^ 1, label_false);
+    gen_restore_cc_op_on_fault(s);
     gen_op_ld_v(s, ot, s->T0, s->A0);
     gen_set_label(label_false);
 }
@@ -1652,6 +1653,7 @@ static void gen_CFCMOVcc_st(DisasContext *s, X86DecodedInsn *decode)
     MemOp ot = decode->op[0].ot;
 
     gen_jcc_noeob(s, cond ^ 1, label_false);
+    gen_restore_cc_op_on_fault(s);
     gen_op_st_v(s, ot, s->T0, s->A0);
     gen_set_label(label_false);
 }
@@ -3467,8 +3469,9 @@ static void gen_PUSHF(DisasContext *s, X86DecodedInsn *decode)
 {
     gen_update_cc_op(s);
     gen_helper_read_eflags(s->T0, tcg_env);
-    gen_push_v(s, s->T0);
     assume_cc_op(s, CC_OP_EFLAGS);
+    gen_restore_cc_op_on_fault(s);
+    gen_push_v(s, s->T0);
 }
 
 static MemOp gen_shift_count_1(DisasContext *s, X86DecodedInsn *decode,
@@ -4136,6 +4139,9 @@ static void gen_SCAS(DisasContext *s, X86DecodedInsn *decode)
 static void gen_SETcc(DisasContext *s, X86DecodedInsn *decode)
 {
     gen_setcc(s, decode->b & 0xf, s->T0);
+    if (decode->op[0].has_ea) {
+        gen_restore_cc_op_on_fault(s);
+    }
 
     /*
      * With APX ZU, the written value requests zero extension.  Since T0 is
