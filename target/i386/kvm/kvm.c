@@ -1614,6 +1614,9 @@ static int hyperv_fill_cpuids(CPUState *cs,
 
     /* Not exposed by KVM but needed to make CPU hotplug in Windows work */
     c->edx |= HV_CPU_DYNAMIC_PARTITIONING_AVAILABLE;
+    if (cpu->enable_pmu) {
+        c->edx |= HV_PERF_MONITOR_AVAILABLE;
+    }
 
     c = &cpuid_ent[cpuid_i++];
     c->function = HV_CPUID_ENLIGHTMENT_INFO;
