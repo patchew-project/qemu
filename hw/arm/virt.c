@@ -3025,6 +3025,12 @@ static void machvirt_init(MachineState *machine)
         exit(1);
     }
 
+    if (vms->vhe != ON_OFF_AUTO_AUTO && !vms->virt) {
+        error_report("mach-virt: vhe=%s requires virtualization=on",
+                     OnOffAuto_str(vms->vhe));
+        exit(1);
+    }
+
     if (vms->mte && hvf_enabled()) {
         error_report("mach-virt: %s does not support providing "
                      "MTE to the guest CPU",
@@ -3067,6 +3073,16 @@ static void machvirt_init(MachineState *machine)
 
         if (!vms->virt && object_property_find(cpuobj, "has_el2")) {
             object_property_set_bool(cpuobj, "has_el2", false, NULL);
+        }
+
+        if (vms->vhe != ON_OFF_AUTO_AUTO) {
+            if (!object_property_find(cpuobj, "x-vhe")) {
+                error_report("mach-virt: CPU type %s does not support vhe=%s",
+                             machine->cpu_type, OnOffAuto_str(vms->vhe));
+                exit(1);
+            }
+            object_property_set_str(cpuobj, "x-vhe", OnOffAuto_str(vms->vhe),
+                                    &error_abort);
         }
 
         if (vmc->no_kvm_steal_time &&
@@ -3590,6 +3606,20 @@ static void virt_set_acpi(Object *obj, int value, Error **errp)
 {
     VirtMachineState *vms = VIRT_MACHINE(obj);
     vms->acpi = value;
+}
+
+static int virt_get_vhe(Object *obj, Error **errp)
+{
+    VirtMachineState *vms = VIRT_MACHINE(obj);
+
+    return vms->vhe;
+}
+
+static void virt_set_vhe(Object *obj, int value, Error **errp)
+{
+    VirtMachineState *vms = VIRT_MACHINE(obj);
+
+    vms->vhe = value;
 }
 
 static bool virt_get_ras(Object *obj, Error **errp)
@@ -4235,6 +4265,17 @@ static void virt_machine_class_init(ObjectClass *oc, const void *data)
                                           "guest CPU which implements the ARM "
                                           "Virtualization Extensions");
 
+    object_class_property_add_enum(oc, "vhe", "OnOffAuto",
+                                   &OnOffAuto_type_info, virt_get_vhe,
+                                   virt_set_vhe);
+    object_class_property_set_description(oc, "vhe",
+                                          "Set on/off to require/hide the "
+                                          "ARM Virtualization Host Extensions "
+                                          "for a guest hypervisor (requires "
+                                          "virtualization=on), or auto for the "
+                                          "CPU model and accelerator default "
+                                          "(the guest is not checked)");
+
     object_class_property_add_bool(oc, "highmem", virt_get_highmem,
                                    virt_set_highmem);
     object_class_property_set_description(oc, "highmem",
@@ -4374,6 +4415,9 @@ static void virt_instance_init(Object *obj)
 
     /* EL2 is also disabled by default, for similar reasons */
     vms->virt = false;
+
+    /* Keep the VHE default of the CPU model and accelerator */
+    vms->vhe = ON_OFF_AUTO_AUTO;
 
     /* High memory is enabled by default */
     vms->highmem = true;

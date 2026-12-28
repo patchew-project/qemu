@@ -116,6 +116,27 @@ virtualization
   Set ``on``/``off`` to enable/disable emulating a guest CPU which implements the
   Arm Virtualization Extensions. The default is ``off``.
 
+vhe
+  Select whether a guest hypervisor can use the Arm Virtualization Host
+  Extensions (``FEAT_VHE``) when ``virtualization`` is ``on``. Valid values are:
+
+  ``auto``
+    Use whatever EL2 the CPU model and accelerator provide by default. This is
+    the default. QEMU does not detect which mode the guest hypervisor needs:
+
+    - with KVM, EL2 is VHE-only, so guest hypervisors which only support nVHE,
+      such as Xen, do not boot; use ``vhe=off`` for them
+    - with TCG, it depends on the CPU model; with ``-cpu max`` the guest can
+      use either mode
+    - with HVF, EL2 is currently nVHE-only
+  ``off``
+    Hide ``FEAT_VHE`` so that EL2 is nVHE-only (``HCR_EL2.E2H`` is RES0). With
+    KVM this requires a host kernel which supports ``KVM_CAP_ARM_EL2_E2H0``.
+    Requires ``virtualization`` to be ``on``.
+  ``on``
+    Require ``FEAT_VHE``, and fail if the CPU model or accelerator does not
+    provide it. Requires ``virtualization`` to be ``on``.
+
 mte
   Set ``on``/``off`` to enable/disable emulating a guest CPU which implements the
   Arm Memory Tagging Extensions. The default is ``off``.
