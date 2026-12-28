@@ -2003,6 +2003,11 @@ bool kvm_arm_el2_supported(void)
     return kvm_check_extension(kvm_state, KVM_CAP_ARM_EL2);
 }
 
+bool kvm_arm_el2_e2h0_supported(void)
+{
+    return kvm_check_extension(kvm_state, KVM_CAP_ARM_EL2_E2H0);
+}
+
 bool kvm_arm_mte_supported(void)
 {
     return kvm_check_extension(kvm_state, KVM_CAP_ARM_MTE);
@@ -2060,6 +2065,10 @@ static void kvm_arm_vcpu_prepare_init_features(ARMCPU *cpu)
     }
     if (cpu->has_el2 && kvm_arm_el2_supported()) {
         cpu->kvm_init_features[0] |= 1 << KVM_ARM_VCPU_HAS_EL2;
+        /* KVM provides a VHE-only EL2 unless E2H0 is requested */
+        if (cpu->vhe == ON_OFF_AUTO_OFF) {
+            cpu->kvm_init_features[0] |= 1 << KVM_ARM_VCPU_HAS_EL2_E2H0;
+        }
     }
 }
 
@@ -2142,6 +2151,29 @@ int kvm_arch_init_vcpu(CPUState *cs, Error **errp)
     }
     SET_IDREG(&cpu->isar, MPIDR, mpidr);
     cpu->mp_affinity = mpidr & ARM64_AFFINITY_MASK;
+
+    /*
+     * KVM sets ID_AA64MMFR1_EL1.VH from the EL2 mode chosen at vCPU init.
+     * Check that the guest sees the requested mode.
+     */
+    if (cpu->has_el2 && cpu->vhe != ON_OFF_AUTO_AUTO) {
+        uint64_t mmfr1;
+
+        ret = kvm_get_one_reg(cs, idregs_sysreg_to_kvm_reg(
+                                  id_register_sysreg[ID_AA64MMFR1_EL1_IDX]),
+                              &mmfr1);
+        if (ret) {
+            error_setg_errno(errp, -ret, "failed retrieving ID_AA64MMFR1_EL1");
+            return ret;
+        }
+        if (FIELD_EX64(mmfr1, ID_AA64MMFR1, VH) !=
+            FIELD_EX64_IDREG(&cpu->isar, ID_AA64MMFR1, VH)) {
+            error_setg(errp, "KVM did not apply the requested VHE mode "
+                       "(ID_AA64MMFR1_EL1.VH is %d)",
+                       (int)FIELD_EX64(mmfr1, ID_AA64MMFR1, VH));
+            return -EINVAL;
+        }
+    }
 
     return kvm_arm_init_cpreg_list(cpu, errp);
 }

@@ -1326,6 +1326,10 @@ static const Property arm_cpu_reset_hivecs_property =
 static const Property arm_cpu_has_el2_property =
             DEFINE_PROP_BOOL("has_el2", ARMCPU, has_el2, true);
 
+/* Set by boards from their own option, e.g. the virt "vhe" option */
+static const Property arm_cpu_vhe_property =
+            DEFINE_PROP_ON_OFF_AUTO("x-vhe", ARMCPU, vhe, ON_OFF_AUTO_AUTO);
+
 static const Property arm_cpu_has_el3_property =
             DEFINE_PROP_BOOL("has_el3", ARMCPU, has_el3, true);
 
@@ -1622,6 +1626,7 @@ static void arm_cpu_post_init(Object *obj)
 
     if (arm_feature(&cpu->env, ARM_FEATURE_EL2)) {
         qdev_property_add_static(DEVICE(obj), &arm_cpu_has_el2_property);
+        qdev_property_add_static(DEVICE(obj), &arm_cpu_vhe_property);
     }
 #endif
 
@@ -2244,6 +2249,42 @@ static void arm_cpu_realizefn(DeviceState *dev, Error **errp)
 
     if (!cpu->has_el2) {
         unset_feature(env, ARM_FEATURE_EL2);
+    }
+
+    if (cpu->vhe != ON_OFF_AUTO_AUTO) {
+        bool want_vhe = cpu->vhe == ON_OFF_AUTO_ON;
+
+        if (!arm_feature(env, ARM_FEATURE_EL2) ||
+            !arm_feature(env, ARM_FEATURE_AARCH64)) {
+            error_setg(errp, "selecting the VHE mode requires an AArch64 "
+                       "CPU with EL2");
+            return;
+        }
+        if (!want_vhe) {
+            if (kvm_enabled() && !kvm_arm_el2_e2h0_supported()) {
+                error_setg(errp, "KVM cannot hide FEAT_VHE from the guest: "
+                           "the host kernel lacks KVM_CAP_ARM_EL2_E2H0");
+                return;
+            }
+            /*
+             * TCG then treats HCR_EL2.E2H as RES0, KVM applies it with
+             * KVM_ARM_VCPU_HAS_EL2_E2H0 at vCPU init.  Other accelerators
+             * use the host value, which is only checked below.
+             */
+            if (tcg_enabled() || qtest_enabled() || kvm_enabled()) {
+                FIELD_DP64_IDREG(isar, ID_AA64MMFR1, VH, 0);
+            }
+        }
+        if (want_vhe && !cpu_isar_feature(aa64_vh, cpu)) {
+            error_setg(errp, "the CPU model or accelerator does not "
+                       "provide FEAT_VHE");
+            return;
+        }
+        if (!want_vhe && cpu_isar_feature(aa64_vh, cpu)) {
+            error_setg(errp, "the accelerator cannot hide FEAT_VHE from "
+                       "the guest");
+            return;
+        }
     }
 
     if (!cpu->has_pmu) {

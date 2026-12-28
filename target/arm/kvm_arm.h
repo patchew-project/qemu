@@ -182,6 +182,14 @@ bool kvm_arm_mte_supported(void);
  * Returns true if KVM can enable EL2 and false otherwise.
  */
 bool kvm_arm_el2_supported(void);
+
+/**
+ * kvm_arm_el2_e2h0_supported:
+ *
+ * Returns true if KVM can limit EL2 to nVHE (HCR_EL2.E2H RES0) through
+ * KVM_ARM_VCPU_HAS_EL2_E2H0, and false otherwise.
+ */
+bool kvm_arm_el2_e2h0_supported(void);
 #else
 
 static inline bool kvm_arm_aarch32_supported(void)
@@ -195,6 +203,11 @@ static inline bool kvm_arm_mte_supported(void)
 }
 
 static inline bool kvm_arm_el2_supported(void)
+{
+    return false;
+}
+
+static inline bool kvm_arm_el2_e2h0_supported(void)
 {
     return false;
 }

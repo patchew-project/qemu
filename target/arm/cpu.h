@@ -1020,6 +1020,11 @@ struct ArchCPU {
 
     /* CPU has virtualization extension */
     bool has_el2;
+    /*
+     * FEAT_VHE at EL2: ON requires it, OFF limits EL2 to nVHE, AUTO
+     * keeps the default of the CPU model and accelerator.
+     */
+    OnOffAuto vhe;
     /* CPU has security extension */
     bool has_el3;
     /* CPU has PMU (Performance Monitor Unit) */
