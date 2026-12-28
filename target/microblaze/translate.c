@@ -721,7 +721,10 @@ static bool do_load(DisasContext *dc, int rd, TCGv_i32 addr, MemOp mop,
             mop ^= MO_BSWAP;
         }
         if (size < MO_32) {
-            tcg_gen_xori_i32(addr, addr, 3 - size);
+            TCGv_i32 new_addr = tcg_temp_new_i32();
+
+            tcg_gen_xori_i32(new_addr, addr, 3 - size);
+            addr = new_addr;
         }
     }
 
@@ -881,7 +884,10 @@ static bool do_store(DisasContext *dc, int rd, TCGv_i32 addr, MemOp mop,
             mop ^= MO_BSWAP;
         }
         if (size < MO_32) {
-            tcg_gen_xori_i32(addr, addr, 3 - size);
+            TCGv_i32 new_addr = tcg_temp_new_i32();
+
+            tcg_gen_xori_i32(new_addr, addr, 3 - size);
+            addr = new_addr;
         }
     }
 
