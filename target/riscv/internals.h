@@ -216,9 +216,9 @@ static inline target_ulong adjust_addr_body(CPURISCVState *env,
     uint32_t pmlen = 0;
     bool signext = false;
 
-    /* do nothing for rv32 mode */
+    /* rv32 has no pointer masking, but the address is 32 bits */
     if (riscv_cpu_mxl(env) == MXL_RV32) {
-        return addr;
+        return (uint32_t)addr;
     }
 
     /* get pmm field depending on whether addr is */
