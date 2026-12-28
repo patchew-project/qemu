@@ -607,7 +607,22 @@ static bool trans_wdic(DisasContext *dc, arg_wdic *a)
 DO_TYPEA(xor, false, tcg_gen_xor_i32)
 DO_TYPEBI(xori, false, tcg_gen_xori_i32)
 
-static TCGv_i32 compute_ldst_addr_typea(DisasContext *dc, int ra, int rb)
+static TCGv_i32 reverse_ldst_addr(TCGv_i32 addr, MemOp mop)
+{
+    MemOp size = mop & MO_SIZE;
+
+    /* Only reverse instructions change the address within the word. */
+    if ((mop & MO_BSWAP) && size < MO_32) {
+        TCGv_i32 new_addr = tcg_temp_new_i32();
+
+        tcg_gen_xori_i32(new_addr, addr, 3 - size);
+        return new_addr;
+    }
+    return addr;
+}
+
+static TCGv_i32 compute_ldst_addr_typea(DisasContext *dc, int ra, int rb,
+                                      MemOp mop)
 {
     TCGv_i32 ret;
 
@@ -626,7 +641,7 @@ static TCGv_i32 compute_ldst_addr_typea(DisasContext *dc, int ra, int rb)
     if ((ra == 1 || rb == 1) && dc->cfg->stackprot) {
         gen_helper_stackprot(tcg_env, ret);
     }
-    return ret;
+    return reverse_ldst_addr(ret, mop);
 }
 
 static TCGv_i32 compute_ldst_addr_typeb(DisasContext *dc, int ra, int imm)
@@ -714,25 +729,14 @@ static inline MemOp mo_endian(DisasContext *dc)
 static bool do_load(DisasContext *dc, int rd, TCGv_i32 addr, MemOp mop,
                     int mem_index)
 {
-    MemOp size = mop & MO_SIZE;
-
-    /* Reverse instructions also reverse the address within the word. */
-    if ((mop & MO_BSWAP) && size < MO_32) {
-        TCGv_i32 new_addr = tcg_temp_new_i32();
-
-        tcg_gen_xori_i32(new_addr, addr, 3 - size);
-        addr = new_addr;
-    }
-
-    /* Convert instruction-relative reversal to host-relative byte order. */
-    mop ^= mo_endian(dc);
-
     /*
      * For system mode, enforce alignment if the cpu configuration
      * requires it.  For user-mode, the Linux kernel will have fixed up
      * any unaligned access, so emulate that by *not* setting MO_ALIGN.
      */
 #ifndef CONFIG_USER_ONLY
+    MemOp size = mop & MO_SIZE;
+
     if (size > MO_8 &&
         (dc->tb_flags & MSR_EE) &&
         dc->cfg->unaligned_exceptions) {
@@ -741,13 +745,15 @@ static bool do_load(DisasContext *dc, int rd, TCGv_i32 addr, MemOp mop,
     }
 #endif
 
+    /* Convert instruction-relative reversal to host-relative byte order. */
+    mop ^= mo_endian(dc);
     tcg_gen_qemu_ld_i32(reg_for_write(dc, rd), addr, mem_index, mop);
     return true;
 }
 
 static bool trans_ld_typea(DisasContext *dc, arg_typea *arg, const MemOp mop)
 {
-    TCGv_i32 addr = compute_ldst_addr_typea(dc, arg->ra, arg->rb);
+    TCGv_i32 addr = compute_ldst_addr_typea(dc, arg->ra, arg->rb, mop);
     return do_load(dc, arg->rd, addr, mop, dc->mem_index);
 }
 
@@ -815,7 +821,7 @@ static bool trans_lwea(DisasContext *dc, arg_typea *arg)
 
 static bool trans_lwx(DisasContext *dc, arg_typea *arg)
 {
-    TCGv_i32 addr = compute_ldst_addr_typea(dc, arg->ra, arg->rb);
+    TCGv_i32 addr = compute_ldst_addr_typea(dc, arg->ra, arg->rb, MO_UL);
 
     /* lwx does not throw unaligned access errors, so force alignment */
     tcg_gen_andi_i32(addr, addr, ~3);
@@ -836,25 +842,14 @@ static bool trans_lwx(DisasContext *dc, arg_typea *arg)
 static bool do_store(DisasContext *dc, int rd, TCGv_i32 addr, MemOp mop,
                      int mem_index)
 {
-    MemOp size = mop & MO_SIZE;
-
-    /* Reverse instructions also reverse the address within the word. */
-    if ((mop & MO_BSWAP) && size < MO_32) {
-        TCGv_i32 new_addr = tcg_temp_new_i32();
-
-        tcg_gen_xori_i32(new_addr, addr, 3 - size);
-        addr = new_addr;
-    }
-
-    /* Convert instruction-relative reversal to host-relative byte order. */
-    mop ^= mo_endian(dc);
-
     /*
      * For system mode, enforce alignment if the cpu configuration
      * requires it.  For user-mode, the Linux kernel will have fixed up
      * any unaligned access, so emulate that by *not* setting MO_ALIGN.
      */
 #ifndef CONFIG_USER_ONLY
+    MemOp size = mop & MO_SIZE;
+
     if (size > MO_8 &&
         (dc->tb_flags & MSR_EE) &&
         dc->cfg->unaligned_exceptions) {
@@ -863,13 +858,15 @@ static bool do_store(DisasContext *dc, int rd, TCGv_i32 addr, MemOp mop,
     }
 #endif
 
+    /* Convert instruction-relative reversal to host-relative byte order. */
+    mop ^= mo_endian(dc);
     tcg_gen_qemu_st_i32(reg_for_read(dc, rd), addr, mem_index, mop);
     return true;
 }
 
 static bool trans_st_typea(DisasContext *dc, arg_typea *arg, const MemOp mop)
 {
-    TCGv_i32 addr = compute_ldst_addr_typea(dc, arg->ra, arg->rb);
+    TCGv_i32 addr = compute_ldst_addr_typea(dc, arg->ra, arg->rb, mop);
     return do_store(dc, arg->rd, addr, mop, dc->mem_index);
 }
 
@@ -937,7 +934,7 @@ static bool trans_swea(DisasContext *dc, arg_typea *arg)
 
 static bool trans_swx(DisasContext *dc, arg_typea *arg)
 {
-    TCGv_i32 addr = compute_ldst_addr_typea(dc, arg->ra, arg->rb);
+    TCGv_i32 addr = compute_ldst_addr_typea(dc, arg->ra, arg->rb, MO_UL);
     TCGLabel *swx_done = gen_new_label();
     TCGLabel *swx_fail = gen_new_label();
     TCGv_i32 tval;
