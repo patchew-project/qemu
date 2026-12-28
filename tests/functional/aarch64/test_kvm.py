@@ -30,7 +30,7 @@ class Aarch64VirtKVMTests(LinuxKernelTest):
     # base of tests
     KUT_BASE = "/usr/share/kvm-unit-tests/"
 
-    def _launch_guest(self, kvm_mode="nvhe"):
+    def _launch_guest(self, kvm_mode="nvhe", vhe=None, accel=None):
 
         self.set_machine('virt')
         kernel_path = self.ASSET_KVM_TEST_KERNEL.fetch()
@@ -39,8 +39,13 @@ class Aarch64VirtKVMTests(LinuxKernelTest):
         kernel_command_line = (self.KERNEL_COMMON_COMMAND_LINE +
                                f"console=ttyAMA0 kvm-arm.mode={kvm_mode}")
 
+        if accel:
+            self.vm.add_args("-accel", accel)
         self.vm.add_args("-cpu", "max")
-        self.vm.add_args("-machine", "virt,gic-version=3,virtualization=on",
+        machine = "virt,gic-version=3,virtualization=on"
+        if vhe:
+            machine += f",vhe={vhe}"
+        self.vm.add_args("-machine", machine,
                          '-kernel', kernel_path,
                          '-append', kernel_command_line)
         self.vm.add_args("-smp", "2", "-m", "320")
@@ -50,6 +55,8 @@ class Aarch64VirtKVMTests(LinuxKernelTest):
         except VMLaunchFailure as excp:
             if "does not support providing Virtualization" in excp.output:
                 self.skipTest("accelerator has no virtualization support")
+            elif "KVM_CAP_ARM_EL2_E2H0" in excp.output:
+                self.skipTest("host KVM cannot limit EL2 to nVHE")
             else:
                 self.log.info("unhandled launch failure: %s", excp.output)
                 raise excp
@@ -65,12 +72,31 @@ class Aarch64VirtKVMTests(LinuxKernelTest):
         ec_and_wait(self, f"{self.KUT_BASE}/selftest-vectors-kernel", self.OK_CMD)
         ec_and_wait(self, f"{self.KUT_BASE}/selftest-vectors-user", self.OK_CMD)
 
+    # The guest kernel must run its hypervisor in nVHE mode
+    def _check_nvhe_mode(self):
+        ec_and_wait(self, "dmesg | grep -Eq "
+                    "'Hyp (nVHE )?mode initialized successfully' && "
+                    "! dmesg | grep -q ' VHE mode initialized'",
+                    self.OK_CMD)
+
     def test_aarch64_nvhe_selftest(self):
         self._launch_guest("nvhe")
         self._smoketest_kvm()
 
     def test_aarch64_vhe_selftest(self):
         self._launch_guest("vhe")
+        self._smoketest_kvm()
+
+    def test_aarch64_nvhe_only_selftest(self):
+        self._launch_guest("nvhe", vhe="off")
+        self._check_nvhe_mode()
+        self._smoketest_kvm()
+
+    def test_aarch64_nvhe_only_kvm_selftest(self):
+        # Under KVM, vhe=off makes QEMU request KVM_ARM_VCPU_HAS_EL2_E2H0
+        self.require_accelerator("kvm")
+        self._launch_guest("nvhe", vhe="off", accel="kvm")
+        self._check_nvhe_mode()
         self._smoketest_kvm()
 
 if __name__ == '__main__':
