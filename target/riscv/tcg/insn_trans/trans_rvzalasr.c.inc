@@ -16,6 +16,53 @@
     }                                \
 } while (0)
 
+/*
+ * Zalasr accesses must be naturally aligned, but with Zama16b an access
+ * whose bytes all lie in one 16-byte granule does not raise an exception
+ * for reasons of alignment.  An access that crosses the granule is never
+ * naturally aligned, so doing it with MO_ALIGN raises the usual
+ * address-misaligned exception.
+ */
+static void gen_zalasr_access(DisasContext *ctx, TCGv val, TCGv addr,
+                              MemOp memop, bool is_store)
+{
+    TCGLabel *cross, *done;
+    TCGv off;
+
+    memop |= ctx->mo_endianness;
+
+    if (!ctx->cfg_ptr->ext_zama16b || (memop & MO_SIZE) == MO_8) {
+        memop |= MO_ALIGN;
+        if (is_store) {
+            tcg_gen_qemu_st_tl(val, addr, ctx->mem_idx, memop);
+        } else {
+            tcg_gen_qemu_ld_tl(val, addr, ctx->mem_idx, memop);
+        }
+        return;
+    }
+
+    cross = gen_new_label();
+    done = gen_new_label();
+    off = tcg_temp_new();
+    tcg_gen_andi_tl(off, addr, 15);
+    tcg_gen_brcondi_tl(TCG_COND_GTU, off, 16 - memop_size(memop), cross);
+
+    if (is_store) {
+        tcg_gen_qemu_st_tl(val, addr, ctx->mem_idx, memop | MO_ATOM_WITHIN16);
+    } else {
+        tcg_gen_qemu_ld_tl(val, addr, ctx->mem_idx, memop | MO_ATOM_WITHIN16);
+    }
+    tcg_gen_br(done);
+
+    gen_set_label(cross);
+    if (is_store) {
+        tcg_gen_qemu_st_tl(val, addr, ctx->mem_idx, memop | MO_ALIGN);
+    } else {
+        tcg_gen_qemu_ld_tl(val, addr, ctx->mem_idx, memop | MO_ALIGN);
+    }
+    gen_set_label(done);
+}
+
 static bool gen_load_acquire(DisasContext *ctx, arg_lb_aqrl *a, MemOp memop)
 {
     decode_save_opc(ctx, 0);
@@ -29,10 +76,7 @@ static bool gen_load_acquire(DisasContext *ctx, arg_lb_aqrl *a, MemOp memop)
         return false;
     }
 
-    memop |= MO_ALIGN | ctx->mo_endianness;
-    memop |= (ctx->cfg_ptr->ext_zama16b) ? MO_ATOM_WITHIN16 : 0;
-
-    tcg_gen_qemu_ld_tl(dest, addr, ctx->mem_idx, memop);
+    gen_zalasr_access(ctx, dest, addr, memop, false);
     gen_set_gpr(ctx, a->rd, dest);
 
     /* Add a memory barrier implied by AQ (mandatory) and RL (optional) */
@@ -79,13 +123,10 @@ static bool gen_store_release(DisasContext *ctx, arg_sb_aqrl *a, MemOp memop)
         return false;
     }
 
-    memop |= MO_ALIGN | ctx->mo_endianness;
-    memop |= (ctx->cfg_ptr->ext_zama16b) ? MO_ATOM_WITHIN16 : 0;
-
     /* Add a memory barrier implied by RL (mandatory) and AQ (optional) */
     tcg_gen_mb(TCG_MO_ALL | TCG_BAR_STRL | bar);
 
-    tcg_gen_qemu_st_tl(data, addr, ctx->mem_idx, memop);
+    gen_zalasr_access(ctx, data, addr, memop, true);
 
     /*
      * Zalasr annotations are always RCsc: per RVWMO Rule 7, the store
