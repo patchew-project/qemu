@@ -180,19 +180,16 @@ static void test_dump_invalid_protocol(void)
 }
 
 /*
- * Requesting win-dmp without a Windows dump header in vmcoreinfo must be
- * rejected with a clear error -- and must leave the VM usable, rather than
- * produce a bogus dump.
+ * Request win-dmp on a guest that has not exposed a Windows dump header,
+ * which must fail. Returns the error description (caller frees).
  */
-static void test_dump_win_dmp_unavailable(void)
+static char *win_dmp_request_error(QTestState *qts)
 {
-    QTestState *qts = dump_test_start();
     g_autofree char *tmp = NULL;
     g_autofree char *proto = NULL;
-    g_autofree char *path = NULL;
     GError *err = NULL;
     QDict *resp, *error;
-    const char *desc;
+    char *desc;
     int fd;
 
     fd = g_file_open_tmp("dump-test-XXXXXX", &tmp, &err);
@@ -206,11 +203,37 @@ static void test_dump_win_dmp_unavailable(void)
         "                 'format': 'win-dmp' } }", proto);
     error = qdict_get_qdict(resp, "error");
     g_assert_nonnull(error);
-    desc = qdict_get_try_str(error, "desc");
+    desc = g_strdup(qdict_get_try_str(error, "desc"));
     g_assert_nonnull(desc);
-    g_assert_nonnull(strstr(desc, "vmcoreinfo"));
     qobject_unref(resp);
     unlink(tmp);
+
+    return desc;
+}
+
+/*
+ * Without CONFIG_WINDUMP (e.g. a --without-default-devices build that does
+ * not select it) the win_dump stubs reject every win-dmp request.
+ */
+static bool win_dmp_not_built_in(const char *desc)
+{
+    return strstr(desc, "not built-in") != NULL;
+}
+
+/*
+ * Requesting win-dmp without a Windows dump header in vmcoreinfo must be
+ * rejected with a clear error -- and must leave the VM usable, rather than
+ * produce a bogus dump.
+ */
+static void test_dump_win_dmp_unavailable(void)
+{
+    QTestState *qts = dump_test_start();
+    g_autofree char *desc = win_dmp_request_error(qts);
+    g_autofree char *path = NULL;
+
+    if (!win_dmp_not_built_in(desc)) {
+        g_assert_nonnull(strstr(desc, "vmcoreinfo"));
+    }
 
     /* the failed request must not wedge the VM: a plain dump still works */
     path = do_dump(qts, NULL);
@@ -264,6 +287,7 @@ static void test_dump_win_dmp_available(void)
     g_autofree uint8_t *note = g_malloc0(notesz);
     Elf64_Nhdr *nhdr = (Elf64_Nhdr *)note;
     WinDumpHeader64 *hdr;
+    g_autofree char *desc = NULL;
     FWCfgVMCoreInfo info;
     QFWCFG *fw_cfg;
     QOSState *qs;
@@ -281,6 +305,14 @@ static void test_dump_win_dmp_available(void)
     memcpy(hdr->ValidDump, "DU64", sizeof(hdr->ValidDump));
 
     qs = qtest_pc_boot("-device vmcoreinfo -m 16");
+
+    desc = win_dmp_request_error(qs->qts);
+    if (win_dmp_not_built_in(desc)) {
+        g_test_skip("win-dmp support not built in");
+        qtest_shutdown(qs);
+        return;
+    }
+
     fw_cfg = pc_fw_cfg_init(qs->qts);
 
     /* with no guest note yet, win-dmp must not be advertised */
