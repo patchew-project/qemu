@@ -317,6 +317,7 @@ F: hw/microblaze/
 F: disas/microblaze.c
 F: tests/docker/dockerfiles/debian-microblaze-cross.d/build-toolchain.sh
 F: tests/functional/microblaze/
+F: tests/tcg/microblaze/
 
 MIPS TCG CPUs
 M: Philippe Mathieu-Daudé <philmd@oss.qualcomm.com>

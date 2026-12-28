@@ -433,6 +433,14 @@ option('tcg_tests_cross_cc_m68k', type: 'string',
        description: 'cc for m68k tcg tests')
 option('tcg_tests_cross_cflags_m68k', type: 'string',
        description: 'cflags for m68k tcg tests')
+option('tcg_tests_cross_cc_microblaze', type: 'string',
+       description: 'cc for microblaze tcg tests')
+option('tcg_tests_cross_cflags_microblaze', type: 'string',
+       description: 'cflags for microblaze tcg tests')
+option('tcg_tests_cross_cc_microblazeel', type: 'string',
+       description: 'cc for microblazeel tcg tests')
+option('tcg_tests_cross_cflags_microblazeel', type: 'string',
+       description: 'cflags for microblazeel tcg tests')
 option('tcg_tests_cross_cc_mips', type: 'string',
        description: 'cc for mips tcg tests')
 option('tcg_tests_cross_cflags_mips', type: 'string',
