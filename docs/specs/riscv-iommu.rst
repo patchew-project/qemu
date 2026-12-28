@@ -74,6 +74,9 @@ Several options are available to control the capabilities of the device, namely:
 - "g-stage": enable g-stage support
 - "hpm-counters": number of hardware performance counters available. Maximum value is 31.
   Default value is 31. Use 0 (zero) to disable HPM support
+- "icvec-avail-vectors": highest selectable interrupt vector number for each
+  interrupt cause, encoded as four 4-bit fields (CIV, FIV, PMIV and PIV).
+  Each field must be between 0 and 3. Default value is 0x3333
 - "vendor-id"/"device-id": pci device ID. Defaults to 1b36:0014 (Redhat)
 
 riscv-iommu-sys device
@@ -99,6 +102,11 @@ riscv-iommu options:
 - "off": on (DMA disabled)
 - "s-stage": enabled
 - "g-stage": enabled
+- "irq-count": number of wired interrupts exposed by the device. Must be
+  between 1 and 4. Default value is 4
+- "icvec-avail-vectors": highest selectable interrupt vector number for each
+  interrupt cause; each 4-bit field must be less than "irq-count". Default
+  value is 0x3333
 
 .. _iommu1.0.0: https://github.com/riscv-non-isa/riscv-iommu/releases/download/v1.0.0/riscv-iommu.pdf
 

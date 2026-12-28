@@ -2716,6 +2716,16 @@ static void riscv_iommu_realize(DeviceState *dev, Error **errp)
 {
     RISCVIOMMUState *s = RISCV_IOMMU(dev);
 
+    /*
+     * ICVEC has four 4-bit vector fields; QEMU currently supports up to
+     * four vectors per interrupt cause (0b11 in each field).
+     */
+    if (s->icvec_avail_vectors & ~UINT64_C(0x3333)) {
+        error_setg(errp, "icvec-avail-vectors must be between 0 and 3 for "
+                   "each interrupt cause");
+        return;
+    }
+
     /* Report QEMU target physical address space limits. */
     s->cap = set_field(s->cap, RISCV_IOMMU_CAP_PAS, s->pas_bits);
 
@@ -2880,6 +2890,9 @@ static const Property riscv_iommu_properties[] = {
     DEFINE_PROP_UINT32("version", RISCVIOMMUState, version,
         RISCV_IOMMU_SPEC_DOT_VER),
     DEFINE_PROP_UINT32("pas-bits", RISCVIOMMUState, pas_bits, 0),
+    /* 4 available vectors per interrupt cause (0b11 in each field). */
+    DEFINE_PROP_UINT64("icvec-avail-vectors", RISCVIOMMUState,
+                       icvec_avail_vectors, 0x3333),
     DEFINE_PROP_UINT32("bus", RISCVIOMMUState, bus, 0x0),
     DEFINE_PROP_UINT32("ioatc-limit", RISCVIOMMUState, iot_limit,
         LIMIT_CACHE_IOT),
