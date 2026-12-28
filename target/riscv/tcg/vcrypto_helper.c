@@ -52,13 +52,16 @@ static uint64_t clmulh64(uint64_t y, uint64_t x)
     return result;
 }
 
+/* rs1 is zero-extended to SEW, so read it as target_ulong. */
+#define OP_UZU_D uint64_t, target_ulong, uint64_t, uint64_t, uint64_t
+
 RVVCALL(OPIVV2, vclmul_vv, OP_UUU_D, H8, H8, H8, clmul64)
 GEN_VEXT_VV(vclmul_vv, 8)
-RVVCALL(OPIVX2, vclmul_vx, OP_UUU_D, H8, H8, clmul64)
+RVVCALL(OPIVX2, vclmul_vx, OP_UZU_D, H8, H8, clmul64)
 GEN_VEXT_VX(vclmul_vx, 8)
 RVVCALL(OPIVV2, vclmulh_vv, OP_UUU_D, H8, H8, H8, clmulh64)
 GEN_VEXT_VV(vclmulh_vv, 8)
-RVVCALL(OPIVX2, vclmulh_vx, OP_UUU_D, H8, H8, clmulh64)
+RVVCALL(OPIVX2, vclmulh_vx, OP_UZU_D, H8, H8, clmulh64)
 GEN_VEXT_VX(vclmulh_vx, 8)
 
 RVVCALL(OPIVV2, vror_vv_b, OP_UUU_B, H1, H1, H1, ror8)

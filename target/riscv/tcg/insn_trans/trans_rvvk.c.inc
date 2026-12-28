@@ -58,8 +58,20 @@ static bool vclmul_vx_check(DisasContext *s, arg_rmrr *a)
            s->sew == MO_64;
 }
 
-GEN_VX_MASKED_TRANS(vclmul_vx, vclmul_vx_check)
-GEN_VX_MASKED_TRANS(vclmulh_vx, vclmul_vx_check)
+/* If XLEN < SEW, the value in rs1 is zero-extended to SEW bits. */
+#define GEN_VX_ZEXT_MASKED_TRANS(NAME, CHECK)                    \
+    static bool trans_##NAME(DisasContext *s, arg_rmrr *a)       \
+    {                                                            \
+        if (CHECK(s, a)) {                                       \
+            return opivx_trans_ext(a->rd, a->rs1, a->rs2, a->vm, \
+                                   gen_helper_##NAME, s,         \
+                                   EXT_ZERO);                    \
+        }                                                        \
+        return false;                                            \
+    }
+
+GEN_VX_ZEXT_MASKED_TRANS(vclmul_vx, vclmul_vx_check)
+GEN_VX_ZEXT_MASKED_TRANS(vclmulh_vx, vclmul_vx_check)
 
 /*
  * Zvbb
