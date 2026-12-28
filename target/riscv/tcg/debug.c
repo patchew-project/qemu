@@ -510,6 +510,14 @@ static target_ulong type2_mcontrol_validate(CPURISCVState *env,
     val |= (ctrl & (TYPE2_U | TYPE2_S | TYPE2_M |
                     TYPE2_LOAD | TYPE2_STORE | TYPE2_EXEC));
 
+    /* s and u are hard-wired to 0 if the hart has no S-mode or U-mode */
+    if (!riscv_has_ext(env, RVS)) {
+        val &= ~TYPE2_S;
+    }
+    if (!riscv_has_ext(env, RVU)) {
+        val &= ~TYPE2_U;
+    }
+
     return val;
 }
 
@@ -654,6 +662,17 @@ static target_ulong type6_mcontrol6_validate(CPURISCVState *env,
     /* keep the mode and attribute bits */
     val |= (ctrl & (TYPE6_VU | TYPE6_VS | TYPE6_U | TYPE6_S | TYPE6_M |
                     TYPE6_LOAD | TYPE6_STORE | TYPE6_EXEC));
+
+    /* mode bits of modes the hart does not have are hard-wired to 0 */
+    if (!riscv_has_ext(env, RVH)) {
+        val &= ~(TYPE6_VU | TYPE6_VS);
+    }
+    if (!riscv_has_ext(env, RVS)) {
+        val &= ~TYPE6_S;
+    }
+    if (!riscv_has_ext(env, RVU)) {
+        val &= ~TYPE6_U;
+    }
 
     return val;
 }
@@ -900,6 +919,17 @@ static target_ulong itrigger_validate(CPURISCVState *env,
     /* keep the mode and attribute bits */
     val |= ctrl & (ITRIGGER_VU | ITRIGGER_VS | ITRIGGER_U | ITRIGGER_S |
                    ITRIGGER_M | ITRIGGER_COUNT);
+
+    /* mode bits of modes the hart does not have are hard-wired to 0 */
+    if (!riscv_has_ext(env, RVH)) {
+        val &= ~(ITRIGGER_VU | ITRIGGER_VS);
+    }
+    if (!riscv_has_ext(env, RVS)) {
+        val &= ~ITRIGGER_S;
+    }
+    if (!riscv_has_ext(env, RVU)) {
+        val &= ~ITRIGGER_U;
+    }
 
     return val;
 }
