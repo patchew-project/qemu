@@ -23,7 +23,7 @@
  * The following qvirtio_readX/writeX() functions handle Legacy and VIRTIO 1.0
  * accesses seamlessly.
  */
-static uint16_t qvirtio_readw(QVirtioDevice *d, QTestState *qts, uint64_t addr)
+uint16_t qvirtio_readw(QVirtioDevice *d, QTestState *qts, uint64_t addr)
 {
     uint16_t val;
 
@@ -37,7 +37,7 @@ static uint16_t qvirtio_readw(QVirtioDevice *d, QTestState *qts, uint64_t addr)
     return val;
 }
 
-static uint32_t qvirtio_readl(QVirtioDevice *d, QTestState *qts, uint64_t addr)
+uint32_t qvirtio_readl(QVirtioDevice *d, QTestState *qts, uint64_t addr)
 {
     uint32_t val;
 
@@ -46,6 +46,20 @@ static uint32_t qvirtio_readl(QVirtioDevice *d, QTestState *qts, uint64_t addr)
         val = le32_to_cpu(val);
     } else {
         val = qtest_readl(qts, addr);
+    }
+
+    return val;
+}
+
+uint64_t qvirtio_readq(QVirtioDevice *d, QTestState *qts, uint64_t addr)
+{
+    uint64_t val;
+
+    if (d->features & (1ull << VIRTIO_F_VERSION_1)) {
+        qtest_memread(qts, addr, &val, sizeof(val));
+        val = le64_to_cpu(val);
+    } else {
+        val = qtest_readq(qts, addr);
     }
 
     return val;

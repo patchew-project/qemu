@@ -134,6 +134,10 @@ QVirtQueue *qvirtqueue_setup(QVirtioDevice *d,
 void qvirtqueue_cleanup(const QVirtioBus *bus, QVirtQueue *vq,
                         QGuestAllocator *alloc);
 
+uint16_t qvirtio_readw(QVirtioDevice *d, QTestState *qts, uint64_t addr);
+uint32_t qvirtio_readl(QVirtioDevice *d, QTestState *qts, uint64_t addr);
+uint64_t qvirtio_readq(QVirtioDevice *d, QTestState *qts, uint64_t addr);
+
 void qvring_init(QTestState *qts, const QGuestAllocator *alloc, QVirtQueue *vq,
                  uint64_t addr);
 QVRingIndirectDesc *qvring_indirect_desc_setup(QTestState *qs, QVirtioDevice *d,
