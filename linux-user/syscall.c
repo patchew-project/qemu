@@ -4666,6 +4666,10 @@ static abi_long do_ipc(CPUArchState *cpu_env,
         switch (version) {
         case 0:
             {
+#if defined(TARGET_SPARC64) && !defined(TARGET_ABI32)
+                /* 64-bit sparc is special, see sparc_ipc() in kernel */
+                ret = do_msgrcv(first, ptr, second, fifth, third);
+#else
                 struct target_ipc_kludge {
                     abi_long msgp;
                     abi_long msgtyp;
@@ -4679,6 +4683,7 @@ static abi_long do_ipc(CPUArchState *cpu_env,
                 ret = do_msgrcv(first, tswapal(tmp->msgp), second, tswapal(tmp->msgtyp), third);
 
                 unlock_user_struct(tmp, ptr, 0);
+#endif
                 break;
             }
         default:
