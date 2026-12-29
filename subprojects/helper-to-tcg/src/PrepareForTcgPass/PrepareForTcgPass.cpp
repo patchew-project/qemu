@@ -16,6 +16,9 @@
 //
 
 #include "PrepareForTcgPass.hpp"
+#include "MapDebugInfoAnalysis.hpp"
+#include "MapTcgGlobalAnalysis.hpp"
+#include "TransformGEPs.hpp"
 
 #include <llvm/ADT/PostOrderIterator.h>
 #include <llvm/ADT/SCCIterator.h>
@@ -160,5 +163,14 @@ PreservedAnalyses PrepareForTcgPass::run(Module &M,
     for (Function &F : M) {
         demotePhis(F);
     }
-    return PreservedAnalyses::none();
+    const auto &Mappings = MAM.getResult<MapTcgGlobalAnalysis>(M);
+    const auto &DebugInfo = MAM.getResult<MapDebugInfoAnalysis>(M);
+    for (Function &F : M) {
+        transformGEPs(M, F, Mappings.Globals, Mappings.TypeIndexMap, DebugInfo);
+    }
+    // The mapping table is unchanged, and the generated pseudo instructions
+    // refer to the type indices assigned by this analysis.
+    PreservedAnalyses PA;
+    PA.preserve<MapTcgGlobalAnalysis>();
+    return PA;
 }
