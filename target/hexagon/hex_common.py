@@ -34,6 +34,7 @@ overrides = {}  # tags with helper overrides
 idef_parser_enabled = {}  # tags enabled for idef-parser
 helper_to_tcg_manual = {}  # tags enabled for helper-to-tcg,
                            # which need to be called manually
+helper_to_tcg_enabled = {}  # tags enabled for helper-to-tcg
 
 
 def is_sysemu_tag(tag):
@@ -689,6 +690,10 @@ def is_helper_to_tcg_manual(tag):
     return tag in helper_to_tcg_manual
 
 
+def is_helper_to_tcg_enabled(tag):
+    return tag in helper_to_tcg_enabled
+
+
 def is_hvx_insn(tag):
     return "A_CVI" in attribdict[tag]
 
@@ -736,6 +741,13 @@ def read_helper_to_tcg_manual_file(name):
     with open(name, "r") as helper_to_tcg_manual_file:
         lines = helper_to_tcg_manual_file.read().strip().split("\n")
         helper_to_tcg_manual = set(lines)
+
+
+def read_helper_to_tcg_enabled_file(name):
+    global helper_to_tcg_enabled
+    with open(name, "r") as helper_to_tcg_enabled_file:
+        lines = helper_to_tcg_enabled_file.read().strip().split("\n")
+        helper_to_tcg_enabled = set(lines)
 
 
 def is_predicated(tag):
@@ -2286,6 +2298,8 @@ def parse_common_args(desc):
     parser.add_argument("--helper-to-tcg-manual",
                         help="file of instructions translated by helper-to-tcg"
                              ", which need to be called manually")
+    parser.add_argument("--helper-to-tcg-enabled",
+                        help="file of instructions translated by helper-to-tcg")
     args = parser.parse_args()
     read_semantics_file(args.semantics)
     read_overrides_file(args.overrides)
@@ -2296,6 +2310,8 @@ def parse_common_args(desc):
         read_idef_parser_enabled_file(args.idef_parser)
     if args.helper_to_tcg_manual:
         read_helper_to_tcg_manual_file(args.helper_to_tcg_manual)
+    if args.helper_to_tcg_enabled:
+        read_helper_to_tcg_enabled_file(args.helper_to_tcg_enabled)
     calculate_attribs()
     init_registers()
     return args

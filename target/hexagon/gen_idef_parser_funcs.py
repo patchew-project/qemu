@@ -62,6 +62,9 @@ def main():
             ## Skip instructions with overrides
             if hex_common.skip_qemu_helper(tag):
                 continue
+            ## Skip instructions translated by helper-to-tcg
+            if hex_common.is_helper_to_tcg_enabled(tag):
+                continue
             ## Skip the priv instructions
             if "A_PRIV" in hex_common.attribdict[tag]:
                 continue
