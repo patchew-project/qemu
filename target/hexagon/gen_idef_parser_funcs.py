@@ -44,17 +44,9 @@ import hex_common
 ## them are inputs ("in" prefix), while some others are outputs.
 ##
 def main():
-    parser = argparse.ArgumentParser(
+    args = hex_common.parse_common_args(
         "Emit instruction implementations that can be fed to idef-parser"
     )
-    parser.add_argument("semantics", help="semantics file")
-    parser.add_argument("overrides_hmx", help="HMX overrides file")
-    parser.add_argument("out", help="output file")
-    args = parser.parse_args()
-    hex_common.read_semantics_file(args.semantics)
-    hex_common.read_overrides_file(args.overrides_hmx)
-    hex_common.calculate_attribs()
-    hex_common.init_registers()
     tagregs = hex_common.get_tagregs()
     tagimms = hex_common.get_tagimms()
 
@@ -66,6 +58,9 @@ def main():
                 continue
             ## Skip instructions that explicitly request no idef-parser
             if "A_NO_IDEF_PARSER" in hex_common.attribdict[tag]:
+                continue
+            ## Skip instructions with overrides
+            if hex_common.skip_qemu_helper(tag):
                 continue
             ## Skip the priv instructions
             if "A_PRIV" in hex_common.attribdict[tag]:

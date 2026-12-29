@@ -885,7 +885,6 @@ static void gen_compare(TCGCond cond, TCGv res, TCGv arg1, TCGv arg2)
     tcg_gen_movcond_tl(cond, res, arg1, arg2, one, zero);
 }
 
-#ifndef CONFIG_HEXAGON_IDEF_PARSER
 static inline void gen_loop0r(DisasContext *ctx, TCGv RsV, int riV)
 {
     fIMMEXT(riV);
@@ -932,7 +931,6 @@ static inline void gen_comparei(TCGCond cond, TCGv res, TCGv arg1, int arg2)
 {
     gen_compare(cond, res, arg1, tcg_constant_tl(arg2));
 }
-#endif
 
 static void gen_cond_jumpr(DisasContext *ctx, TCGv dst_pc,
                            TCGCond cond, TCGv pred)
@@ -1111,7 +1109,6 @@ static void gen_cond_set_cfi(DisasContext *ctx, bool sense, TCGv pred,
     gen_set_label(skip);
 }
 
-#ifndef CONFIG_HEXAGON_IDEF_PARSER
 /* frame = ((LR << 32) | FP) ^ (FRAMEKEY << 32)) */
 static TCGv_i64 gen_frame_scramble(void)
 {
@@ -1121,7 +1118,6 @@ static TCGv_i64 gen_frame_scramble(void)
     tcg_gen_concat_i32_i64(frame, hex_gpr[HEX_REG_FP], tmp);
     return frame;
 }
-#endif
 
 /* frame ^= (int64_t)FRAMEKEY << 32 */
 static void gen_frame_unscramble(TCGv_i64 frame)
@@ -1152,7 +1148,6 @@ void gen_framecheck(DisasContext *ctx, TCGv_i32 addr, TCGv_i32 ea)
 #endif
 }
 
-#ifndef CONFIG_HEXAGON_IDEF_PARSER
 static void gen_allocframe(DisasContext *ctx, TCGv r29, int framesize)
 {
     TCGv r30 = get_result_gpr(ctx, HEX_REG_FP);
@@ -1175,7 +1170,6 @@ static void gen_deallocframe(DisasContext *ctx, TCGv_i64 r31_30, TCGv r30)
     tcg_gen_mov_i64(r31_30, frame);
     tcg_gen_addi_tl(r29, r30, 8);
 }
-#endif
 
 static void gen_return(DisasContext *ctx, TCGv_i64 dst, TCGv src)
 {
