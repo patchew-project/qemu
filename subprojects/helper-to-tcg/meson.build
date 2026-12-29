@@ -41,6 +41,7 @@ sources = [
     'src/LlvmCompat.cpp',
     'src/Pipeline.cpp',
     'src/MapAnnotationAnalysis.cpp',
+    'src/MapDebugInfoAnalysis.cpp',
     'src/PrepareForOptPass/PrepareForOptPass.cpp',
 ]
 
