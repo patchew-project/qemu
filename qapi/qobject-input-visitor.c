@@ -746,30 +746,40 @@ Visitor *qobject_input_visitor_new_keyval(QObject *obj)
     return &v->visitor;
 }
 
+QDict *qobject_input_parse_str(const char *str, const char *implied_key,
+                               bool *is_json, Error **errp)
+{
+    QObject *obj;
+    QDict *args;
+
+    *is_json = str[0] == '{';
+    if (!*is_json) {
+        return keyval_parse(str, implied_key, NULL, errp);
+    }
+
+    obj = qobject_from_json(str, errp);
+    if (!obj) {
+        return NULL;
+    }
+    args = qobject_to(QDict, obj);
+    assert(args);
+    return args;
+}
+
 Visitor *qobject_input_visitor_new_str(const char *str,
                                        const char *implied_key,
                                        Error **errp)
 {
-    bool is_json = str[0] == '{';
-    QObject *obj;
+    bool is_json;
     QDict *args;
     Visitor *v;
 
-    if (is_json) {
-        obj = qobject_from_json(str, errp);
-        if (!obj) {
-            return NULL;
-        }
-        args = qobject_to(QDict, obj);
-        assert(args);
-        v = qobject_input_visitor_new(QOBJECT(args));
-    } else {
-        args = keyval_parse(str, implied_key, NULL, errp);
-        if (!args) {
-            return NULL;
-        }
-        v = qobject_input_visitor_new_keyval(QOBJECT(args));
+    args = qobject_input_parse_str(str, implied_key, &is_json, errp);
+    if (!args) {
+        return NULL;
     }
+    v = is_json ? qobject_input_visitor_new(QOBJECT(args))
+                : qobject_input_visitor_new_keyval(QOBJECT(args));
     qobject_unref(args);
 
     return v;

@@ -68,6 +68,22 @@ Visitor *qobject_input_visitor_new(QObject *obj);
 Visitor *qobject_input_visitor_new_keyval(QObject *obj);
 
 /*
+ * Parse @str into a QDict.
+ *
+ * If @str looks like JSON, parse it as JSON, else as KEY=VALUE,...
+ * @implied_key applies to KEY=VALUE, and works as in keyval_parse().
+ * On failure, store an error through @errp and return NULL.
+ * On success, return the QDict, and store in *@is_json which syntax was
+ * used: visit the QDict with qobject_input_visitor_new() if it is true,
+ * else with qobject_input_visitor_new_keyval().
+ *
+ * This is for callers that need to modify the QDict before visiting it.
+ * Others should use qobject_input_visitor_new_str().
+ */
+QDict *qobject_input_parse_str(const char *str, const char *implied_key,
+                               bool *is_json, Error **errp);
+
+/*
  * Create a QObject input visitor for parsing @str.
  *
  * If @str looks like JSON, parse it as JSON, else as KEY=VALUE,...
