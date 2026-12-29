@@ -189,3 +189,11 @@ DEF_HELPER_2(tlbinvasid, void, env, i32)
 DEF_HELPER_2(hlx_copy_live_to_future, void, env, i32)
 DEF_HELPER_2(hlx_copy_live_to_tmp,    void, env, i32)
 DEF_HELPER_2(hlx_commit_reg,          void, env, i32)
+
+/*
+ * Include generated helper-to-tcg support helpers, but not during IR
+ * generation since they won't have been emitted at that point.
+ */
+#if defined(TARGET_HELPER_TO_TCG) && !defined(HELPER_TO_TCG_IR_GEN)
+# include "helper-to-tcg-support-helpers.h"
+#endif
