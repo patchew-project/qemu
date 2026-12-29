@@ -200,8 +200,10 @@ static bool balloon_stats_enabled(const VirtIOBalloon *s)
 static void balloon_stats_destroy_timer(VirtIOBalloon *s)
 {
     if (balloon_stats_enabled(s)) {
-        timer_free(s->stats_timer);
-        s->stats_timer = NULL;
+        if (s->stats_timer) {
+            timer_free(s->stats_timer);
+            s->stats_timer = NULL;
+        }
         s->stats_poll_interval = 0;
     }
 }
@@ -303,14 +305,22 @@ static void balloon_stats_set_poll_interval(Object *obj, Visitor *v,
     if (balloon_stats_enabled(s)) {
         /* timer interval change */
         s->stats_poll_interval = value;
-        balloon_stats_change_timer(s, value);
+        if (s->stats_timer) {
+            balloon_stats_change_timer(s, value);
+        }
+        return;
+    }
+
+    s->stats_poll_interval = value;
+    if (!DEVICE(s)->realized) {
         return;
     }
 
     /* create a new timer */
     g_assert(s->stats_timer == NULL);
-    s->stats_timer = timer_new_ms(QEMU_CLOCK_VIRTUAL, balloon_stats_poll_cb, s);
-    s->stats_poll_interval = value;
+    s->stats_timer = timer_new_ms_guarded(
+        QEMU_CLOCK_VIRTUAL, balloon_stats_poll_cb, s,
+        virtio_get_reentrancy_guard(VIRTIO_DEVICE(s)));
     balloon_stats_change_timer(s, 0);
 }
 
@@ -876,9 +886,10 @@ static void virtio_balloon_device_realize(DeviceState *dev, Error **errp)
         precopy_add_notifier(&s->free_page_hint_notify);
 
         object_ref(OBJECT(s->iothread));
-        s->free_page_bh = aio_bh_new_guarded(iothread_get_aio_context(s->iothread),
-                                             virtio_ballloon_get_free_page_hints, s,
-                                             &dev->mem_reentrancy_guard);
+        s->free_page_bh = aio_bh_new_guarded(
+            iothread_get_aio_context(s->iothread),
+            virtio_ballloon_get_free_page_hints, s,
+            virtio_get_reentrancy_guard(vdev));
     }
 
     if (virtio_has_feature(s->host_features, VIRTIO_BALLOON_F_REPORTING)) {
@@ -888,6 +899,12 @@ static void virtio_balloon_device_realize(DeviceState *dev, Error **errp)
 
     reset_stats(s);
     s->stats_last_update = 0;
+    if (balloon_stats_enabled(s) && !s->stats_timer) {
+        s->stats_timer = timer_new_ms_guarded(
+            QEMU_CLOCK_VIRTUAL, balloon_stats_poll_cb, s,
+            virtio_get_reentrancy_guard(vdev));
+        balloon_stats_change_timer(s, 0);
+    }
     qemu_register_resettable(OBJECT(dev));
 }
 
