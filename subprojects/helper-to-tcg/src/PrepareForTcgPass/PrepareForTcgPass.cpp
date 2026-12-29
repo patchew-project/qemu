@@ -16,6 +16,7 @@
 //
 
 #include "PrepareForTcgPass.hpp"
+#include "IdentityMap.hpp"
 #include "MapDebugInfoAnalysis.hpp"
 #include "MapTcgGlobalAnalysis.hpp"
 #include "TcgInstructionSelection.hpp"
@@ -170,6 +171,9 @@ PreservedAnalyses PrepareForTcgPass::run(Module &M,
         transformGEPs(M, F, Mappings.Globals, Mappings.TypeIndexMap, DebugInfo);
     }
     tcgInstructionSelection(M, MAM, VL);
+    for (Function &F : M) {
+        identityMap(M, F);
+    }
     // The mapping table is unchanged, and the generated pseudo instructions
     // refer to the type indices assigned by this analysis.
     PreservedAnalyses PA;
