@@ -4725,22 +4725,25 @@ static void virtio_register_types(void)
 
 type_init(virtio_register_types)
 
+MemReentrancyGuard *virtio_get_reentrancy_guard(VirtIODevice *vdev)
+{
+    DeviceState *transport = qdev_get_parent_bus(DEVICE(vdev))->parent;
+
+    return &transport->mem_reentrancy_guard;
+}
+
 QEMUBH *virtio_bh_new_guarded_full(DeviceState *dev,
                                    QEMUBHFunc *cb, void *opaque,
                                    const char *name)
 {
-    DeviceState *transport = qdev_get_parent_bus(dev)->parent;
-
     return qemu_bh_new_full(cb, opaque, name,
-                            &transport->mem_reentrancy_guard);
+                            virtio_get_reentrancy_guard(VIRTIO_DEVICE(dev)));
 }
 
 QEMUBH *virtio_bh_io_new_guarded_full(DeviceState *dev,
                                       QEMUBHFunc *cb, void *opaque,
                                       const char *name)
 {
-    DeviceState *transport = qdev_get_parent_bus(dev)->parent;
-
     return aio_bh_new_full(iohandler_get_aio_context(), cb, opaque, name,
-                           &transport->mem_reentrancy_guard);
+                           virtio_get_reentrancy_guard(VIRTIO_DEVICE(dev)));
 }

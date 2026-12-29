@@ -631,6 +631,30 @@ static inline QEMUTimer *timer_new_ms(QEMUClockType type, QEMUTimerCB *cb,
 }
 
 /**
+ * timer_new_ms_guarded:
+ * @type: the clock type to associate with the timer
+ * @cb: the callback to call when the timer expires
+ * @opaque: the opaque pointer to pass to the callback
+ * @guard: A guard set when entering @cb to prevent reentrancy into
+ * the device.
+ *
+ * Create a new timer with millisecond scale on the default timer list
+ * associated with the clock, guarded by @guard.
+ * See timer_new_full for details.
+ *
+ * The timer returned must be freed using timer_free().
+ *
+ * Returns: a pointer to the newly created timer
+ */
+static inline QEMUTimer *timer_new_ms_guarded(QEMUClockType type,
+                                              QEMUTimerCB *cb,
+                                              void *opaque,
+                                              MemReentrancyGuard *guard)
+{
+    return timer_new_full(NULL, type, SCALE_MS, 0, cb, opaque, guard);
+}
+
+/**
  * timer_deinit:
  * @ts: the timer to be de-initialised
  *

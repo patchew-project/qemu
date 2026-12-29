@@ -689,6 +689,8 @@ static inline bool virtio_device_disabled(VirtIODevice *vdev)
 bool virtio_legacy_allowed(VirtIODevice *vdev);
 bool virtio_legacy_check_disabled(VirtIODevice *vdev);
 
+MemReentrancyGuard *virtio_get_reentrancy_guard(VirtIODevice *vdev);
+
 QEMUBH *virtio_bh_new_guarded_full(DeviceState *dev,
                                    QEMUBHFunc *cb, void *opaque,
                                    const char *name);
