@@ -536,7 +536,6 @@ void HELPER(probe_pkt_scalar_hvx_stores)(CPUHexagonState *env, int mask)
     }
 }
 
-#ifndef CONFIG_HEXAGON_IDEF_PARSER
 /*
  * mem_noshuf
  * Section 5.5 of the Hexagon V67 Programmer's Reference Manual
@@ -544,6 +543,25 @@ void HELPER(probe_pkt_scalar_hvx_stores)(CPUHexagonState *env, int mask)
  * If the load is in slot 0 and there is a store in slot1 (that
  * wasn't cancelled), we have to do the store first.
  */
+#if defined(HELPER_TO_TCG_IR_GEN)
+/*
+ * During IR generation for helper-to-tcg, route check_noshuf() through the
+ * declaration of gen_check_noshuf() below.  This tells helper-to-tcg to
+ * keep the call intact and expect a function (see translate.h)
+ *
+ *   void gen_check_noshuf(DisasContext *ctx, uint32_t pkt_has_scalar_store_s1,
+ *                         uint32_t slot, TCGv vaddr, int size);
+ *
+ * to be present and callable by the emitted TCG code.
+ */
+QEMU_ANNOTATE("helper-to-tcg")
+QEMU_ANNOTATE("immediate: 0, 1, 3")
+QEMU_ANNOTATE("forward-context")
+void gen_check_noshuf(uint32_t pkt_has_scalar_store_s1,
+                      uint32_t slot, target_ulong vaddr, int size);
+#define check_noshuf(env, has_st1, slot, vaddr, size, ra) \
+    gen_check_noshuf(has_st1, slot, vaddr, size)
+#else
 static void check_noshuf(CPUHexagonState *env, bool pkt_has_scalar_store_s1,
                          uint32_t slot, target_ulong vaddr, int size,
                          uintptr_t ra)

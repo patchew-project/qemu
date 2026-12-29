@@ -160,6 +160,34 @@ intptr_t ctx_tmp_vreg_off(DisasContext *ctx, int regnum,
     return offset;
 }
 
+#if defined(TARGET_HELPER_TO_TCG) && !defined(HELPER_TO_TCG_IR_GEN)
+/*
+ * Runtime definition of gen_check_noshuf() used by helper-to-tcg.  Calls to
+ * this function are produced by CHECK_NOSHUF in macros.h.
+ */
+void gen_check_noshuf(DisasContext *ctx, uint32_t pkt_has_scalar_store_s1,
+                      uint32_t slot, TCGv vaddr, int size)
+{
+    if (slot == 0 && pkt_has_scalar_store_s1) {
+        bool processed = ctx->s1_store_processed;
+        probe_noshuf_load(vaddr, size, ctx->mem_idx);
+        process_store(ctx, 1);
+        /*
+         * For a predicated load in slot 0, helper-to-tcg will branch around
+         * this point when the predicate is false, meaning the store will not
+         * execute.  Reset s1_store_processed to force the store to execute at
+         * packet commit.  NOTE: this results in the value being stored twice,
+         * which is harmless and matches the behaviour of existing helper
+         * implementation.
+         */
+        g_assert(ctx->insn->slot == 0);
+        if (GET_ATTRIB(ctx->insn->opcode, A_CONDEXEC)) {
+            ctx->s1_store_processed = processed;
+        }
+    }
+}
+#endif
+
 void gen_precise_exception(int cause, uint32_t PC)
 {
     tcg_gen_movi_i32(hex_cause_code, cause);

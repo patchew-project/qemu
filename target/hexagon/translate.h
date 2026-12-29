@@ -460,4 +460,9 @@ FIELD(PROBE_PKT_SCALAR_HVX_STORES, MMU_IDX,        5, 2)
 
 void gen_framecheck(DisasContext *ctx, TCGv_i32 addr, TCGv_i32 ea);
 
+#if defined(TARGET_HELPER_TO_TCG) && !defined(HELPER_TO_TCG_IR_GEN)
+void gen_check_noshuf(DisasContext *ctx, uint32_t pkt_has_scalar_store_s1,
+                      uint32_t slot, TCGv vaddr, int size);
+#endif
+
 #endif
