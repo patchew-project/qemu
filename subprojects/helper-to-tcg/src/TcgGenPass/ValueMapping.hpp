@@ -102,3 +102,13 @@ llvm::Error propagateConstantExpressions(const LinearBlocks &Blocks,
                                          const DebugInfoMapTy &DebugInfo,
                                          const TcgGlobalMapTy &TcgGlobals,
                                          TempAllocationData &TAD, CEmitter &CE);
+
+// TCG register allocation pass over linearized `Blocks`, mapping `Value *`s to
+// `TcgV` for non-constant-expression types.
+//
+// Defined in MapTemporaries.cpp
+llvm::Error allocateTemporaries(const LinearBlocks &Blocks,
+                                const AnnotationMapTy &AnnotationMap,
+                                const DebugInfoMapTy &DebugInfo,
+                                const llvm::Type *RetTy,
+                                TempAllocationData &TAD);

@@ -178,6 +178,15 @@ static Expected<TranslatedFunction> translateFunction(
             Err) {
             return Err;
         }
+
+        // Make a backward pass over the IR and assign temporary `TcgV`s to
+        // non-constant expressions, attempt to reuse created temporaries.
+        // Mapped temporaries are stored in `TempAllocationData`.
+        if (auto Err = allocateTemporaries(Blocks, Annotations, DebugInfo,
+                                           F->getReturnType(), TAD);
+            Err) {
+            return Err;
+        }
     }
 
     SmallVector<TcgV, 4> CArgs;
