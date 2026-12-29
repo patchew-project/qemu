@@ -174,6 +174,11 @@ enum {
 #define TRB_TR_FRAMEID_MASK 0x7ff
 #define TRB_TR_SIA          (1<<31)
 
+/* Isoch Frame ID scheduling window in frames, xHCI 4.11.2.5 */
+#define XHCI_ISO_FRAMEID_WINDOW 895
+/* Late isoch TDs within this many frames are still executed */
+#define XHCI_ISO_LATE_FRAMES    32
+
 #define TRB_TR_DIR          (1<<16)
 
 #define TRB_CR_SLOTID_SHIFT     24
@@ -1770,7 +1775,11 @@ static void xhci_calc_intr_kick(XHCIState *xhci, XHCITransfer *xfer,
     xfer->mfindex_kick = MAX(asap, kick);
 }
 
-static void xhci_calc_iso_kick(XHCIState *xhci, XHCITransfer *xfer,
+/*
+ * Returns false if the TD's Frame ID has already passed and the TD must be
+ * skipped with a Missed Service Error instead of being scheduled.
+ */
+static bool xhci_calc_iso_kick(XHCIState *xhci, XHCITransfer *xfer,
                                XHCIEPContext *epctx, uint64_t mfindex)
 {
     if (xfer->trbs[0].control & TRB_TR_SIA) {
@@ -1782,13 +1791,38 @@ static void xhci_calc_iso_kick(XHCIState *xhci, XHCITransfer *xfer,
             xfer->mfindex_kick = asap;
         }
     } else {
-        xfer->mfindex_kick = ((xfer->trbs[0].control >> TRB_TR_FRAMEID_SHIFT)
-                              & TRB_TR_FRAMEID_MASK) << 3;
-        xfer->mfindex_kick |= mfindex & ~0x3fff;
-        if (xfer->mfindex_kick + 0x100 < mfindex) {
-            xfer->mfindex_kick += 0x4000;
+        /*
+         * Frame ID is MFINDEX bits 13:3.  Taking the distance modulo 2048
+         * frames handles the wrap without guessing the epoch.
+         */
+        uint32_t frame_id = (xfer->trbs[0].control >> TRB_TR_FRAMEID_SHIFT)
+                            & TRB_TR_FRAMEID_MASK;
+        uint64_t cur_frame = mfindex >> 3;
+        uint32_t ahead = (frame_id - cur_frame) & TRB_TR_FRAMEID_MASK;
+        uint32_t late = TRB_TR_FRAMEID_MASK + 1 - ahead;
+
+        if (ahead <= XHCI_ISO_FRAMEID_WINDOW) {
+            xfer->mfindex_kick = (cur_frame + ahead) << 3;
+        } else if (late <= XHCI_ISO_LATE_FRAMES) {
+            xfer->mfindex_kick = mfindex;
+        } else {
+            trace_usb_xhci_xfer_iso_missed(xfer, frame_id,
+                                           cur_frame & TRB_TR_FRAMEID_MASK,
+                                           late);
+            return false;
         }
     }
+    return true;
+}
+
+/* 4.10.3.2: the TD missed its service interval, skip it and tell the guest */
+static void xhci_xfer_missed_service(XHCITransfer *xfer)
+{
+    xfer->running_async = false;
+    xfer->running_retry = false;
+    xfer->complete = true;
+    xfer->status = CC_MISSED_SERVICE_ERROR;
+    xhci_xfer_report(xfer);
 }
 
 static void xhci_check_intr_iso_kick(XHCIState *xhci, XHCITransfer *xfer,
@@ -1839,7 +1873,10 @@ static int xhci_submit(XHCIState *xhci, XHCITransfer *xfer, XHCIEPContext *epctx
         xfer->iso_xfer = true;
         xfer->timed_xfer = true;
         mfindex = xhci_mfindex_get(xhci);
-        xhci_calc_iso_kick(xhci, xfer, epctx, mfindex);
+        if (!xhci_calc_iso_kick(xhci, xfer, epctx, mfindex)) {
+            xhci_xfer_missed_service(xfer);
+            return 0;
+        }
         xhci_check_intr_iso_kick(xhci, xfer, epctx, mfindex);
         if (xfer->running_retry) {
             return -1;
