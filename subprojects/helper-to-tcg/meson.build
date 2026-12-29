@@ -40,6 +40,7 @@ endif
 sources = [
     'src/LlvmCompat.cpp',
     'src/Pipeline.cpp',
+    'src/MapAnnotationAnalysis.cpp',
 ]
 
 clang = bindir / 'clang'
