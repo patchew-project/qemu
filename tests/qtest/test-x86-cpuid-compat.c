@@ -140,6 +140,36 @@ static uint32_t get_feature_word(QList *features, uint32_t eax, uint32_t ecx,
     return 0;
 }
 
+/* Check the realized CPU, excluding features filtered out by KVM. */
+static void test_kvm_cet_xss(void)
+{
+    g_autofree char *path = NULL;
+    QList *words;
+    uint32_t ecx, eax, xss;
+
+    if (!qtest_has_accel("kvm")) {
+        g_test_skip("KVM is not available");
+        return;
+    }
+
+    qtest_start("-accel kvm -S -cpu host,migratable=off");
+    path = get_cpu0_qom_path();
+    words = qobject_to(QList, qom_get(path, "feature-words"));
+    ecx = get_feature_word(words, 7, 0, "ECX");
+    eax = get_feature_word(words, 0xd, 1, "EAX");
+    xss = get_feature_word(words, 0xd, 1, "ECX");
+    qobject_unref(words);
+    qtest_end();
+
+    if (!(ecx & (1U << 7)) || !(eax & (1U << 3))) {
+        g_test_skip("Requires CET-SS and XSAVES");
+        return;
+    }
+
+    /* IA32_XSS bit 11 enumerates the user CET state. */
+    g_assert_cmphex(xss & (1U << 11), ==, 1U << 11);
+}
+
 static void test_feature_flag(const void *data)
 {
     const FeatureTestArgs *args = data;
@@ -413,6 +443,7 @@ int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL);
 
+    qtest_add_func("x86/cpuid/kvm/cet-xss", test_kvm_cet_xss);
     g_test_add_func("/x86/cpuid/parsing-plus-minus/subprocess",
                     test_plus_minus_subprocess);
     g_test_add_func("/x86/cpuid/parsing-plus-minus", test_plus_minus);
