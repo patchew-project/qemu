@@ -187,6 +187,15 @@ static Expected<TranslatedFunction> translateFunction(
             Err) {
             return Err;
         }
+
+        // At this point all `Value`s in the function have been mapped to either
+        // a temporary or a constant expression, with the exception of labels.
+        // Make a forward pass over the IR and emit the final TCG operations.
+        if (auto Err =
+                mapTcgOperations(Blocks, Annotations, TAD, TE, CE);
+            Err) {
+            return Err;
+        }
     }
 
     SmallVector<TcgV, 4> CArgs;

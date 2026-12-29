@@ -112,3 +112,11 @@ llvm::Error allocateTemporaries(const LinearBlocks &Blocks,
                                 const DebugInfoMapTy &DebugInfo,
                                 const llvm::Type *RetTy,
                                 TempAllocationData &TAD);
+
+// Pass over linearized `Blocks` emitting TCG code for each instruction.
+//
+// Defined MapTcgOperations.cpp
+llvm::Error mapTcgOperations(const LinearBlocks &Blocks,
+                             const AnnotationMapTy &AnnotationMap,
+                             const TempAllocationData &TAD, TcgEmitter &TE,
+                             CEmitter &CE);
