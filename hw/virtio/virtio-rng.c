@@ -221,8 +221,9 @@ static void virtio_rng_device_realize(DeviceState *dev, Error **errp)
 
     vrng->vq = virtio_add_queue(vdev, 8, handle_input);
     vrng->quota_remaining = vrng->conf.max_bytes;
-    vrng->rate_limit_timer = timer_new_ms(QEMU_CLOCK_VIRTUAL,
-                                               check_rate_limit, vrng);
+    vrng->rate_limit_timer = timer_new_ms_guarded(
+        QEMU_CLOCK_VIRTUAL, check_rate_limit, vrng,
+        virtio_get_reentrancy_guard(vdev));
     vrng->activate_timer = true;
 
     vrng->vmstate = qemu_add_vm_change_state_handler(virtio_rng_vm_state_change,

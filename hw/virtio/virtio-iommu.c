@@ -1450,8 +1450,9 @@ static void virtio_iommu_device_realize(DeviceState *dev, Error **errp)
     s->req_vq = virtio_add_queue(vdev, VIOMMU_DEFAULT_QUEUE_SIZE,
                              virtio_iommu_handle_command);
     s->event_vq = virtio_add_queue(vdev, VIOMMU_DEFAULT_QUEUE_SIZE, NULL);
-    s->cmd_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL_RT,
-                                virtio_iommu_handle_command_timer, s);
+    s->cmd_timer = timer_new_ns_guarded(QEMU_CLOCK_VIRTUAL_RT,
+                                        virtio_iommu_handle_command_timer, s,
+                                        virtio_get_reentrancy_guard(vdev));
 
     /*
      * config.bypass is needed to get initial address space early, such as
