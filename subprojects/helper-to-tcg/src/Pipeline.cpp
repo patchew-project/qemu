@@ -32,6 +32,7 @@
 #include <llvm/IRReader/IRReader.h>
 #include <llvm/InitializePasses.h>
 #include <llvm/Linker/Linker.h>
+#include <llvm/Pass.h>
 #include <llvm/PassRegistry.h>
 #include <llvm/Passes/PassBuilder.h>
 #include <llvm/Support/CommandLine.h>
@@ -191,6 +192,17 @@ int main(int argc, char **argv) {
     // Force `MapDebugInfoAnalysis` to run before any optimization passes can
     // discard debug info.
     MPM.addPass(RequireAnalysisPass<MapDebugInfoAnalysis, Module>());
+
+    //
+    // Run a -O2 optimization pass.  Prefer -O2 compared to -O3 as it's a
+    // smaller pipeline and tend to produces smaller code, which in TCG
+    // corresponds to smaller TBs.
+    //
+
+    // Optimization passes
+    MPM.addPass(PB.buildModuleSimplificationPipeline(OptimizationLevel::O2,
+                                                     ThinOrFullLTOPhase::None));
+    MPM.addPass(PB.buildModuleOptimizationPipeline(OptimizationLevel::O2, {}));
 
     return 0;
 }
