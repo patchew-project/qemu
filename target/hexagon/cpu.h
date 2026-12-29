@@ -206,7 +206,7 @@ typedef struct CPUArchState {
     target_ulong last_pc_dumped;
     target_ulong stack_start;
 
-    uint8_t slot_cancelled;
+    uint32_t slot_cancelled;
 
 #ifndef CONFIG_USER_ONLY
     /* Some system registers are per thread and some are global. */
