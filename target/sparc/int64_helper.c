@@ -92,6 +92,10 @@ void cpu_check_irqs(CPUSPARCState *env)
         return;
     }
     cs = env_cpu(env);
+    if (env->interrupt_index == TT_IVEC) {
+        env->interrupt_index = 0;
+        cpu_reset_interrupt(cs, CPU_INTERRUPT_HARD);
+    }
     /*
      * check if TM or SM in SOFTINT are set
      * setting these also causes interrupt 14
