@@ -32,6 +32,7 @@
 #include <llvm/IR/Instructions.h>
 #include <llvm/IR/Intrinsics.h>
 #include <llvm/IR/Module.h>
+#include <llvm/Transforms/Utils/Local.h>
 
 using namespace llvm;
 
@@ -194,5 +195,20 @@ PreservedAnalyses PrepareForOptPass::run(Module &M,
     auto &Annotations = MAM.getResult<MapAnnotationAnalysis>(M).Annotations;
     purgeUnusedFunctions(M, Annotations);
     replaceRetaddrWithUndef(M);
+    // Remove noinline function attributes automatically added by -O0, add
+    // alwaysinline attribute to functions with a struct return value as these
+    // can not be translated to TCG and we rely on inlining to hopefully get
+    // rid of them.  Structs could ideally be translated to either tinycode
+    // vectors or as "return-value arguments", but these don't mesh well with
+    // already existing helper prototypes.
+    for (Function &F : M) {
+        if (F.hasFnAttribute(Attribute::AttrKind::NoInline)) {
+            F.removeFnAttr(Attribute::AttrKind::NoInline);
+        }
+        if (F.getReturnType()->isStructTy()) {
+            F.addFnAttr(Attribute::AttrKind::AlwaysInline);
+        }
+    }
+
     return PreservedAnalyses::none();
 }
