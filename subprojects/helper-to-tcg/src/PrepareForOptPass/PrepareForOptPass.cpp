@@ -30,6 +30,7 @@
 #include <llvm/IR/Function.h>
 #include <llvm/IR/Instruction.h>
 #include <llvm/IR/Instructions.h>
+#include <llvm/IR/Intrinsics.h>
 #include <llvm/IR/Module.h>
 
 using namespace llvm;
@@ -148,10 +149,50 @@ static void purgeUnusedFunctions(Module &M, AnnotationMapTy &Annotations) {
     }
 }
 
+static void replaceRetaddrWithUndef(Module &M) {
+    // Replace uses of `llvm.returnaddress` with `undef`, and let optimizations
+    // remove it.  In helper functions, `llvm.returnaddress` usually comes from
+    // `GETPC()` which is needed to correctly recover execution after e.g. a
+    // faulting load, and has no equivalent in tinycode.
+    SmallVector<const Use *, 24> UsesToReplace;
+    // Since LLVM 23 `llvm.returnaddress` is overloaded on the address spaces of
+    // the returned pointer, look for all definitions.
+    for (Function &Retaddr : M) {
+        if (Retaddr.getIntrinsicID() != Intrinsic::returnaddress) {
+            continue;
+        }
+        // Loop over all calls to `llvm.returnaddress`
+        for (auto *CallUser : Retaddr.users()) {
+            auto *Call = dyn_cast<CallInst>(CallUser);
+            if (!Call) {
+                continue;
+            }
+            // Find all `ptrtoint` users of the llvm.returnaddress call, and
+            // append its uses to a list for later replacement.
+            for (auto *PtrToIntUser : Call->users()) {
+                auto *Cast = dyn_cast<PtrToIntInst>(PtrToIntUser);
+                if (!Cast) {
+                    continue;
+                }
+                for (const Use &U : Cast->uses()) {
+                    UsesToReplace.push_back(&U);
+                }
+            }
+        }
+    }
+
+    // Defer replacement to not invalidate iterators
+    for (const Use *U : UsesToReplace) {
+        auto *Undef = UndefValue::get((*U)->getType());
+        U->getUser()->setOperand(U->getOperandNo(), Undef);
+    }
+}
+
 PreservedAnalyses PrepareForOptPass::run(Module &M,
                                          ModuleAnalysisManager &MAM) {
     demangleFunctionNames(M);
     auto &Annotations = MAM.getResult<MapAnnotationAnalysis>(M).Annotations;
     purgeUnusedFunctions(M, Annotations);
+    replaceRetaddrWithUndef(M);
     return PreservedAnalyses::none();
 }
