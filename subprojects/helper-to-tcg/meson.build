@@ -38,6 +38,7 @@ if version_major < 18 or version_major > 23
 endif
 
 sources = [
+    'src/LlvmCompat.cpp',
 ]
 
 clang = bindir / 'clang'
