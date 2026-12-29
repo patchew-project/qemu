@@ -4676,7 +4676,12 @@ static abi_long do_ipc(CPUArchState *cpu_env,
                     break;
                 }
 
+#if defined(TARGET_SPARC)
+                /* sparc is special, see sparc_ipc() in kernel */
+                ret = do_msgrcv(first, (uintptr_t) tmp, second, fifth, third);
+#else
                 ret = do_msgrcv(first, tswapal(tmp->msgp), second, tswapal(tmp->msgtyp), third);
+#endif
 
                 unlock_user_struct(tmp, ptr, 0);
                 break;
