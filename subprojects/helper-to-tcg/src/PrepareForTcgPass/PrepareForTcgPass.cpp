@@ -17,14 +17,94 @@
 
 #include "PrepareForTcgPass.hpp"
 
+#include <llvm/ADT/PostOrderIterator.h>
+#include <llvm/ADT/SCCIterator.h>
+#include <llvm/ADT/SmallPtrSet.h>
 #include <llvm/ADT/SmallVector.h>
 #include <llvm/IR/Function.h>
+#include <llvm/IR/InstIterator.h>
 #include <llvm/IR/Instructions.h>
 #include <llvm/IR/Module.h>
 #include <llvm/Support/CommandLine.h>
 #include <llvm/Transforms/Utils/BasicBlockUtils.h>
 
 using namespace llvm;
+
+// Post-optimization, make another pass over the functions in the module and
+// drop anything unsupported by downstream part of the pipeline. Functions with
+// cycles are removed for three primary reasons:
+//
+//   * As a simplifying assumption for register allocation which occurs down
+//     the line, and;
+//
+//   * If a function contains cycles post-optimization neither unrolling or
+//     loop vectorization were deemed beneficial, and the function _might_ be
+//     better suited as a helper anyway.
+//
+//   * Translation of backedges as TCG branches (tcg_gen_br*()) proved slower
+//     than the helper counterpart.  Translation-time "for (...)" loops are
+//     still worthwhile but not something we handle currently.
+
+static bool hasSingleTerminatingReturn(Function &F) {
+    ReversePostOrderTraversal<Function *> RPOT(&F);
+    BasicBlock *Exit = nullptr;
+    BasicBlock *Last = nullptr;
+    for (BasicBlock *BB : RPOT) {
+        if (isa<ReturnInst>(BB->getTerminator())) {
+            if (Exit) {
+                return false;
+            }
+            Exit = BB;
+        }
+        Last = BB;
+    }
+    return Exit and Exit == Last;
+}
+
+static void removeUnsupportedFunctions(Module &M, ModuleAnalysisManager &MAM) {
+    SmallPtrSet<Function *, 16> FunctionsToRemove;
+    for (Function &F : M) {
+        if (F.isDeclaration()) {
+            continue;
+        }
+        // Drop functions with indirect calls, or vectors of pointers, these
+        // break TCG instruction selection and the backend.
+        for (Instruction &I : instructions(F)) {
+            auto *Call = dyn_cast<CallBase>(&I);
+            if (Call && !Call->getCalledFunction()) {
+                FunctionsToRemove.insert(&F);
+                break;
+            }
+            if (I.getType()->isPtrOrPtrVectorTy() and
+                I.getType()->isVectorTy()) {
+                FunctionsToRemove.insert(&F);
+                break;
+            }
+        }
+        // Previously we relied on `UnifyFunctionExitNodes` (which was dropped
+        // in LLVM 22) to guarantee a single terminating `return`, nowadays the
+        // default O2 pipeline does a good enough job and we only have to reject
+        // functions with multiple exits or a non-terminating-block exit.
+        if (!hasSingleTerminatingReturn(F)) {
+            FunctionsToRemove.insert(&F);
+            continue;
+        }
+        // Drop functions with cycles by iterating over all Strongly Connected
+        // Components (SCCs), a SCC implies the existence of loops if: it has
+        // more than one node, or; it has a self-edge.
+        for (auto It = scc_begin(&F); !It.isAtEnd(); ++It) {
+            if (It.hasCycle()) {
+                FunctionsToRemove.insert(&F);
+                break;
+            }
+        }
+    }
+
+    for (Function *F : FunctionsToRemove) {
+        F->setComdat(nullptr);
+        F->deleteBody();
+    }
+}
 
 // A `switch` instruction covering all values still has a default branch that is
 // just an empty block with a `unreachable`.  Drop the `unreachable` block.
@@ -58,5 +138,6 @@ PreservedAnalyses PrepareForTcgPass::run(Module &M,
     for (Function &F : M) {
         dropUnreachableSwitchDefaults(F);
     }
+    removeUnsupportedFunctions(M, MAM);
     return PreservedAnalyses::none();
 }
