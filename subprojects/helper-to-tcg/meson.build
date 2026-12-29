@@ -42,6 +42,7 @@ sources = [
     'src/Pipeline.cpp',
     'src/MapAnnotationAnalysis.cpp',
     'src/MapDebugInfoAnalysis.cpp',
+    'src/MapTcgGlobalAnalysis.cpp',
     'src/PrepareForOptPass/PrepareForOptPass.cpp',
     'src/PseudoInst.cpp',
 ]

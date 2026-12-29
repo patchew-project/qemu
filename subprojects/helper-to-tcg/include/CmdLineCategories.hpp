@@ -18,4 +18,5 @@
 #include <llvm/Support/CommandLine.h>
 
 extern llvm::cl::OptionCategory CatPipeline;
+extern llvm::cl::OptionCategory CatQemu;
 extern llvm::cl::OptionCategory CatVector;
