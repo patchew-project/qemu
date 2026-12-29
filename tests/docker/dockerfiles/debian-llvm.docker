@@ -1,0 +1,50 @@
+FROM docker.io/library/debian:13-slim
+
+RUN apt update && \
+    DEBIAN_FRONTEND=noninteractive apt install -yy eatmydata && \
+    DEBIAN_FRONTEND=noninteractive eatmydata \
+    apt install -y --no-install-recommends \
+        bison \
+        bzip2 \
+        ca-certificates \
+        flex \
+        gawk \
+        libfdt-dev \
+        libmpc-dev \
+        libmpfr-dev \
+        libglib2.0-dev \
+        libpixman-1-dev \
+        make \
+        ninja-build \
+        rsync \
+        pkgconf \
+        wget \
+        lsb-release \
+        gnupg \
+        meson \
+        python3-pip \
+        python3-setuptools \
+        python3-venv \
+        python3-wheel
+
+ENV DEF_TARGET_LIST=hexagon-linux-user
+
+# Debian 13 has LLVM 18 and 19 in its' repositories.
+RUN DEBIAN_FRONTEND=noninteractive eatmydata \
+    apt install -y --no-install-recommends \
+        clang-18 llvm-18-dev \
+        clang-19 llvm-19-dev
+
+# Use apt.llvm.org for LLVM 20+.
+RUN wget https://apt.llvm.org/llvm.sh && chmod +x llvm.sh
+RUN ./llvm.sh 20 all
+RUN ./llvm.sh 21 all
+RUN ./llvm.sh 22 all
+RUN ./llvm.sh 23 all
+
+ENV TOOLCHAIN_RELEASE=22.1.8
+ENV TOOLCHAIN_URL=https://artifacts.codelinaro.org/artifactory/codelinaro-toolchain-for-hexagon/${TOOLCHAIN_RELEASE}________/hexagon-debs-${TOOLCHAIN_RELEASE}________.tar.gz
+RUN mkdir -p /tmp/hexagon-debs && \
+    wget -qO- "$TOOLCHAIN_URL" | tar -xzC /tmp/hexagon-debs && \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y /tmp/hexagon-debs/*.deb && \
+    rm -rf /tmp/hexagon-debs
