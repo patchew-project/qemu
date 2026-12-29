@@ -2672,8 +2672,9 @@ static VirtioNetRscChain *virtio_net_rsc_lookup_chain(VirtIONet *n,
         chain->max_payload = VIRTIO_NET_MAX_IP6_PAYLOAD;
         chain->gso_type = VIRTIO_NET_HDR_GSO_TCPV6;
     }
-    chain->drain_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL,
-                                      virtio_net_rsc_purge, chain);
+    chain->drain_timer = timer_new_ns_guarded(
+        QEMU_CLOCK_VIRTUAL, virtio_net_rsc_purge, chain,
+        virtio_get_reentrancy_guard(VIRTIO_DEVICE(n)));
     memset(&chain->stat, 0, sizeof(chain->stat));
 
     QTAILQ_INIT(&chain->buffers);
@@ -3033,9 +3034,9 @@ static void virtio_net_add_queue(VirtIONet *n, int index)
         n->vqs[index].tx_vq =
             virtio_add_queue(vdev, n->net_conf.tx_queue_size,
                              virtio_net_handle_tx_timer);
-        n->vqs[index].tx_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL,
-                                              virtio_net_tx_timer,
-                                              &n->vqs[index]);
+        n->vqs[index].tx_timer = timer_new_ns_guarded(
+            QEMU_CLOCK_VIRTUAL, virtio_net_tx_timer, &n->vqs[index],
+            virtio_get_reentrancy_guard(vdev));
     } else {
         n->vqs[index].tx_vq =
             virtio_add_queue(vdev, n->net_conf.tx_queue_size,
@@ -4130,11 +4131,11 @@ static void virtio_net_device_realize(DeviceState *dev, Error **errp)
          */
         n->nic = qemu_new_nic(&net_virtio_info, &n->nic_conf,
                               n->netclient_type, n->netclient_name,
-                              &dev->mem_reentrancy_guard, n);
+                              virtio_get_reentrancy_guard(vdev), n);
     } else {
         n->nic = qemu_new_nic(&net_virtio_info, &n->nic_conf,
                               object_get_typename(OBJECT(dev)), dev->id,
-                              &dev->mem_reentrancy_guard, n);
+                              virtio_get_reentrancy_guard(vdev), n);
     }
 
     for (i = 0; i < n->max_queue_pairs; i++) {
