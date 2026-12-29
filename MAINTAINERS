@@ -4850,3 +4850,11 @@ Machine development tool
 M: Maksim Davydov <davydov-max@yandex-team.ru>
 S: Supported
 F: scripts/compare-machine-types.py
+
+helper-to-tcg
+M: Alessandro Di Federico <ale@rev.ng>
+M: Anton Johansson <anjo@rev.ng>
+S: Supported
+F: subprojects/helper-to-tcg
+F: tests/docker/dockerfiles/debian-llvm.docker
+F: tests/docker/test-helper-to-tcg
