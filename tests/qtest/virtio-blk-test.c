@@ -10,6 +10,7 @@
 
 #include "qemu/osdep.h"
 #include "libqtest-single.h"
+#include "qobject/qdict.h"
 #include "qemu/bswap.h"
 #include "qemu/module.h"
 #include "standard-headers/linux/virtio_blk.h"
@@ -865,6 +866,192 @@ static void get_id_serial_short_trunc(void *obj, void *data,
     qvirtqueue_cleanup(blk_if->vdev->bus, vq, t_alloc);
 }
 
+static void *virtio_blk_migration_setup(GString *cmd_line, void *arg)
+{
+    g_string_append(cmd_line,
+                    " -drive if=none,id=drive0,file=null-co://,"
+                    "file.read-zeroes=on,format=raw ");
+    return arg;
+}
+
+static bool file_contains(const char *path, const char *needle)
+{
+    gchar *contents = NULL;
+    bool found;
+
+    if (!g_file_get_contents(path, &contents, NULL, NULL)) {
+        return false;
+    }
+    found = strstr(contents, needle) != NULL;
+    g_free(contents);
+    return found;
+}
+
+static void wait_for_migration_status(QTestState *s, const char *want,
+                                      const char *alt)
+{
+    char last[64] = "(none)";
+    int i;
+
+    for (i = 0; i < 300; i++) {
+        QDict *rsp = qtest_qmp(s, "{\"execute\": \"query-migrate\"}");
+        QDict *ret = qdict_get_qdict(rsp, "return");
+        const char *status = ret ? qdict_get_try_str(ret, "status") : NULL;
+
+        if (!g_strcmp0(status, want) ||
+            (alt && !g_strcmp0(status, alt))) {
+            qobject_unref(rsp);
+            return;
+        }
+        if (status) {
+            g_strlcpy(last, status, sizeof(last));
+        } else {
+            g_strlcpy(last, "(no status)", sizeof(last));
+        }
+        qobject_unref(rsp);
+        g_usleep(100 * 1000);
+    }
+    g_test_message("timed out waiting for %s, last status %s", want, last);
+    g_assert_not_reached();
+}
+
+/*
+ * Migrate a virtio-blk-pci device to a destination whose
+ * logical_block_size is either identical (mismatch == false) or 4096
+ * instead of 512 (mismatch == true).  The latter must fail the load
+ * with the block size diagnostic.
+ */
+static void test_migrate_block_size(void *obj, bool mismatch,
+                                    QGuestAllocator *t_alloc)
+{
+    QVirtioBlkPCI *blk = obj;
+    QVirtioPCIDevice *pdev = &blk->pci_vdev;
+    QVirtioDevice *dev = &pdev->vdev;
+    const char *src_cmd = qos_get_current_command_line();
+    const char *needle = "logical_block_size=512";
+    const char *pos;
+    g_autofree gchar *tmpfs = NULL;
+    g_autofree gchar *mig_path = NULL;
+    g_autofree gchar *uri = NULL;
+    g_autofree gchar *dst_cmd = NULL;
+    g_autofree gchar *dst_args = NULL;
+    QTestState *to;
+    QDict *rsp;
+    uint64_t features;
+    uint32_t blk_size;
+    GError *err = NULL;
+    int i;
+#ifndef _WIN32
+    g_autofree gchar *dst_log = NULL;
+    g_autofree gchar *dst_bin = NULL;
+    g_autofree gchar *saved_bin = NULL;
+#endif
+
+    features = qvirtio_get_features(dev);
+    g_assert_true(features & (1ULL << VIRTIO_BLK_F_BLK_SIZE));
+    g_assert_true(features & (1ULL << VIRTIO_F_VERSION_1));
+    features &= ~(QVIRTIO_F_BAD_FEATURE | (1u << VIRTIO_BLK_F_SCSI));
+    qvirtio_set_features(dev, features);
+
+    /*
+     * Read blk_size once.  This materializes the source config, as a
+     * guest driver probe would, so the migrated config carries 512.
+     */
+    blk_size = qvirtio_config_readl(dev,
+                    offsetof(struct virtio_blk_config, blk_size));
+    g_assert_cmpuint(blk_size, ==, 512);
+
+    tmpfs = g_dir_make_tmp("virtio-blk-migrate-XXXXXX", &err);
+    g_assert_no_error(err);
+    g_assert_nonnull(tmpfs);
+    mig_path = g_strdup_printf("%s/socket.mig", tmpfs);
+    uri = g_strdup_printf("unix:%s", mig_path);
+
+    pos = strstr(src_cmd, needle);
+    g_assert_nonnull(pos);
+    if (mismatch) {
+        dst_cmd = g_strdup_printf("%.*slogical_block_size=4096,physical_block_size=4096%s",
+                                  (int)(pos - src_cmd), src_cmd,
+                                  pos + strlen(needle));
+    } else {
+        dst_cmd = g_strdup(src_cmd);
+    }
+    dst_args = g_strdup_printf("%s%s -incoming %s", dst_cmd,
+                               strstr(dst_cmd, "id=drive0") ? "" :
+                               " -drive if=none,id=drive0,"
+                               "file=null-co://,"
+                               "file.read-zeroes=on,format=raw",
+                               uri);
+
+#ifndef _WIN32
+    /*
+     * libqtest does not capture QEMU stderr and spawns QEMU through a
+     * shell on POSIX, so redirect the destination stderr to a file to
+     * check the error_report() diagnostic.  Windows uses CreateProcess,
+     * where this redirection is unavailable; the migration status check
+     * below still runs there.
+     */
+    saved_bin = g_strdup(g_getenv("QTEST_QEMU_BINARY"));
+    dst_log = g_strdup_printf("%s/destination.stderr", tmpfs);
+    dst_bin = g_strdup_printf("%s 2>%s", qtest_qemu_binary(NULL), dst_log);
+    g_setenv("QTEST_QEMU_BINARY", dst_bin, TRUE);
+#endif
+    to = qtest_init(dst_args);
+#ifndef _WIN32
+    g_setenv("QTEST_QEMU_BINARY", saved_bin, TRUE);
+#endif
+
+    if (mismatch) {
+        /* The destination exits after rejecting the migration stream. */
+        qtest_set_expected_status(to, 1);
+    }
+
+    rsp = qtest_qmp(global_qtest,
+                    "{\"execute\": \"migrate\", \"arguments\": "
+                    "{\"uri\": %s}}", uri);
+    g_assert(qdict_haskey(rsp, "return"));
+    qobject_unref(rsp);
+
+    /*
+     * A destination post_load failure does not revert the source precopy
+     * status; the authoritative evidence is the destination log and its
+     * exit status below.  Accept either terminal status on the source.
+     */
+    wait_for_migration_status(global_qtest, "completed",
+                              mismatch ? "failed" : NULL);
+
+    if (mismatch) {
+#ifndef _WIN32
+        for (i = 0; i < 50; i++) {
+            if (file_contains(dst_log, "virtio-blk: source logical block "
+                              "size 512 differs from destination 4096")) {
+                break;
+            }
+            g_usleep(100 * 1000);
+        }
+        g_assert_cmpint(i, <, 50);
+#endif
+    } else {
+        qtest_qmp_eventwait(to, "RESUME");
+    }
+
+    qtest_quit(to);
+    g_unlink(mig_path);
+    g_rmdir(tmpfs);
+}
+
+static void test_migrate_block_size_mismatch(void *obj, void *data,
+                                             QGuestAllocator *t_alloc)
+{
+    test_migrate_block_size(obj, true, t_alloc);
+}
+
+static void test_migrate_block_size_same(void *obj, void *data,
+                                         QGuestAllocator *t_alloc)
+{
+    test_migrate_block_size(obj, false, t_alloc);
+}
+
 static void *virtio_blk_test_setup(GString *cmd_line, void *arg)
 {
     char *tmp_path = drive_create();
@@ -898,6 +1085,18 @@ static void register_virtio_blk_test(void)
     qos_add_test("hotplug", "virtio-blk-pci", pci_hotplug, &opts);
 
     /* serial number tests */
+    {
+        QOSGraphTestOptions mig_opts = {
+            .before = virtio_blk_migration_setup,
+            .edge.extra_device_opts = "logical_block_size=512",
+        };
+
+        qos_add_test("migrate/block-size-mismatch", "virtio-blk-pci",
+                     test_migrate_block_size_mismatch, &mig_opts);
+        qos_add_test("migrate/block-size-same", "virtio-blk-pci",
+                     test_migrate_block_size_same, &mig_opts);
+    }
+
     opts.edge.extra_device_opts = "serial=abc";
     qos_add_test("get_id/serial_short", "virtio-blk",
                  get_id_serial_short, &opts);

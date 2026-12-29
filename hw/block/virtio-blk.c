@@ -1479,6 +1479,55 @@ static void virtio_blk_save_device(VirtIODevice *vdev, QEMUFile *f)
     qemu_put_sbyte(f, 0);
 }
 
+static int virtio_blk_check_migrated_config(VirtIOBlock *s)
+{
+    VirtIODevice *vdev = VIRTIO_DEVICE(s);
+    const struct virtio_blk_config *blkcfg =
+        (const struct virtio_blk_config *)vdev->config;
+    uint32_t src_blk_size;
+
+    /*
+     * Without VIRTIO_BLK_F_BLK_SIZE the guest assumes 512-byte logical
+     * blocks and never reads blk_size.  Nothing was cached in the guest,
+     * so this narrow check has nothing to validate.
+     */
+    if (!virtio_vdev_has_feature(vdev, VIRTIO_BLK_F_BLK_SIZE)) {
+        return 0;
+    }
+
+    src_blk_size = virtio_ldl_p(vdev, &blkcfg->blk_size);
+    if (src_blk_size == 0) {
+        /*
+         * The source never materialized its config (the guest did not read
+         * it), so it cannot have cached a block size.  Do not reject.
+         */
+        return 0;
+    }
+
+    if (src_blk_size != s->conf.conf.logical_block_size) {
+        error_report("virtio-blk: source logical block size %" PRIu32
+                     " differs from destination %u",
+                     src_blk_size, s->conf.conf.logical_block_size);
+        return -EINVAL;
+    }
+
+    if (virtio_vdev_has_feature(vdev, VIRTIO_BLK_F_TOPOLOGY) &&
+        blkcfg->physical_block_exp != get_physical_block_exp(&s->conf.conf)) {
+        error_report("virtio-blk: source physical block exponent %u differs "
+                     "from destination %u", blkcfg->physical_block_exp,
+                     get_physical_block_exp(&s->conf.conf));
+        return -EINVAL;
+    }
+
+    return 0;
+}
+
+static int virtio_blk_post_load(void *opaque, int version_id)
+{
+    (void)version_id;
+    return virtio_blk_check_migrated_config(VIRTIO_BLK(opaque));
+}
+
 static int virtio_blk_load_device(VirtIODevice *vdev, QEMUFile *f,
                                   int version_id)
 {
@@ -2044,6 +2093,7 @@ static const VMStateDescription vmstate_virtio_blk = {
     .name = "virtio-blk",
     .minimum_version_id = 2,
     .version_id = 2,
+    .post_load = virtio_blk_post_load,
     .fields = (const VMStateField[]) {
         VMSTATE_VIRTIO_DEVICE,
         VMSTATE_END_OF_LIST()
