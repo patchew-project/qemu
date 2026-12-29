@@ -15,6 +15,7 @@
 //  along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 
+#include "HelperName.hpp"
 #include "LlvmCompat.hpp"
 #include "MapAnnotationAnalysis.hpp"
 #include "PrepareForOptPass.hpp"
@@ -46,6 +47,13 @@
 using namespace llvm;
 
 cl::OptionCategory CatPipeline("Pipeline Options");
+
+cl::opt<std::string>
+    HelperPrefix("helper-prefix",
+                 cl::desc("Prefix of target helper names, e.g. "
+                          "\"target_hexagon_\" for "
+                          "\"target_hexagon_helper_A2_add\""),
+                 cl::init(""), cl::cat(CatPipeline));
 
 static cl::opt<std::string> InputFile(cl::Positional,
                                       cl::desc("[input LLVM module]"),
