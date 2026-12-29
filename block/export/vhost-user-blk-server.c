@@ -38,15 +38,22 @@ typedef struct {
     VuServer vu_server;
     VirtioBlkHandler handler;
     QIOChannelSocket *sioc;
+    /* to know which queue is stopping */
+    VuVirtq *stopping_vq;
     struct virtio_blk_config blkcfg;
 } VuBlkExport;
 
 static void vu_blk_req_complete(VuBlkReq *req, size_t in_len)
 {
     VuDev *vu_dev = &req->server->vu_dev;
+    VuServer *server = req->server;
+    VuBlkExport *vexp = container_of(server, VuBlkExport, vu_server);
 
     vu_queue_push(vu_dev, req->vq, &req->elem, in_len);
     vu_queue_notify(vu_dev, req->vq);
+    if (!req->vq->inuse && req->vq == vexp->stopping_vq) {
+        aio_co_wake(server->co_trip);
+    }
 
     free(req);
 }
@@ -107,11 +114,18 @@ static void vu_blk_process_vq(VuDev *vu_dev, int idx)
 static void vu_blk_queue_set_started(VuDev *vu_dev, int idx, bool started)
 {
     VuVirtq *vq;
+    VuServer *server = container_of(vu_dev, VuServer, vu_dev);
+    VuBlkExport *vexp = container_of(server, VuBlkExport, vu_server);
 
     assert(vu_dev);
 
     vq = vu_get_queue(vu_dev, idx);
     vu_set_queue_handler(vu_dev, vq, started ? vu_blk_process_vq : NULL);
+    if (!started && vq->inuse) {
+        vexp->stopping_vq = vq;
+        qemu_coroutine_yield();
+        vexp->stopping_vq = NULL;
+    }
 }
 
 static uint64_t vu_blk_get_features(VuDev *dev)
