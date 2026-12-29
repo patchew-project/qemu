@@ -2189,7 +2189,16 @@ void HELPER(mxclracc)(CPUHexagonState *env)
     }
 }
 
+/*
+ * FIXME: helper-only builds are currently broken since helpers with
+ * self-assignment are produced for HMX, clang complains.
+ */
+#pragma GCC diagnostic push
+#ifdef __clang__
+#pragma GCC diagnostic ignored "-Wself-assign"
+#endif
 #include "helper_funcs_generated.c.inc"
+#pragma GCC diagnostic pop
 
 #define DO_ABSDIFF(NAME, TYPE, UTYPE) \
 void HELPER(NAME)(void *vd, void *vn, void *vm, uint32_t desc) \
