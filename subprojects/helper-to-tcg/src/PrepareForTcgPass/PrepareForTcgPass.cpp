@@ -17,11 +17,46 @@
 
 #include "PrepareForTcgPass.hpp"
 
+#include <llvm/ADT/SmallVector.h>
+#include <llvm/IR/Function.h>
+#include <llvm/IR/Instructions.h>
+#include <llvm/IR/Module.h>
 #include <llvm/Support/CommandLine.h>
+#include <llvm/Transforms/Utils/BasicBlockUtils.h>
 
 using namespace llvm;
 
+// A `switch` instruction covering all values still has a default branch that is
+// just an empty block with a `unreachable`.  Drop the `unreachable` block.
+static void dropUnreachableSwitchDefaults(Function &F) {
+    SmallVector<BasicBlock *, 4> DeadBlocks;
+    for (BasicBlock &BB : F) {
+        auto *Switch = dyn_cast<SwitchInst>(BB.getTerminator());
+        if (!Switch or Switch->getNumCases() == 0) {
+            continue;
+        }
+        // NOTE: SwitchInst::defaultDestUnreachable() was added in LLVM 21, just
+        // do it manually.
+        auto *Default = Switch->getDefaultDest();
+        if (!isa<UnreachableInst>(Default->getFirstNonPHIOrDbg())) {
+            continue;
+        }
+        auto LastCase = std::prev(Switch->case_end());
+        Switch->setDefaultDest(LastCase->getCaseSuccessor());
+        Switch->removeCase(LastCase);
+        if (pred_empty(Default)) {
+            DeadBlocks.push_back(Default);
+        }
+    }
+    for (BasicBlock *BB : DeadBlocks) {
+        DeleteDeadBlock(BB);
+    }
+}
+
 PreservedAnalyses PrepareForTcgPass::run(Module &M,
                                          ModuleAnalysisManager &MAM) {
+    for (Function &F : M) {
+        dropUnreachableSwitchDefaults(F);
+    }
     return PreservedAnalyses::none();
 }
