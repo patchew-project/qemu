@@ -15,11 +15,13 @@
 //  along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 
+#include "Error.hpp"
 #include "HelperName.hpp"
 #include "LlvmCompat.hpp"
 #include "MapAnnotationAnalysis.hpp"
 #include "MapDebugInfoAnalysis.hpp"
 #include "PrepareForOptPass.hpp"
+#include "VectorLayout.hpp"
 
 #include <llvm/Analysis/AliasAnalysis.h>
 #include <llvm/Analysis/CGSCCPassManager.h>
@@ -37,7 +39,9 @@
 #include <llvm/Passes/PassBuilder.h>
 #include <llvm/Support/CommandLine.h>
 #include <llvm/Support/Debug.h>
+#include <llvm/Support/FormatVariadic.h>
 #include <llvm/Support/InitLLVM.h>
+#include <llvm/Support/MathExtras.h>
 #include <llvm/Support/SourceMgr.h>
 #include <llvm/Support/TargetSelect.h>
 #include <llvm/Target/TargetMachine.h>
@@ -49,6 +53,7 @@
 using namespace llvm;
 
 cl::OptionCategory CatPipeline("Pipeline Options");
+cl::OptionCategory CatVector("Vector Layout Options");
 
 cl::opt<std::string>
     HelperPrefix("helper-prefix",
@@ -70,6 +75,27 @@ static cl::opt<std::string>
               cl::desc("Enable debug logging for a specific pass"),
               cl::init(""), cl::cat(CatPipeline));
 #endif
+
+static llvm::cl::opt<bool> VecForceBigEndian(
+    "vec-force-big-endian",
+    cl::desc("Force emission of vector operations as if on a big-endian host."),
+    cl::init(false), cl::cat(CatVector));
+
+static llvm::cl::opt<size_t>
+    VecBlockBytes("vec-block-bytes",
+                  cl::desc("Sets the size of the host-endian blocks vector "
+                           "used to represent target vectors."),
+                  cl::init(64), cl::cat(CatVector));
+
+static llvm::cl::opt<LanePreference> VecLane0(
+    "vec-lane-0",
+    cl::desc("Set whether lane 0 is treated as the high- or low-end "
+             "bytes of the vector blocks ([most|least]-significant)."),
+    cl::values(clEnumVal(LeastSignificant,
+                         "Vector lane 0 is in the least-significant bytes"),
+               clEnumVal(MostSignificant,
+                         "Vector lane 0 is in the most-significant bytes")),
+    cl::init(LeastSignificant), cl::cat(CatVector));
 
 // Define a TargetTransformInfo (TTI) subclass, this allows for overriding
 // common per-llvm-target information expected by other LLVM passes, such
@@ -111,7 +137,7 @@ class TcgTTI : public BasicTTIImplBase<TcgTTI> {
 
 int main(int argc, char **argv) {
     InitLLVM X(argc, argv);
-    cl::HideUnrelatedOptions(CatPipeline);
+    cl::HideUnrelatedOptions({&CatPipeline, &CatVector});
 
     InitializeAllTargets();
     InitializeAllTargetMCs();
@@ -137,9 +163,24 @@ int main(int argc, char **argv) {
     }
 #endif
 
+    if (!isPowerOf2_32(VecBlockBytes) or VecBlockBytes < 8) {
+        compat::reportFatalUsageError(mkError(
+            formatv("--{0} must be a power-of-two and at least 8 bytes.",
+                    VecBlockBytes.ArgStr)
+                .str()));
+    }
+
     LLVMContext Context;
     SMDiagnostic Err;
     std::unique_ptr<Module> M = parseIRFile(InputFile, Err, Context);
+
+    // After we have a module we can get the data layout and determine host
+    // endianness.
+    VectorLayout VL = {
+        .HostBigEndian = VecForceBigEndian or M->getDataLayout().isBigEndian(),
+        .Lane0 = VecLane0,
+        .BlockBytes = VecBlockBytes,
+    };
 
     // Create a new TargetMachine to represent a TCG target,
     // we use x86_64 as a base and derive from that using a
