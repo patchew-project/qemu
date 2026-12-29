@@ -113,7 +113,7 @@ bool cpu_loongarch_hw_interrupts_pending(const CPULoongArchState *env)
     pending = FIELD_EX64(sys->CSR_ESTAT, CSR_ESTAT, IS);
     status  = FIELD_EX64(sys->CSR_ECFG, CSR_ECFG, LIE);
 
-    return (pending & status) != 0;
+    return ((pending & status) | (pending & R_CSR_ESTAT_MSGINT_MASK)) != 0;
 }
 #endif
 
