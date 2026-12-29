@@ -223,9 +223,12 @@ void tcg_gen_gvec_3_ool(uint32_t dofs, uint32_t aofs, uint32_t bofs,
 }
 
 /* Generate a call to a gvec-style helper with four vector operands.  */
-void tcg_gen_gvec_4_ool(uint32_t dofs, uint32_t aofs, uint32_t bofs,
-                        uint32_t cofs, uint32_t oprsz, uint32_t maxsz,
-                        int32_t data, gen_helper_gvec_4 *fn)
+static void expand_4_ool(TCGv_ptr dbase, uint32_t dofs,
+                         TCGv_ptr abase, uint32_t aofs,
+                         TCGv_ptr bbase, uint32_t bofs,
+                         TCGv_ptr cbase, uint32_t cofs,
+                         uint32_t oprsz, uint32_t maxsz,
+                         int32_t data, gen_helper_gvec_4 *fn)
 {
     TCGv_ptr a0, a1, a2, a3;
     TCGv_i32 desc = tcg_constant_i32(simd_desc(oprsz, maxsz, data));
@@ -235,10 +238,10 @@ void tcg_gen_gvec_4_ool(uint32_t dofs, uint32_t aofs, uint32_t bofs,
     a2 = tcg_temp_ebb_new_ptr();
     a3 = tcg_temp_ebb_new_ptr();
 
-    tcg_gen_addi_ptr(a0, tcg_env, dofs);
-    tcg_gen_addi_ptr(a1, tcg_env, aofs);
-    tcg_gen_addi_ptr(a2, tcg_env, bofs);
-    tcg_gen_addi_ptr(a3, tcg_env, cofs);
+    tcg_gen_addi_ptr(a0, dbase, dofs);
+    tcg_gen_addi_ptr(a1, abase, aofs);
+    tcg_gen_addi_ptr(a2, bbase, bofs);
+    tcg_gen_addi_ptr(a3, cbase, cofs);
 
     fn(a0, a1, a2, a3, desc);
 
@@ -246,6 +249,14 @@ void tcg_gen_gvec_4_ool(uint32_t dofs, uint32_t aofs, uint32_t bofs,
     tcg_temp_free_ptr(a1);
     tcg_temp_free_ptr(a2);
     tcg_temp_free_ptr(a3);
+}
+
+void tcg_gen_gvec_4_ool(uint32_t dofs, uint32_t aofs, uint32_t bofs,
+                        uint32_t cofs, uint32_t oprsz, uint32_t maxsz,
+                        int32_t data, gen_helper_gvec_4 *fn)
+{
+    expand_4_ool(tcg_env, dofs, tcg_env, aofs, tcg_env, bofs, tcg_env, cofs,
+                 oprsz, maxsz, data, fn);
 }
 
 /* Generate a call to a gvec-style helper with five vector operands.  */
@@ -827,8 +838,11 @@ static void expand_3i_i32(uint32_t dofs, uint32_t aofs, uint32_t bofs,
 }
 
 /* Expand OPSZ bytes worth of three-operand operations using i32 elements.  */
-static void expand_4_i32(uint32_t dofs, uint32_t aofs, uint32_t bofs,
-                         uint32_t cofs, uint32_t oprsz, bool write_aofs,
+static void expand_4_i32(TCGv_ptr dbase, uint32_t dofs,
+                         TCGv_ptr abase, uint32_t aofs,
+                         TCGv_ptr bbase, uint32_t bofs,
+                         TCGv_ptr cbase, uint32_t cofs,
+                         uint32_t oprsz, bool write_aofs,
                          void (*fni)(TCGv_i32, TCGv_i32, TCGv_i32, TCGv_i32))
 {
     TCGv_i32 t0 = tcg_temp_new_i32();
@@ -838,13 +852,13 @@ static void expand_4_i32(uint32_t dofs, uint32_t aofs, uint32_t bofs,
     uint32_t i;
 
     for (i = 0; i < oprsz; i += 4) {
-        tcg_gen_ld_i32(t1, tcg_env, aofs + i);
-        tcg_gen_ld_i32(t2, tcg_env, bofs + i);
-        tcg_gen_ld_i32(t3, tcg_env, cofs + i);
+        tcg_gen_ld_i32(t1, abase, aofs + i);
+        tcg_gen_ld_i32(t2, bbase, bofs + i);
+        tcg_gen_ld_i32(t3, cbase, cofs + i);
         fni(t0, t1, t2, t3);
-        tcg_gen_st_i32(t0, tcg_env, dofs + i);
+        tcg_gen_st_i32(t0, dbase, dofs + i);
         if (write_aofs) {
-            tcg_gen_st_i32(t1, tcg_env, aofs + i);
+            tcg_gen_st_i32(t1, abase, aofs + i);
         }
     }
     tcg_temp_free_i32(t3);
@@ -995,8 +1009,11 @@ static void expand_3i_i64(uint32_t dofs, uint32_t aofs, uint32_t bofs,
 }
 
 /* Expand OPSZ bytes worth of three-operand operations using i64 elements.  */
-static void expand_4_i64(uint32_t dofs, uint32_t aofs, uint32_t bofs,
-                         uint32_t cofs, uint32_t oprsz, bool write_aofs,
+static void expand_4_i64(TCGv_ptr dbase, uint32_t dofs,
+                         TCGv_ptr abase, uint32_t aofs,
+                         TCGv_ptr bbase, uint32_t bofs,
+                         TCGv_ptr cbase, uint32_t cofs,
+                         uint32_t oprsz, bool write_aofs,
                          void (*fni)(TCGv_i64, TCGv_i64, TCGv_i64, TCGv_i64))
 {
     TCGv_i64 t0 = tcg_temp_new_i64();
@@ -1006,13 +1023,13 @@ static void expand_4_i64(uint32_t dofs, uint32_t aofs, uint32_t bofs,
     uint32_t i;
 
     for (i = 0; i < oprsz; i += 8) {
-        tcg_gen_ld_i64(t1, tcg_env, aofs + i);
-        tcg_gen_ld_i64(t2, tcg_env, bofs + i);
-        tcg_gen_ld_i64(t3, tcg_env, cofs + i);
+        tcg_gen_ld_i64(t1, abase, aofs + i);
+        tcg_gen_ld_i64(t2, bbase, bofs + i);
+        tcg_gen_ld_i64(t3, cbase, cofs + i);
         fni(t0, t1, t2, t3);
-        tcg_gen_st_i64(t0, tcg_env, dofs + i);
+        tcg_gen_st_i64(t0, dbase, dofs + i);
         if (write_aofs) {
-            tcg_gen_st_i64(t1, tcg_env, aofs + i);
+            tcg_gen_st_i64(t1, abase, aofs + i);
         }
     }
     tcg_temp_free_i64(t3);
@@ -1158,9 +1175,13 @@ static void expand_3i_vec(unsigned vece, uint32_t dofs, uint32_t aofs,
 }
 
 /* Expand OPSZ bytes worth of four-operand operations using host vectors.  */
-static void expand_4_vec(unsigned vece, uint32_t dofs, uint32_t aofs,
-                         uint32_t bofs, uint32_t cofs, uint32_t oprsz,
-                         uint32_t tysz, TCGType type, bool write_aofs,
+static void expand_4_vec(unsigned vece,
+                         TCGv_ptr dbase, uint32_t dofs,
+                         TCGv_ptr abase, uint32_t aofs,
+                         TCGv_ptr bbase, uint32_t bofs,
+                         TCGv_ptr cbase, uint32_t cofs,
+                         uint32_t oprsz, uint32_t tysz,
+                         TCGType type, bool write_aofs,
                          void (*fni)(unsigned, TCGv_vec, TCGv_vec,
                                      TCGv_vec, TCGv_vec))
 {
@@ -1170,13 +1191,13 @@ static void expand_4_vec(unsigned vece, uint32_t dofs, uint32_t aofs,
         TCGv_vec t2 = tcg_temp_new_vec(type);
         TCGv_vec t3 = tcg_temp_new_vec(type);
 
-        tcg_gen_ld_vec(t1, tcg_env, aofs + i);
-        tcg_gen_ld_vec(t2, tcg_env, bofs + i);
-        tcg_gen_ld_vec(t3, tcg_env, cofs + i);
+        tcg_gen_ld_vec(t1, abase, aofs + i);
+        tcg_gen_ld_vec(t2, bbase, bofs + i);
+        tcg_gen_ld_vec(t3, cbase, cofs + i);
         fni(vece, t0, t1, t2, t3);
-        tcg_gen_st_vec(t0, tcg_env, dofs + i);
+        tcg_gen_st_vec(t0, dbase, dofs + i);
         if (write_aofs) {
-            tcg_gen_st_vec(t1, tcg_env, aofs + i);
+            tcg_gen_st_vec(t1, abase, aofs + i);
         }
     }
 }
@@ -1597,8 +1618,10 @@ void tcg_gen_gvec_3i(uint32_t dofs, uint32_t aofs, uint32_t bofs,
 }
 
 /* Expand a vector four-operand operation.  */
-void tcg_gen_gvec_4(uint32_t dofs, uint32_t aofs, uint32_t bofs, uint32_t cofs,
-                    uint32_t oprsz, uint32_t maxsz, const GVecGen4 *g)
+void tcg_gen_gvec_4_var(TCGv_ptr dbase, uint32_t dofs, TCGv_ptr abase,
+                        uint32_t aofs, TCGv_ptr bbase, uint32_t bofs,
+                        TCGv_ptr cbase, uint32_t cofs, uint32_t oprsz,
+                        uint32_t maxsz, const GVecGen4 *g)
 {
     const TCGOpcode *this_list = g->opt_opc ? : vecop_list_empty;
     const TCGOpcode *hold_list = tcg_swap_vecop_list(this_list);
@@ -1606,8 +1629,8 @@ void tcg_gen_gvec_4(uint32_t dofs, uint32_t aofs, uint32_t bofs, uint32_t cofs,
     uint32_t some;
 
     check_size_align(oprsz, maxsz, dofs | aofs | bofs | cofs);
-    check_overlap_4(tcg_env, dofs, tcg_env, aofs,
-                    tcg_env, bofs, tcg_env, cofs, maxsz);
+    check_overlap_4(dbase, dofs, abase, aofs,
+                    bbase, bofs, cbase, cofs, maxsz);
 
     type = 0;
     if (g->fniv) {
@@ -1620,8 +1643,9 @@ void tcg_gen_gvec_4(uint32_t dofs, uint32_t aofs, uint32_t bofs, uint32_t cofs,
          * that e.g. size == 80 would be expanded with 2x32 + 1x16.
          */
         some = QEMU_ALIGN_DOWN(oprsz, 32);
-        expand_4_vec(g->vece, dofs, aofs, bofs, cofs, some,
-                     32, TCG_TYPE_V256, g->write_aofs, g->fniv);
+        expand_4_vec(g->vece, dbase, dofs, abase, aofs, bbase, bofs,
+                     cbase, cofs, some, 32, TCG_TYPE_V256, g->write_aofs,
+                     g->fniv);
         if (some == oprsz) {
             break;
         }
@@ -1633,25 +1657,27 @@ void tcg_gen_gvec_4(uint32_t dofs, uint32_t aofs, uint32_t bofs, uint32_t cofs,
         maxsz -= some;
         /* fallthru */
     case TCG_TYPE_V128:
-        expand_4_vec(g->vece, dofs, aofs, bofs, cofs, oprsz,
-                     16, TCG_TYPE_V128, g->write_aofs, g->fniv);
+        expand_4_vec(g->vece, dbase, dofs, abase, aofs, bbase, bofs,
+                     cbase, cofs, oprsz, 16, TCG_TYPE_V128, g->write_aofs,
+                     g->fniv);
         break;
     case TCG_TYPE_V64:
-        expand_4_vec(g->vece, dofs, aofs, bofs, cofs, oprsz,
-                     8, TCG_TYPE_V64, g->write_aofs, g->fniv);
+        expand_4_vec(g->vece, dbase, dofs, abase, aofs, bbase, bofs,
+                     cbase, cofs, oprsz, 8, TCG_TYPE_V64, g->write_aofs,
+                     g->fniv);
         break;
 
     case 0:
         if (g->fni8 && check_size_impl(oprsz, 8)) {
-            expand_4_i64(dofs, aofs, bofs, cofs, oprsz,
-                         g->write_aofs, g->fni8);
+            expand_4_i64(dbase, dofs, abase, aofs, bbase, bofs,
+                         cbase, cofs, oprsz, g->write_aofs, g->fni8);
         } else if (g->fni4 && check_size_impl(oprsz, 4)) {
-            expand_4_i32(dofs, aofs, bofs, cofs, oprsz,
-                         g->write_aofs, g->fni4);
+            expand_4_i32(dbase, dofs, abase, aofs, bbase, bofs,
+                         cbase, cofs, oprsz, g->write_aofs, g->fni4);
         } else {
             assert(g->fno != NULL);
-            tcg_gen_gvec_4_ool(dofs, aofs, bofs, cofs,
-                               oprsz, maxsz, g->data, g->fno);
+            expand_4_ool(dbase, dofs, abase, aofs, bbase, bofs, cbase, cofs,
+                         oprsz, maxsz, g->data, g->fno);
             oprsz = maxsz;
         }
         break;
@@ -1662,8 +1688,15 @@ void tcg_gen_gvec_4(uint32_t dofs, uint32_t aofs, uint32_t bofs, uint32_t cofs,
     tcg_swap_vecop_list(hold_list);
 
     if (oprsz < maxsz) {
-        expand_clr(tcg_env, dofs + oprsz, maxsz - oprsz);
+        expand_clr(dbase, dofs + oprsz, maxsz - oprsz);
     }
+}
+
+void tcg_gen_gvec_4(uint32_t dofs, uint32_t aofs, uint32_t bofs, uint32_t cofs,
+                    uint32_t oprsz, uint32_t maxsz, const GVecGen4 *g)
+{
+    tcg_gen_gvec_4_var(tcg_env, dofs, tcg_env, aofs, tcg_env, bofs, tcg_env,
+                       cofs, oprsz, maxsz, g);
 }
 
 /* Expand a vector four-operand operation.  */
@@ -1787,12 +1820,18 @@ void tcg_gen_gvec_dup_i32(unsigned vece, uint32_t dofs, uint32_t oprsz,
     tcg_gen_gvec_dup_i32_var(vece, tcg_env, dofs, oprsz, maxsz, in);
 }
 
-void tcg_gen_gvec_dup_i64(unsigned vece, uint32_t dofs, uint32_t oprsz,
-                          uint32_t maxsz, TCGv_i64 in)
+void tcg_gen_gvec_dup_i64_var(unsigned vece, TCGv_ptr dbase, uint32_t dofs,
+                              uint32_t oprsz, uint32_t maxsz, TCGv_i64 in)
 {
     check_size_align(oprsz, maxsz, dofs);
     tcg_debug_assert(vece <= MO_64);
-    do_dup(vece, tcg_env, dofs, oprsz, maxsz, NULL, in, 0);
+    do_dup(vece, dbase, dofs, oprsz, maxsz, NULL, in, 0);
+}
+
+void tcg_gen_gvec_dup_i64(unsigned vece, uint32_t dofs, uint32_t oprsz,
+                          uint32_t maxsz, TCGv_i64 in)
+{
+    tcg_gen_gvec_dup_i64_var(vece, tcg_env, dofs, oprsz, maxsz, in);
 }
 
 void tcg_gen_gvec_dup_mem(unsigned vece, uint32_t dofs, uint32_t aofs,
@@ -2058,8 +2097,9 @@ void tcg_gen_gvec_add(unsigned vece, uint32_t dofs, uint32_t aofs,
                          oprsz, maxsz);
 }
 
-void tcg_gen_gvec_adds(unsigned vece, uint32_t dofs, uint32_t aofs,
-                       TCGv_i64 c, uint32_t oprsz, uint32_t maxsz)
+void tcg_gen_gvec_adds_var(unsigned vece, TCGv_ptr dbase, uint32_t dofs,
+                           TCGv_ptr abase, uint32_t aofs, TCGv_i64 c,
+                           uint32_t oprsz, uint32_t maxsz)
 {
     static const GVecGen2s g[4] = {
         { .fni8 = tcg_gen_vec_add8_i64,
@@ -2086,20 +2126,34 @@ void tcg_gen_gvec_adds(unsigned vece, uint32_t dofs, uint32_t aofs,
     };
 
     tcg_debug_assert(vece <= MO_64);
-    tcg_gen_gvec_2s(dofs, aofs, oprsz, maxsz, c, &g[vece]);
+    tcg_gen_gvec_2s_var(dbase, dofs, abase, aofs, oprsz, maxsz, c, &g[vece]);
+}
+
+void tcg_gen_gvec_adds(unsigned vece, uint32_t dofs, uint32_t aofs,
+                       TCGv_i64 c, uint32_t oprsz, uint32_t maxsz)
+{
+    tcg_gen_gvec_adds_var(vece, tcg_env, dofs, tcg_env, aofs, c, oprsz, maxsz);
+}
+
+void tcg_gen_gvec_addi_var(unsigned vece, TCGv_ptr dbase, uint32_t dofs,
+                           TCGv_ptr abase, uint32_t aofs, int64_t c,
+                           uint32_t oprsz, uint32_t maxsz)
+{
+    TCGv_i64 tmp = tcg_constant_i64(c);
+    tcg_gen_gvec_adds_var(vece, dbase, dofs, abase, aofs, tmp, oprsz, maxsz);
 }
 
 void tcg_gen_gvec_addi(unsigned vece, uint32_t dofs, uint32_t aofs,
                        int64_t c, uint32_t oprsz, uint32_t maxsz)
 {
-    TCGv_i64 tmp = tcg_constant_i64(c);
-    tcg_gen_gvec_adds(vece, dofs, aofs, tmp, oprsz, maxsz);
+    tcg_gen_gvec_addi_var(vece, tcg_env, dofs, tcg_env, aofs, c, oprsz, maxsz);
 }
 
 static const TCGOpcode vecop_list_sub[] = { INDEX_op_sub_vec, 0 };
 
-void tcg_gen_gvec_subs(unsigned vece, uint32_t dofs, uint32_t aofs,
-                       TCGv_i64 c, uint32_t oprsz, uint32_t maxsz)
+void tcg_gen_gvec_subs_var(unsigned vece, TCGv_ptr dbase, uint32_t dofs,
+                           TCGv_ptr abase, uint32_t aofs, TCGv_i64 c,
+                           uint32_t oprsz, uint32_t maxsz)
 {
     static const GVecGen2s g[4] = {
         { .fni8 = tcg_gen_vec_sub8_i64,
@@ -2126,7 +2180,13 @@ void tcg_gen_gvec_subs(unsigned vece, uint32_t dofs, uint32_t aofs,
     };
 
     tcg_debug_assert(vece <= MO_64);
-    tcg_gen_gvec_2s(dofs, aofs, oprsz, maxsz, c, &g[vece]);
+    tcg_gen_gvec_2s_var(dbase, dofs, abase, aofs, oprsz, maxsz, c, &g[vece]);
+}
+
+void tcg_gen_gvec_subs(unsigned vece, uint32_t dofs, uint32_t aofs,
+                       TCGv_i64 c, uint32_t oprsz, uint32_t maxsz)
+{
+    tcg_gen_gvec_subs_var(vece, tcg_env, dofs, tcg_env, aofs, c, oprsz, maxsz);
 }
 
 /* Perform a vector subtraction using normal subtraction and a mask.
@@ -2290,8 +2350,9 @@ void tcg_gen_gvec_mul(unsigned vece, uint32_t dofs, uint32_t aofs,
                          oprsz, maxsz);
 }
 
-void tcg_gen_gvec_muls(unsigned vece, uint32_t dofs, uint32_t aofs,
-                       TCGv_i64 c, uint32_t oprsz, uint32_t maxsz)
+void tcg_gen_gvec_muls_var(unsigned vece, TCGv_ptr dbase, uint32_t dofs,
+                           TCGv_ptr abase, uint32_t aofs, TCGv_i64 c,
+                           uint32_t oprsz, uint32_t maxsz)
 {
     static const GVecGen2s g[4] = {
         { .fniv = tcg_gen_mul_vec,
@@ -2316,7 +2377,13 @@ void tcg_gen_gvec_muls(unsigned vece, uint32_t dofs, uint32_t aofs,
     };
 
     tcg_debug_assert(vece <= MO_64);
-    tcg_gen_gvec_2s(dofs, aofs, oprsz, maxsz, c, &g[vece]);
+    tcg_gen_gvec_2s_var(dbase, dofs, abase, aofs, oprsz, maxsz, c, &g[vece]);
+}
+
+void tcg_gen_gvec_muls(unsigned vece, uint32_t dofs, uint32_t aofs,
+                       TCGv_i64 c, uint32_t oprsz, uint32_t maxsz)
+{
+    tcg_gen_gvec_muls_var(vece, tcg_env, dofs, tcg_env, aofs, c, oprsz, maxsz);
 }
 
 void tcg_gen_gvec_muli(unsigned vece, uint32_t dofs, uint32_t aofs,
@@ -3140,11 +3207,18 @@ void tcg_gen_gvec_ands(unsigned vece, uint32_t dofs, uint32_t aofs,
     tcg_temp_free_i64(tmp);
 }
 
+void tcg_gen_gvec_andi_var(unsigned vece, TCGv_ptr dbase, uint32_t dofs,
+                           TCGv_ptr abase, uint32_t aofs, int64_t c,
+                           uint32_t oprsz, uint32_t maxsz)
+{
+    TCGv_i64 tmp = tcg_constant_i64(dup_const(vece, c));
+    tcg_gen_gvec_2s_var(dbase, dofs, abase, aofs, oprsz, maxsz, tmp, &gop_ands);
+}
+
 void tcg_gen_gvec_andi(unsigned vece, uint32_t dofs, uint32_t aofs,
                        int64_t c, uint32_t oprsz, uint32_t maxsz)
 {
-    TCGv_i64 tmp = tcg_constant_i64(dup_const(vece, c));
-    tcg_gen_gvec_2s(dofs, aofs, oprsz, maxsz, tmp, &gop_ands);
+    tcg_gen_gvec_andi_var(vece, tcg_env, dofs, tcg_env, aofs, c, oprsz, maxsz);
 }
 
 void tcg_gen_gvec_andcs(unsigned vece, uint32_t dofs, uint32_t aofs,
@@ -3181,11 +3255,18 @@ void tcg_gen_gvec_xors(unsigned vece, uint32_t dofs, uint32_t aofs,
     tcg_temp_free_i64(tmp);
 }
 
+void tcg_gen_gvec_xori_var(unsigned vece, TCGv_ptr dbase, uint32_t dofs,
+                           TCGv_ptr abase, uint32_t aofs, int64_t c,
+                           uint32_t oprsz, uint32_t maxsz)
+{
+    TCGv_i64 tmp = tcg_constant_i64(dup_const(vece, c));
+    tcg_gen_gvec_2s_var(dbase, dofs, abase, aofs, oprsz, maxsz, tmp, &gop_xors);
+}
+
 void tcg_gen_gvec_xori(unsigned vece, uint32_t dofs, uint32_t aofs,
                        int64_t c, uint32_t oprsz, uint32_t maxsz)
 {
-    TCGv_i64 tmp = tcg_constant_i64(dup_const(vece, c));
-    tcg_gen_gvec_2s(dofs, aofs, oprsz, maxsz, tmp, &gop_xors);
+    tcg_gen_gvec_xori_var(vece, tcg_env, dofs, tcg_env, aofs, c, oprsz, maxsz);
 }
 
 static const GVecGen2s gop_ors = {
@@ -3240,8 +3321,9 @@ void tcg_gen_vec_shl16i_i32(TCGv_i32 d, TCGv_i32 a, int32_t c)
     tcg_gen_andi_i32(d, d, mask);
 }
 
-void tcg_gen_gvec_shli(unsigned vece, uint32_t dofs, uint32_t aofs,
-                       int64_t shift, uint32_t oprsz, uint32_t maxsz)
+void tcg_gen_gvec_shli_var(unsigned vece, TCGv_ptr dbase, uint32_t dofs,
+                           TCGv_ptr abase, uint32_t aofs, int64_t shift,
+                           uint32_t oprsz, uint32_t maxsz)
 {
     static const TCGOpcode vecop_list[] = { INDEX_op_shli_vec, 0 };
     static const GVecGen2i g[4] = {
@@ -3271,10 +3353,18 @@ void tcg_gen_gvec_shli(unsigned vece, uint32_t dofs, uint32_t aofs,
     tcg_debug_assert(vece <= MO_64);
     tcg_debug_assert(shift >= 0 && shift < (8 << vece));
     if (shift == 0) {
-        tcg_gen_gvec_mov(vece, dofs, aofs, oprsz, maxsz);
+        tcg_gen_gvec_mov_var(vece, dbase, dofs, abase, aofs, oprsz, maxsz);
     } else {
-        tcg_gen_gvec_2i(dofs, aofs, oprsz, maxsz, shift, &g[vece]);
+        tcg_gen_gvec_2i_var(dbase, dofs, abase, aofs, oprsz, maxsz,
+                            shift, &g[vece]);
     }
+}
+
+void tcg_gen_gvec_shli(unsigned vece, uint32_t dofs, uint32_t aofs,
+                       int64_t shift, uint32_t oprsz, uint32_t maxsz)
+{
+    tcg_gen_gvec_shli_var(vece, tcg_env, dofs, tcg_env, aofs,
+                          shift, oprsz, maxsz);
 }
 
 void tcg_gen_vec_shr8i_i64(TCGv_i64 d, TCGv_i64 a, int64_t c)
@@ -3838,8 +3928,9 @@ static void tcg_gen_shl_mod_i64(TCGv_i64 d, TCGv_i64 a, TCGv_i64 b)
     tcg_temp_free_i64(t);
 }
 
-void tcg_gen_gvec_shlv(unsigned vece, uint32_t dofs, uint32_t aofs,
-                       uint32_t bofs, uint32_t oprsz, uint32_t maxsz)
+void tcg_gen_gvec_shlv_var(unsigned vece, TCGv_ptr dbase, uint32_t dofs,
+                           TCGv_ptr abase, uint32_t aofs, TCGv_ptr bbase,
+                           uint32_t bofs, uint32_t oprsz, uint32_t maxsz)
 {
     static const TCGOpcode vecop_list[] = { INDEX_op_shlv_vec, 0 };
     static const GVecGen3 g[4] = {
@@ -3865,7 +3956,15 @@ void tcg_gen_gvec_shlv(unsigned vece, uint32_t dofs, uint32_t aofs,
     };
 
     tcg_debug_assert(vece <= MO_64);
-    tcg_gen_gvec_3(dofs, aofs, bofs, oprsz, maxsz, &g[vece]);
+    tcg_gen_gvec_3_var(dbase, dofs, abase, aofs, bbase, bofs, oprsz, maxsz,
+                       &g[vece]);
+}
+
+void tcg_gen_gvec_shlv(unsigned vece, uint32_t dofs, uint32_t aofs,
+                       uint32_t bofs, uint32_t oprsz, uint32_t maxsz)
+{
+    tcg_gen_gvec_shlv_var(vece, tcg_env, dofs, tcg_env, aofs, tcg_env, bofs,
+                          oprsz, maxsz);
 }
 
 /*
@@ -3901,8 +4000,9 @@ static void tcg_gen_shr_mod_i64(TCGv_i64 d, TCGv_i64 a, TCGv_i64 b)
     tcg_temp_free_i64(t);
 }
 
-void tcg_gen_gvec_shrv(unsigned vece, uint32_t dofs, uint32_t aofs,
-                       uint32_t bofs, uint32_t oprsz, uint32_t maxsz)
+void tcg_gen_gvec_shrv_var(unsigned vece, TCGv_ptr dbase, uint32_t dofs,
+                           TCGv_ptr abase, uint32_t aofs, TCGv_ptr bbase,
+                           uint32_t bofs, uint32_t oprsz, uint32_t maxsz)
 {
     static const TCGOpcode vecop_list[] = { INDEX_op_shrv_vec, 0 };
     static const GVecGen3 g[4] = {
@@ -3928,7 +4028,15 @@ void tcg_gen_gvec_shrv(unsigned vece, uint32_t dofs, uint32_t aofs,
     };
 
     tcg_debug_assert(vece <= MO_64);
-    tcg_gen_gvec_3(dofs, aofs, bofs, oprsz, maxsz, &g[vece]);
+    tcg_gen_gvec_3_var(dbase, dofs, abase, aofs, bbase, bofs, oprsz, maxsz,
+                       &g[vece]);
+}
+
+void tcg_gen_gvec_shrv(unsigned vece, uint32_t dofs, uint32_t aofs,
+                       uint32_t bofs, uint32_t oprsz, uint32_t maxsz)
+{
+    tcg_gen_gvec_shrv_var(vece, tcg_env, dofs, tcg_env, aofs, tcg_env, bofs,
+                          oprsz, maxsz);
 }
 
 /*
@@ -3964,8 +4072,9 @@ static void tcg_gen_sar_mod_i64(TCGv_i64 d, TCGv_i64 a, TCGv_i64 b)
     tcg_temp_free_i64(t);
 }
 
-void tcg_gen_gvec_sarv(unsigned vece, uint32_t dofs, uint32_t aofs,
-                       uint32_t bofs, uint32_t oprsz, uint32_t maxsz)
+void tcg_gen_gvec_sarv_var(unsigned vece, TCGv_ptr dbase, uint32_t dofs,
+                           TCGv_ptr abase, uint32_t aofs, TCGv_ptr bbase,
+                           uint32_t bofs, uint32_t oprsz, uint32_t maxsz)
 {
     static const TCGOpcode vecop_list[] = { INDEX_op_sarv_vec, 0 };
     static const GVecGen3 g[4] = {
@@ -3991,7 +4100,15 @@ void tcg_gen_gvec_sarv(unsigned vece, uint32_t dofs, uint32_t aofs,
     };
 
     tcg_debug_assert(vece <= MO_64);
-    tcg_gen_gvec_3(dofs, aofs, bofs, oprsz, maxsz, &g[vece]);
+    tcg_gen_gvec_3_var(dbase, dofs, abase, aofs, bbase, bofs, oprsz, maxsz,
+                       &g[vece]);
+}
+
+void tcg_gen_gvec_sarv(unsigned vece, uint32_t dofs, uint32_t aofs,
+                       uint32_t bofs, uint32_t oprsz, uint32_t maxsz)
+{
+    tcg_gen_gvec_sarv_var(vece, tcg_env, dofs, tcg_env, aofs, tcg_env, bofs,
+                          oprsz, maxsz);
 }
 
 /*
@@ -4458,9 +4575,10 @@ static void tcg_gen_bitsel_i64(TCGv_i64 d, TCGv_i64 a, TCGv_i64 b, TCGv_i64 c)
     tcg_temp_free_i64(t);
 }
 
-void tcg_gen_gvec_bitsel(unsigned vece, uint32_t dofs, uint32_t aofs,
-                         uint32_t bofs, uint32_t cofs,
-                         uint32_t oprsz, uint32_t maxsz)
+void tcg_gen_gvec_bitsel_var(unsigned vece, TCGv_ptr dbase, uint32_t dofs,
+                             TCGv_ptr abase, uint32_t aofs, TCGv_ptr bbase,
+                             uint32_t bofs, TCGv_ptr cbase, uint32_t cofs,
+                             uint32_t oprsz, uint32_t maxsz)
 {
     static const GVecGen4 g = {
         .fni8 = tcg_gen_bitsel_i64,
@@ -4468,5 +4586,14 @@ void tcg_gen_gvec_bitsel(unsigned vece, uint32_t dofs, uint32_t aofs,
         .fno = gen_helper_gvec_bitsel,
     };
 
-    tcg_gen_gvec_4(dofs, aofs, bofs, cofs, oprsz, maxsz, &g);
+    tcg_gen_gvec_4_var(dbase, dofs, abase, aofs, bbase, bofs, cbase, cofs,
+                       oprsz, maxsz, &g);
+}
+
+void tcg_gen_gvec_bitsel(unsigned vece, uint32_t dofs, uint32_t aofs,
+                         uint32_t bofs, uint32_t cofs,
+                         uint32_t oprsz, uint32_t maxsz)
+{
+    tcg_gen_gvec_bitsel_var(vece, tcg_env, dofs, tcg_env, aofs, tcg_env, bofs,
+                            tcg_env, cofs, oprsz, maxsz);
 }

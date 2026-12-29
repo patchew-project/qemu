@@ -277,6 +277,16 @@ void tcg_gen_gvec_3i(uint32_t dofs, uint32_t aofs, uint32_t bofs,
 
 /*
  * Depending on op->write_aofs, expand
+ *     (dbase+dofs) = op(abase+aofs, bbase+bofs, cbase+cofs)
+ * or
+ *     (dbase+dofs), (abase+aofs) = op(abase+aofs, bbase+bofs, cbase+cofs)
+ */
+void tcg_gen_gvec_4_var(TCGv_ptr dbase, uint32_t dofs, TCGv_ptr abase,
+                        uint32_t aofs, TCGv_ptr bbase, uint32_t bofs,
+                        TCGv_ptr cbase, uint32_t cofs, uint32_t oprsz,
+                        uint32_t maxsz, const GVecGen4 *g);
+/*
+ * Similarly, expand
  *     (env+dofs) = op(env+aofs, env+bofs, env+cofs)
  * or
  *     (env+dofs), (env+aofs) = op(env+aofs, env+bofs, env+cofs)
@@ -323,6 +333,19 @@ void tcg_gen_gvec_mul_var(unsigned vece, TCGv_ptr dbase, uint32_t dofs,
                           TCGv_ptr abase, uint32_t aofs,
                           TCGv_ptr bbase, uint32_t bofs,
                           uint32_t oprsz, uint32_t maxsz);
+
+void tcg_gen_gvec_adds_var(unsigned vece, TCGv_ptr dbase, uint32_t dofs,
+                           TCGv_ptr abase, uint32_t aofs, TCGv_i64 c,
+                           uint32_t oprsz, uint32_t maxsz);
+void tcg_gen_gvec_subs_var(unsigned vece, TCGv_ptr dbase, uint32_t dofs,
+                           TCGv_ptr abase, uint32_t aofs, TCGv_i64 c,
+                           uint32_t oprsz, uint32_t maxsz);
+void tcg_gen_gvec_muls_var(unsigned vece, TCGv_ptr dbase, uint32_t dofs,
+                           TCGv_ptr abase, uint32_t aofs, TCGv_i64 c,
+                           uint32_t oprsz, uint32_t maxsz);
+void tcg_gen_gvec_addi_var(unsigned vece, TCGv_ptr dbase, uint32_t dofs,
+                           TCGv_ptr abase, uint32_t aofs, int64_t c,
+                           uint32_t oprsz, uint32_t maxsz);
 
 void tcg_gen_gvec_add(unsigned vece, uint32_t dofs, uint32_t aofs,
                       uint32_t bofs, uint32_t oprsz, uint32_t maxsz);
@@ -426,6 +449,12 @@ void tcg_gen_gvec_orc_var(unsigned vece, TCGv_ptr dbase, uint32_t dofs,
                           TCGv_ptr abase, uint32_t aofs,
                           TCGv_ptr bbase, uint32_t bofs,
                           uint32_t oprsz, uint32_t maxsz);
+void tcg_gen_gvec_andi_var(unsigned vece, TCGv_ptr dbase, uint32_t dofs,
+                           TCGv_ptr abase, uint32_t aofs, int64_t c,
+                           uint32_t oprsz, uint32_t maxsz);
+void tcg_gen_gvec_xori_var(unsigned vece, TCGv_ptr dbase, uint32_t dofs,
+                           TCGv_ptr abase, uint32_t aofs, int64_t c,
+                           uint32_t oprsz, uint32_t maxsz);
 
 void tcg_gen_gvec_and(unsigned vece, uint32_t dofs, uint32_t aofs,
                       uint32_t bofs, uint32_t oprsz, uint32_t maxsz);
@@ -473,9 +502,14 @@ void tcg_gen_gvec_dup_imm_var(unsigned vece, TCGv_ptr dbase, uint32_t dofs,
                               uint32_t oprsz, uint32_t maxsz, uint64_t imm);
 void tcg_gen_gvec_dup_i32_var(unsigned vece, TCGv_ptr dbase, uint32_t dofs,
                               uint32_t oprsz, uint32_t maxsz, TCGv_i32 in);
+void tcg_gen_gvec_dup_i64_var(unsigned vece, TCGv_ptr dbase, uint32_t dofs,
+                              uint32_t oprsz, uint32_t maxsz, TCGv_i64 in);
 
 void tcg_gen_gvec_shli(unsigned vece, uint32_t dofs, uint32_t aofs,
                        int64_t shift, uint32_t oprsz, uint32_t maxsz);
+void tcg_gen_gvec_shli_var(unsigned vece, TCGv_ptr dbase, uint32_t dofs,
+                           TCGv_ptr abase, uint32_t aofs, int64_t shift,
+                           uint32_t oprsz, uint32_t maxsz);
 void tcg_gen_gvec_shri_var(unsigned vece, TCGv_ptr dbase, uint32_t dofs,
                            TCGv_ptr abase, uint32_t aofs,
                            int64_t shift, uint32_t oprsz, uint32_t maxsz);
@@ -526,6 +560,15 @@ void tcg_gen_gvec_rotlv(unsigned vece, uint32_t dofs, uint32_t aofs,
                         uint32_t bofs, uint32_t oprsz, uint32_t maxsz);
 void tcg_gen_gvec_rotrv(unsigned vece, uint32_t dofs, uint32_t aofs,
                         uint32_t bofs, uint32_t oprsz, uint32_t maxsz);
+void tcg_gen_gvec_shlv_var(unsigned vece, TCGv_ptr dbase, uint32_t dofs,
+                           TCGv_ptr abase, uint32_t aofs, TCGv_ptr bbase,
+                           uint32_t bofs, uint32_t oprsz, uint32_t maxsz);
+void tcg_gen_gvec_shrv_var(unsigned vece, TCGv_ptr dbase, uint32_t dofs,
+                           TCGv_ptr abase, uint32_t aofs, TCGv_ptr bbase,
+                           uint32_t bofs, uint32_t oprsz, uint32_t maxsz);
+void tcg_gen_gvec_sarv_var(unsigned vece, TCGv_ptr dbase, uint32_t dofs,
+                           TCGv_ptr abase, uint32_t aofs, TCGv_ptr bbase,
+                           uint32_t bofs, uint32_t oprsz, uint32_t maxsz);
 
 void tcg_gen_gvec_cmp_var(TCGCond cond, unsigned vece,
                           TCGv_ptr dbase, uint32_t dofs,
@@ -548,6 +591,10 @@ void tcg_gen_gvec_cmps(TCGCond cond, unsigned vece, uint32_t dofs,
 void tcg_gen_gvec_bitsel(unsigned vece, uint32_t dofs, uint32_t aofs,
                          uint32_t bofs, uint32_t cofs,
                          uint32_t oprsz, uint32_t maxsz);
+void tcg_gen_gvec_bitsel_var(unsigned vece, TCGv_ptr dbase, uint32_t dofs,
+                             TCGv_ptr abase, uint32_t aofs, TCGv_ptr bbase,
+                             uint32_t bofs, TCGv_ptr cbase, uint32_t cofs,
+                             uint32_t oprsz, uint32_t maxsz);
 
 /*
  * 64-bit vector operations.  Use these when the register has been allocated
