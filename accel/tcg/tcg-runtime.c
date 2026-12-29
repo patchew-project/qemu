@@ -32,6 +32,26 @@
 #include "exec/helper-info.c.inc"
 #undef  HELPER_H
 
+uint32_t HELPER(bitreverse8_i32)(uint32_t x)
+{
+    return revbit8((uint8_t) x);
+}
+
+uint32_t HELPER(bitreverse16_i32)(uint32_t x)
+{
+    return revbit16((uint16_t) x);
+}
+
+uint32_t HELPER(bitreverse32_i32)(uint32_t x)
+{
+    return revbit32(x);
+}
+
+uint64_t HELPER(bitreverse64_i64)(uint64_t x)
+{
+    return revbit64(x);
+}
+
 uint64_t HELPER(muluh_i64)(uint64_t arg1, uint64_t arg2)
 {
     uint64_t l, h;
