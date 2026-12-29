@@ -2258,10 +2258,9 @@ def helper_args(tag, regs, imms):
         ))
     if need_slot(tag):
         imm_indices.append(len(args))
-        args.append(HelperArg(
+        args.append(const_arg(
             "i32",
-            "tcg_constant_i32((ctx->pkt.pkt_has_scalar_store_s1 & 1) | "
-            "(ctx->insn->slot << 1))",
+            "(ctx->pkt.pkt_has_scalar_store_s1 & 1) | (ctx->insn->slot << 1)",
             "uint32_t slotval"
         ))
     if need_part1(tag):
