@@ -23,7 +23,10 @@
 #include "MapAnnotationAnalysis.hpp"
 #include "MapDebugInfoAnalysis.hpp"
 #include "MapTcgGlobalAnalysis.hpp"
+#include "StringBuilder.hpp"
+#include "TcgEmit.hpp"
 #include "TcgType.hpp"
+#include "ValueMapping.hpp"
 
 #include <llvm/ADT/PostOrderIterator.h>
 #include <llvm/ADT/SmallBitVector.h>
@@ -32,6 +35,7 @@
 #include <llvm/Analysis/CallGraph.h>
 #include <llvm/IR/BasicBlock.h>
 #include <llvm/IR/Constants.h>
+#include <llvm/IR/DebugInfo.h>
 #include <llvm/IR/DerivedTypes.h>
 #include <llvm/IR/Function.h>
 #include <llvm/IR/Module.h>
@@ -79,19 +83,59 @@ static cl::opt<bool>
                  cl::desc("Don't log failed translations to stderr"),
                  cl::init(false), cl::cat(CatVector));
 
+static cl::opt<std::string>
+    TempVectorBlock("temp-vector-block",
+                    cl::desc("Name of uint8_t[...] field in CPUArchState used "
+                             "for allocating temporary gvec variables"),
+                    cl::cat(CatVector));
+
+static cl::opt<uint32_t> MaxVectorInstructions(
+    "max-vector-instructions",
+    cl::desc(
+        "Maximum number of vector instructions an emitted function may have"),
+    cl::init(0), cl::cat(CatVector));
+
+// Size in bytes of the `--temp-vector-block` field in `CPUArchState`, which
+// limits the vector temporaries of a translated function.  Returns 0 if the
+// field does not exist.
+static uint64_t findTempVectorBlockBytes(const Module &M) {
+    // Field names are only available in debug info.
+    DebugInfoFinder Finder;
+    Finder.processModule(M);
+    for (const DIType *Ty : Finder.types()) {
+        auto *Struct = dyn_cast<DICompositeType>(Ty);
+        if (!Struct or Struct->getName() != "CPUArchState") {
+            continue;
+        }
+        for (const DINode *Element : Struct->getElements()) {
+            auto *Field = dyn_cast<DIDerivedType>(Element);
+            if (Field and Field->getName() == TempVectorBlock) {
+                return Field->getSizeInBits() / 8;
+            }
+        }
+    }
+
+    return 0;
+}
+
+// Strings are owned by the module-level `StringBuilder`.
 struct TranslatedFunction {
     StringRef Name;
     StringRef Decl;
     StringRef Code;
     StringRef DispatchCode;
     bool IsHelper = false;
+    bool IsVectorInstruction = false;
+    bool NeedDisasContext = false;
+    bool HasVectorTemporaries = false;
+    bool NeedVectorSizeChangeOps = false;
 };
 
-static Expected<TranslatedFunction>
-translateFunction(Module &M, FunctionAnalysisManager &FAM, Function *F,
-                  const TcgGlobalMapTy &TcgGlobals,
-                  const AnnotationMapTy &Annotations,
-                  const DebugInfoMapTy &DebugInfo) {
+static Expected<TranslatedFunction> translateFunction(
+    Module &M, FunctionAnalysisManager &FAM, Function *F,
+    const TcgGlobalMapTy &TcgGlobals, const AnnotationMapTy &Annotations,
+    const DebugInfoMapTy &DebugInfo, uint64_t TempVectorBlockBytes,
+    StringBuilder &Scratch, StringBuilder &Output) {
     assert(!F->isDeclaration());
 
     TranslatedFunction TF = {
@@ -103,7 +147,67 @@ translateFunction(Module &M, FunctionAnalysisManager &FAM, Function *F,
         TF.IsHelper = consumeHelperPrefix(TF.Name);
     }
 
-    return mkError("Not implemented.");
+    StringStream Body(Output);
+    CEmitter CE(Scratch);
+    TcgEmitter TE(Body, CE, Scratch);
+    TempAllocationData TAD;
+
+    // Following block of function calls make up the majority of the backend,
+    // the rest is mostly string emission.
+    {
+        // Populated in coming commits.
+    }
+
+    SmallVector<TcgV, 4> CArgs;
+    if (!F->getReturnType()->isVoidTy()) {
+        assert(TAD.hasReturnValue());
+        TF.IsVectorInstruction = (TAD.ReturnValue.Kind == IrPtrToVector);
+        CArgs.push_back(TAD.ReturnValue);
+    }
+    for (const Argument &Arg : F->args()) {
+        TcgV T = TAD.Map[&Arg];
+        TF.IsVectorInstruction |= (T.Kind == IrPtrToVector);
+        CArgs.push_back(T);
+    }
+
+    StringRef GenHelperCall =
+        translatedHelperCall(TE, CE, Output, TF.Name, CArgs);
+    StringRef Declaration =
+        translatedDeclaration(TE, Output, TF.Name, CArgs, TE.NeedDisasContext);
+    StringRef Definition =
+        translatedDefinition(Output, F, Declaration, Body.ref());
+
+    TF.DispatchCode = GenHelperCall;
+    TF.Decl = Declaration;
+    TF.Code = Definition;
+
+    if (TE.allocatedVectorMemory() > TempVectorBlockBytes) {
+        if (TempVectorBlockBytes > 0) {
+            return mkError(formatv("Uses too much vector memory: {0} > {1}",
+                                   TE.allocatedVectorMemory(),
+                                   TempVectorBlockBytes)
+                               .str());
+        } else {
+            return mkError(
+                formatv("Requires vector memory but --{0} is not set.",
+                        TempVectorBlock.ArgStr)
+                    .str());
+        }
+    }
+
+    if (MaxVectorInstructions > 0 and
+        TE.numVectorInstructions() > MaxVectorInstructions) {
+        return mkError(formatv("Uses too many vector instructions: {0} > {1}",
+                               TE.numVectorInstructions(),
+                               MaxVectorInstructions)
+                           .str());
+    }
+
+    TF.HasVectorTemporaries = (TE.allocatedVectorMemory() > 0);
+    TF.NeedVectorSizeChangeOps = TE.NeedVectorSizeChangeOps;
+    TF.NeedDisasContext |= TE.NeedDisasContext;
+
+    return TF;
 }
 
 // Backend pass to translate a LLVM IR module to TCG, producing:
@@ -119,6 +223,18 @@ translateFunction(Module &M, FunctionAnalysisManager &FAM, Function *F,
 //                                    `gen_helper_*()` override).
 //
 PreservedAnalyses TcgGenPass::run(Module &M, ModuleAnalysisManager &MAM) {
+    uint64_t TempVectorBlockBytes = 0;
+    if (TempVectorBlock.getNumOccurrences() > 0) {
+        TempVectorBlockBytes = findTempVectorBlockBytes(M);
+        if (TempVectorBlockBytes == 0) {
+            compat::reportFatalUsageError(
+                mkError(formatv("--{0}: no field \"{1}\" in debug info of "
+                                "CPUArchState",
+                                TempVectorBlock.ArgStr, TempVectorBlock)
+                            .str()));
+        }
+    }
+
     const auto &Annotations =
         MAM.getResult<MapAnnotationAnalysis>(M).Annotations;
     const auto &DebugInfo = MAM.getResult<MapDebugInfoAnalysis>(M);
@@ -151,6 +267,13 @@ PreservedAnalyses TcgGenPass::run(Module &M, ModuleAnalysisManager &MAM) {
     // already been translated, or the translation failed.
     SmallPtrSet<Function *, 16> FailedToTranslateFunction;
     SmallPtrSet<Function *, 16> HasTranslatedFunction;
+    bool NeedVectorMem = false;
+    bool NeedVectorSizeChangeOps = false;
+    bool NeedDisasContext = false;
+    // `Output` owns the emitted code of all translated functions, `Scratch`
+    // owns function-local strings and is reset between functions.
+    StringBuilder Output;
+    StringBuilder Scratch;
 
     // Iterate over and try to translate all non-declaration functions that
     // remain in the module.  Take some care to propagate translation failures
@@ -184,9 +307,11 @@ PreservedAnalyses TcgGenPass::run(Module &M, ModuleAnalysisManager &MAM) {
             // Reset variable IDs for the current function, since al TcgVs are
             // function-local.
             TcgV::resetId();
+            Scratch.reset();
 
-            auto Translated = translateFunction(M, FAM, F, TcgGlobals,
-                                                Annotations, DebugInfo);
+            auto Translated =
+                translateFunction(M, FAM, F, TcgGlobals, Annotations, DebugInfo,
+                                  TempVectorBlockBytes, Scratch, Output);
             if (!Translated) {
                 FailedToTranslateFunction.insert(F);
                 if (!SilentErrors) {
@@ -199,6 +324,9 @@ PreservedAnalyses TcgGenPass::run(Module &M, ModuleAnalysisManager &MAM) {
             } else {
                 TranslatedFunctions.push_back(*Translated);
                 HasTranslatedFunction.insert(F);
+                NeedVectorMem |= Translated->HasVectorTemporaries;
+                NeedVectorSizeChangeOps |= Translated->NeedVectorSizeChangeOps;
+                NeedDisasContext |= Translated->NeedDisasContext;
             }
         }
     }
@@ -217,11 +345,49 @@ PreservedAnalyses TcgGenPass::run(Module &M, ModuleAnalysisManager &MAM) {
     HeaderPath = HeaderPath.substr(HeaderPath.find_last_of('/') + 1);
     OutSource << "#include \"" << HeaderPath << "\"\n";
 
+    if (NeedVectorSizeChangeOps) {
+        emitVectorSizeChangeOps(OutSource, OutHelpers, VL);
+    }
+
+    if (NeedVectorMem) {
+        emitVectorMem(OutSource, TempVectorBlock);
+    }
+
+    if (NeedDisasContext) {
+        // Forward declare `DisasContext` in the header, if necessary.
+        OutHeader << "struct DisasContext;\n";
+        OutHeader << "typedef struct DisasContext DisasContext;\n";
+    }
+
     // Emit translated functions
     for (auto &TF : TranslatedFunctions) {
         OutSource << '\n' << TF.Code;
         OutHeader << TF.Decl << '\n';
         OutEnabled << TF.Name << '\n';
+        if (TF.NeedDisasContext) {
+            OutManual << TF.Name << '\n';
+        }
+    }
+
+    OutHeader << "#include \"tcg/helper-info.h\"\n";
+    OutHeader << "#include \"exec/helper-head.h.inc\"\n";
+    for (Function &F : M) {
+        StringRef Name = F.getName();
+        if (!consumeHelperPrefix(Name)) {
+            continue;
+        }
+        if (!HasTranslatedFunction.contains(&F)) {
+            SmallVector<Type *> ArgTys;
+            for (auto &A : F.args()) {
+                ArgTys.push_back(A.getType());
+            }
+            emitHelperGen(OutHeader, Name, F.getReturnType(), ArgTys);
+        }
+    }
+    for (TranslatedFunction &TF : TranslatedFunctions) {
+        if (!TF.NeedDisasContext) {
+            OutHeader << TF.DispatchCode;
+        }
     }
 
     OutSourceFile.keep();
