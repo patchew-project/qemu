@@ -47,6 +47,7 @@ sources = [
     'src/PseudoInst.cpp',
     'src/PrepareForTcgPass/PrepareForTcgPass.cpp',
     'src/PrepareForTcgPass/TransformGEPs.cpp',
+    'src/PrepareForTcgPass/TcgInstructionSelection.cpp',
 ]
 
 clang = bindir / 'clang'

@@ -17,10 +17,14 @@
 
 #pragma once
 
+#include "VectorLayout.hpp"
 #include <llvm/IR/PassManager.h>
 
 class PrepareForTcgPass : public llvm::PassInfoMixin<PrepareForTcgPass> {
+    const VectorLayout &VL;
+
 public:
+    explicit PrepareForTcgPass(const VectorLayout &VL = {}) : VL(VL) {}
     llvm::PreservedAnalyses run(llvm::Module &M,
                                 llvm::ModuleAnalysisManager &MAM);
 };

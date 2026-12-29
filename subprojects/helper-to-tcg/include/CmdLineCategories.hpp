@@ -20,3 +20,4 @@
 extern llvm::cl::OptionCategory CatPipeline;
 extern llvm::cl::OptionCategory CatQemu;
 extern llvm::cl::OptionCategory CatVector;
+extern llvm::cl::OptionCategory CatBranch;

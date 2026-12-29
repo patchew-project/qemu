@@ -59,6 +59,7 @@ using namespace llvm;
 cl::OptionCategory CatPipeline("Pipeline Options");
 cl::OptionCategory CatQemu("QEMU Integration Options");
 cl::OptionCategory CatVector("Vector Layout Options");
+cl::OptionCategory CatBranch("User Branch Integration Options");
 
 cl::opt<std::string>
     HelperPrefix("helper-prefix",
@@ -142,7 +143,7 @@ class TcgTTI : public BasicTTIImplBase<TcgTTI> {
 
 int main(int argc, char **argv) {
     InitLLVM X(argc, argv);
-    cl::HideUnrelatedOptions({&CatPipeline, &CatQemu, &CatVector});
+    cl::HideUnrelatedOptions({&CatPipeline, &CatQemu, &CatVector, &CatBranch});
 
     InitializeAllTargets();
     InitializeAllTargetMCs();
@@ -261,7 +262,7 @@ int main(int argc, char **argv) {
     // easily to TCG.
     //
 
-    MPM.addPass(PrepareForTcgPass());
+    MPM.addPass(PrepareForTcgPass(VL));
     MPM.addPass(VerifierPass());
     {
         FunctionPassManager FPM;

@@ -18,6 +18,7 @@
 #include "PrepareForTcgPass.hpp"
 #include "MapDebugInfoAnalysis.hpp"
 #include "MapTcgGlobalAnalysis.hpp"
+#include "TcgInstructionSelection.hpp"
 #include "TransformGEPs.hpp"
 
 #include <llvm/ADT/PostOrderIterator.h>
@@ -168,6 +169,7 @@ PreservedAnalyses PrepareForTcgPass::run(Module &M,
     for (Function &F : M) {
         transformGEPs(M, F, Mappings.Globals, Mappings.TypeIndexMap, DebugInfo);
     }
+    tcgInstructionSelection(M, MAM, VL);
     // The mapping table is unchanged, and the generated pseudo instructions
     // refer to the type indices assigned by this analysis.
     PreservedAnalyses PA;
