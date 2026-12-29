@@ -825,7 +825,7 @@ class Hvx:
     def helper_proto_type(self):
         return "ptr"
     def helper_arg_type(self):
-        return "void *"
+        return "void * restrict"
     def helper_arg_name(self):
         return f"{self.reg_tcg()}_void"
     def gen_clear_ext(self, f, tag):
@@ -2139,8 +2139,13 @@ def helper_ret_type(tag, regs):
         raise Exception("numscalarresults > 1")
     return return_type
 
+
 def helper_args(tag, regs, imms):
     args = []
+    # Used to ensure immediates are passed translated as immediates by
+    # helper-to-tcg.
+    imm_indices = []
+    vec_indices = []
 
     ## First argument is the CPU state
     if need_env(tag):
@@ -2162,6 +2167,7 @@ def helper_args(tag, regs, imms):
     for regtype, regid in regs:
         reg = get_register(tag, regtype, regid)
         if reg.is_written() and (reg.is_hvx_reg() or reg.is_hlx_reg()):
+            vec_indices.append(len(args))
             args.append(reg.helper_arg())
 
     ## Pass the source registers
@@ -2170,10 +2176,13 @@ def helper_args(tag, regs, imms):
         is_vector_readwrite = ((reg.is_hvx_reg() or reg.is_hlx_reg()) and
                                reg.is_readwrite())
         if reg.is_read() and not is_vector_readwrite:
+            if reg.is_hvx_reg() or reg.is_hlx_reg():
+                vec_indices.append(len(args))
             args.append(reg.helper_arg())
 
     ## Pass the immediates
     for immlett, bits, immshift in imms:
+        imm_indices.append(len(args))
         args.append(HelperArg(
             "s32",
             f"tcg_constant_tl({imm_name(immlett)})",
@@ -2182,24 +2191,28 @@ def helper_args(tag, regs, imms):
 
     ## Other stuff the helper might need
     if need_pkt_has_multi_cof(tag):
+        imm_indices.append(len(args))
         args.append(HelperArg(
             "i32",
             "tcg_constant_tl(ctx->pkt.pkt_has_multi_cof)",
             "uint32_t pkt_has_multi_cof"
         ))
     if need_pkt_need_commit(tag):
+        imm_indices.append(len(args))
         args.append(HelperArg(
             "i32",
             "tcg_constant_tl(ctx->need_commit)",
             "uint32_t pkt_need_commit"
         ))
     if need_PC(tag):
+        imm_indices.append(len(args))
         args.append(HelperArg(
             "i32",
             "tcg_constant_tl(ctx->pkt.pc)",
             "target_ulong PC"
         ))
     if need_next_PC(tag):
+        imm_indices.append(len(args))
         args.append(HelperArg(
             "i32",
             "tcg_constant_tl(ctx->next_PC)",
@@ -2224,6 +2237,7 @@ def helper_args(tag, regs, imms):
             "uint32_t GP"
         ))
     if need_slot(tag):
+        imm_indices.append(len(args))
         args.append(HelperArg(
             "i32",
             "tcg_constant_i32((ctx->pkt.pkt_has_scalar_store_s1 & 1) | "
@@ -2231,12 +2245,13 @@ def helper_args(tag, regs, imms):
             "uint32_t slotval"
         ))
     if need_part1(tag):
+        imm_indices.append(len(args))
         args.append(HelperArg(
             "i32",
             "tcg_constant_tl(insn->part1)"
             "uint32_t part1"
         ))
-    return args
+    return args, imm_indices, vec_indices
 
 
 def parse_common_args(desc):
