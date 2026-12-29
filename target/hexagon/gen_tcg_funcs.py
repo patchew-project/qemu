@@ -120,7 +120,20 @@ def gen_tcg_func(f, tag, regs, imms):
 
     elif hex_common.is_hlx_inline_tag(tag):
         hex_common.gen_hlx_inline(f, tag, regs)
-
+    elif hex_common.is_helper_to_tcg_manual(tag):
+        ## For vector functions translated by helper-to-tcg we need to
+        ## manually call the emitted code.  All other instructions translated
+        ## are automatically called by the helper-functions dispatcher in
+        ## tcg_gen_callN.
+        declared = []
+        ## Handle registers
+        ret_type = hex_common.helper_ret_type(tag, regs).emit_arg
+        if ret_type != "void":
+            declared.append(ret_type)
+        for arg in hex_common.helper_args(tag, regs, imms)[0]:
+            declared.append(arg.emit_arg)
+        arguments = ", ".join(["ctx"] + declared)
+        f.write(f"    emit_{tag}({arguments});\n")
     elif hex_common.skip_qemu_helper(tag):
         if "A_FPOP" in hex_common.attribdict[tag]:
             f.write("    TCGv pkt_need_commit = ")
