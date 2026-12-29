@@ -50,6 +50,7 @@ sources = [
     'src/PrepareForTcgPass/TcgInstructionSelection.cpp',
     'src/PrepareForTcgPass/IdentityMap.cpp',
     'src/TcgGenPass/TcgGenPass.cpp',
+    'src/TcgGenPass/TcgEmit.cpp',
 ]
 
 clang = bindir / 'clang'
