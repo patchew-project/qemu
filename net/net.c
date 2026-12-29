@@ -37,6 +37,7 @@
 #include "qapi/qapi-commands-net.h"
 #include "qapi/qapi-visit-net.h"
 #include "qobject/qdict.h"
+#include "qobject/qstring.h"
 #include "qapi/qmp/qerror.h"
 #include "qemu/error-report.h"
 #include "qemu/mem-reentrancy.h"
@@ -76,6 +77,19 @@ typedef struct NetdevQueueEntry {
 typedef QSIMPLEQ_HEAD(, NetdevQueueEntry) NetdevQueue;
 
 static NetdevQueue nd_queue = QSIMPLEQ_HEAD_INITIALIZER(nd_queue);
+
+/* -nic options parsed with modern syntax, see nic_parse_modern() */
+typedef struct NicQueueEntry {
+    Netdev *nd;
+    char *model;
+    char *mac;
+    Location loc;
+    QSIMPLEQ_ENTRY(NicQueueEntry) entry;
+} NicQueueEntry;
+
+typedef QSIMPLEQ_HEAD(, NicQueueEntry) NicQueue;
+
+static NicQueue nic_queue = QSIMPLEQ_HEAD_INITIALIZER(nic_queue);
 
 static GHashTable *nic_model_help;
 
@@ -1974,6 +1988,51 @@ out:
     return ret;
 }
 
+/*
+ * -nic counterpart of net_client_init1() for entries parsed by
+ * nic_parse_modern(): mirrors the nd_table bookkeeping of net_param_nic().
+ */
+static int nic_init_modern1(NicQueueEntry *e, Error **errp)
+{
+    int idx;
+    NICInfo *ni;
+
+    if (is_nic_model_help_option(e->model)) {
+        return 0;
+    }
+
+    idx = nic_get_free_idx();
+    if (idx == -1 || nb_nics >= MAX_NICS) {
+        error_setg(errp, "no more on-board/default NIC slots available");
+        return -1;
+    }
+
+    ni = &nd_table[idx];
+    memset(ni, 0, sizeof(*ni));
+    ni->model = g_steal_pointer(&e->model);
+
+    if (e->mac) {
+        if (net_parse_macaddr(ni->macaddr.a, e->mac)) {
+            error_setg(errp, "invalid syntax for ethernet address");
+            return -1;
+        }
+        if (is_multicast_ether_addr(ni->macaddr.a)) {
+            error_setg(errp, "NIC cannot have multicast MAC address");
+            return -1;
+        }
+    }
+    qemu_macaddr_default_if_unset(&ni->macaddr);
+
+    if (net_client_init1(e->nd, true, errp) < 0) {
+        return -1;
+    }
+
+    ni->netdev = qemu_find_netdev(e->nd->id);
+    ni->used = true;
+    nb_nics++;
+    return 0;
+}
+
 static void netdev_init_modern(void)
 {
     while (!QSIMPLEQ_EMPTY(&nd_queue)) {
@@ -1988,6 +2047,22 @@ static void netdev_init_modern(void)
     }
 }
 
+static void nic_init_modern(void)
+{
+    while (!QSIMPLEQ_EMPTY(&nic_queue)) {
+        NicQueueEntry *e = QSIMPLEQ_FIRST(&nic_queue);
+
+        QSIMPLEQ_REMOVE_HEAD(&nic_queue, entry);
+        loc_push_restore(&e->loc);
+        nic_init_modern1(e, &error_fatal);
+        loc_pop(&e->loc);
+        qapi_free_Netdev(e->nd);
+        g_free(e->model);
+        g_free(e->mac);
+        g_free(e);
+    }
+}
+
 void net_init_clients(void)
 {
     net_change_state_entry =
@@ -1999,6 +2074,8 @@ void net_init_clients(void)
 
     qemu_opts_foreach(qemu_find_opts("netdev"), net_init_netdev, NULL,
                       &error_fatal);
+
+    nic_init_modern();
 
     qemu_opts_foreach(qemu_find_opts("nic"), net_param_nic, NULL,
                       &error_fatal);
@@ -2058,6 +2135,68 @@ void netdev_parse_modern(const char *optstr)
     loc_save(&nd->loc);
 
     QSIMPLEQ_INSERT_TAIL(&nd_queue, nd, entry);
+}
+
+/*
+ * Remove string member @key from @args and return its value.
+ * Return NULL without setting an error if there is no such member.
+ */
+static char *nic_take_str(QDict *args, const char *key, Error **errp)
+{
+    QObject *obj = qdict_get(args, key);
+    QString *qstr = qobject_to(QString, obj);
+    char *str;
+
+    if (!obj) {
+        return NULL;
+    }
+    if (!qstr) {
+        error_setg(errp, "Invalid parameter type for '%s', expected: string",
+                   key);
+        return NULL;
+    }
+
+    str = g_strdup(qstring_get_str(qstr));
+    qdict_del(args, key);
+    return str;
+}
+
+/*
+ * nic_parse_modern() is the -nic counterpart of netdev_parse_modern().
+ * It differs in two ways: "model" and "mac" configure the NIC rather than
+ * the backend, so they are taken out before the rest is visited as a
+ * Netdev; and "type" and "id" are optional, like in net_param_nic().
+ */
+void nic_parse_modern(const char *optstr)
+{
+    bool is_json;
+    QDict *args;
+    Visitor *v;
+    NicQueueEntry *e;
+
+    args = qobject_input_parse_str(optstr, "type", &is_json, &error_fatal);
+
+    e = g_new0(NicQueueEntry, 1);
+    e->model = nic_take_str(args, "model", &error_fatal);
+    e->mac = nic_take_str(args, "mac", &error_fatal);
+
+    if (!qdict_haskey(args, "type")) {
+        qdict_put_str(args, "type", "user");
+    }
+    if (!qdict_haskey(args, "id")) {
+        g_autofree char *id = id_generate(ID_NET);
+
+        qdict_put_str(args, "id", id);
+    }
+
+    v = is_json ? qobject_input_visitor_new(QOBJECT(args))
+                : qobject_input_visitor_new_keyval(QOBJECT(args));
+    qobject_unref(args);
+    visit_type_Netdev(v, NULL, &e->nd, &error_fatal);
+    visit_free(v);
+    loc_save(&e->loc);
+
+    QSIMPLEQ_INSERT_TAIL(&nic_queue, e, entry);
 }
 
 void net_client_parse(QemuOptsList *opts_list, const char *optstr)

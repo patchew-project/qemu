@@ -3065,7 +3065,11 @@ void qemu_init(int argc, char **argv)
                 break;
             case QEMU_OPTION_nic:
                 default_net = 0;
-                net_client_parse(qemu_find_opts("nic"), optarg);
+                if (netdev_is_modern(optarg)) {
+                    nic_parse_modern(optarg);
+                } else {
+                    net_client_parse(qemu_find_opts("nic"), optarg);
+                }
                 break;
             case QEMU_OPTION_net:
                 default_net = 0;
