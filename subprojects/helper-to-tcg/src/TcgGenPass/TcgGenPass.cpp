@@ -19,6 +19,7 @@
 #include "CmdLineCategories.hpp"
 #include "Error.hpp"
 #include "HelperName.hpp"
+#include "LinearizeBlocks.hpp"
 #include "LlvmCompat.hpp"
 #include "MapAnnotationAnalysis.hpp"
 #include "MapDebugInfoAnalysis.hpp"
@@ -155,7 +156,15 @@ static Expected<TranslatedFunction> translateFunction(
     // Following block of function calls make up the majority of the backend,
     // the rest is mostly string emission.
     {
-        // Populated in coming commits.
+        // Linearize blocks by putting them into a vector.  The LLVM IR is
+        // broken by replacing branches with pseudo instructions.
+        const LinearBlocks Blocks = linearizeAndOptimizeBlocks(*F);
+        LLVM_DEBUG({
+            dbgs() << "Translating " << F->getName() << "\n";
+            for (auto &BB : Blocks) {
+                dbgs() << *BB << "\n";
+            }
+        });
     }
 
     SmallVector<TcgV, 4> CArgs;
