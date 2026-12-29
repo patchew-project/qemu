@@ -437,7 +437,7 @@ extern TCGv_ptr hex_hvx_ptr;
 #endif
 #ifndef CONFIG_USER_ONLY
 extern TCGv_i32 hex_greg[NUM_GREGS];
-extern TCGv_i32 hex_t_sreg[NUM_SREGS];
+extern TCGv_i32 hex_t_sreg[HEX_SREG_GLB_START];
 #endif
 
 

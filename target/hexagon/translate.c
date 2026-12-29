@@ -36,6 +36,7 @@
 #include "exec/target_page.h"
 #include "hlx/hlx.h"
 #include "trace.h"
+#include "tcg/tcg-global-mappings.h"
 
 #define HELPER_H "helper.h"
 #include "exec/helper-info.c.inc"
@@ -80,7 +81,8 @@ TCGv_ptr hex_hvx_ptr;
 
 #ifndef CONFIG_USER_ONLY
 TCGv_i32 hex_greg[NUM_GREGS];
-TCGv_i32 hex_t_sreg[NUM_SREGS];
+/* Only map the first i < HEX_SREG_GLB_START registers */
+TCGv_i32 hex_t_sreg[HEX_SREG_GLB_START];
 /*
  * Per-vCPU PMU tallies, mapped onto the tally[] array of CPUHexagonState's
  * embedded PMUTallies (see cpu.h).  Packet commit only accumulates
@@ -1854,14 +1856,34 @@ void hexagon_translate_code(CPUState *cs, TranslationBlock *tb,
                     TCG_TYPE_VA);
 }
 
-#define NAME_LEN               64
-static char store_addr_names[STORES_MAX][NAME_LEN];
-static char store_width_names[STORES_MAX][NAME_LEN];
-static char store_val32_names[STORES_MAX][NAME_LEN];
-static char store_val64_names[STORES_MAX][NAME_LEN];
-static char vstore_addr_names[VSTORES_MAX][NAME_LEN];
-static char vstore_size_names[VSTORES_MAX][NAME_LEN];
-static char vstore_pending_names[VSTORES_MAX][NAME_LEN];
+static const char *const store_addr_names[STORES_MAX] = {
+    "store_addr_0",
+    "store_addr_1",
+};
+static const char *const store_width_names[STORES_MAX] = {
+    "store_width_0",
+    "store_width_1",
+};
+static const char *const store_val32_names[STORES_MAX] = {
+    "store_val32_0",
+    "store_val32_1",
+};
+static const char *const store_val64_names[STORES_MAX] = {
+    "store_val64_0",
+    "store_val64_1",
+};
+static const char *const vstore_addr_names[VSTORES_MAX] = {
+    "vstore_addr_0",
+    "vstore_addr_1",
+};
+static const char *const vstore_size_names[VSTORES_MAX] = {
+    "vstore_size_0",
+    "vstore_size_1",
+};
+static const char *const vstore_pending_names[VSTORES_MAX] = {
+    "vstore_pending_0",
+    "vstore_pending_1",
+};
 
 #ifndef CONFIG_USER_ONLY
 #define PMU_TALLY_NAME(f) "pmu_" #f,
@@ -1871,102 +1893,65 @@ static const char * const pmu_tally_names[NUM_PMU_TALLIES] = {
 #undef PMU_TALLY_NAME
 #endif
 
+static cpu_tcg_mapping mappings[] = {
+    /* General purpose and predicate registers */
+    CPU_TCG_MAP_ARRAY(CPUHexagonState, hex_gpr,  gpr,  hexagon_regnames),
+    CPU_TCG_MAP_ARRAY(CPUHexagonState, hex_pred, pred, hexagon_prednames),
+
+    /* Misc */
+    CPU_TCG_MAP(CPUHexagonState, hex_new_value_usr,  new_value_usr),
+    CPU_TCG_MAP(CPUHexagonState, hex_slot_cancelled, slot_cancelled),
+    CPU_TCG_MAP(CPUHexagonState, hex_llsc_addr,      llsc_addr),
+    CPU_TCG_MAP(CPUHexagonState, hex_llsc_val,       llsc_val),
+    CPU_TCG_MAP(CPUHexagonState, hex_llsc_val_i64,   llsc_val_i64),
+    CPU_TCG_MAP(CPUHexagonState, hex_cause_code,     cause_code),
+
+    /* Control flow integrity */
+    CPU_TCG_MAP(CPUHexagonState, hex_cfi_active,     cfi_active),
+    CPU_TCG_MAP(CPUHexagonState, hex_cfi_active_log, cfi_active_log),
+    CPU_TCG_MAP(CPUHexagonState, hex_cfi_updated,    cfi_updated),
+
+#ifndef CONFIG_USER_ONLY
+    CPU_TCG_MAP(CPUHexagonState, hex_imprecise_exception, imprecise_exception),
+    CPU_TCG_MAP_ARRAY(CPUHexagonState, hex_greg, greg, hexagon_gregnames),
+    /*
+     * Maps the first HEX_SREG_GLB_START (size of hex_t_sreg) elements of
+     * t_sreg.  FIXME: this means HEX_SREG_IMASK is mapped as well, which it
+     * wasn't previously. hex_t_sreg[HEX_SREG_IMASK] is unused and shouldn't
+     * be accessed from the TCG-side (only from helpers holding BQL).
+     */
+    CPU_TCG_MAP_ARRAY(CPUHexagonState, hex_t_sreg, t_sreg, hexagon_sregnames),
+    CPU_TCG_MAP_ARRAY(CPUHexagonState, hex_pmu_tally, pmu_tally.tally,
+                      pmu_tally_names),
+#endif
+
+    /* Logging stores */
+    CPU_TCG_MAP_ARRAY_OF_STRUCTS(CPUHexagonState, hex_store_addr,
+                                 mem_log_stores, va,     store_addr_names),
+    CPU_TCG_MAP_ARRAY_OF_STRUCTS(CPUHexagonState, hex_store_width,
+                                 mem_log_stores, width,  store_width_names),
+    CPU_TCG_MAP_ARRAY_OF_STRUCTS(CPUHexagonState, hex_store_val32,
+                                 mem_log_stores, data32, store_val32_names),
+    CPU_TCG_MAP_ARRAY_OF_STRUCTS(CPUHexagonState, hex_store_val64,
+                                 mem_log_stores, data64, store_val64_names),
+
+    /* HVX */
+    CPU_TCG_MAP_ARRAY_OF_STRUCTS(CPUHexagonState, hex_vstore_addr, vstore, va,
+                                 vstore_addr_names),
+    CPU_TCG_MAP_ARRAY_OF_STRUCTS(CPUHexagonState, hex_vstore_size, vstore, size,
+                                 vstore_size_names),
+    CPU_TCG_MAP_ARRAY(CPUHexagonState, hex_vstore_pending, vstore_pending,
+                      vstore_pending_names),
+};
+
 void hexagon_translate_init(void)
 {
-    int i;
-
     opcode_init();
 
 #ifndef CONFIG_USER_ONLY
     hex_hvx_ptr = tcg_global_mem_new_ptr(tcg_env,
         offsetof(CPUHexagonState, hvx), "hvx");
-    for (i = 0; i < NUM_GREGS; i++) {
-            hex_greg[i] = tcg_global_mem_new_i32(tcg_env,
-                offsetof(CPUHexagonState, greg[i]),
-                hexagon_gregnames[i]);
-    }
-    for (i = 0; i < NUM_SREGS; i++) {
-        if (i < HEX_SREG_GLB_START && i != HEX_SREG_IMASK) {
-            hex_t_sreg[i] = tcg_global_mem_new_i32(tcg_env,
-                offsetof(CPUHexagonState, t_sreg[i]),
-                hexagon_sregnames[i]);
-        }
-    }
-    for (i = 0; i < NUM_PMU_TALLIES; i++) {
-        hex_pmu_tally[i] = tcg_global_mem_new_i32(tcg_env,
-            offsetof(CPUHexagonState, pmu_tally.tally[i]),
-            pmu_tally_names[i]);
-    }
-#endif
-    for (i = 0; i < TOTAL_PER_THREAD_REGS; i++) {
-        hex_gpr[i] = tcg_global_mem_new(tcg_env,
-            offsetof(CPUHexagonState, gpr[i]),
-            hexagon_regnames[i]);
-    }
-    hex_new_value_usr = tcg_global_mem_new(tcg_env,
-        offsetof(CPUHexagonState, new_value_usr), "new_value_usr");
-    hex_cfi_active = tcg_global_mem_new_i32(tcg_env,
-        offsetof(CPUHexagonState, cfi_active), "cfi_active");
-    hex_cfi_active_log = tcg_global_mem_new_i32(tcg_env,
-        offsetof(CPUHexagonState, cfi_active_log), "cfi_active_log");
-    hex_cfi_updated = tcg_global_mem_new_i32(tcg_env,
-        offsetof(CPUHexagonState, cfi_updated), "cfi_updated");
-
-    for (i = 0; i < NUM_PREGS; i++) {
-        hex_pred[i] = tcg_global_mem_new(tcg_env,
-            offsetof(CPUHexagonState, pred[i]),
-            hexagon_prednames[i]);
-    }
-    hex_slot_cancelled = tcg_global_mem_new(tcg_env,
-        offsetof(CPUHexagonState, slot_cancelled), "slot_cancelled");
-    hex_llsc_addr = tcg_global_mem_new(tcg_env,
-        offsetof(CPUHexagonState, llsc_addr), "llsc_addr");
-    hex_llsc_val = tcg_global_mem_new(tcg_env,
-        offsetof(CPUHexagonState, llsc_val), "llsc_val");
-    hex_llsc_val_i64 = tcg_global_mem_new_i64(tcg_env,
-        offsetof(CPUHexagonState, llsc_val_i64), "llsc_val_i64");
-    hex_cause_code = tcg_global_mem_new_i32(tcg_env,
-        offsetof(CPUHexagonState, cause_code), "cause_code");
-#ifndef CONFIG_USER_ONLY
-    hex_imprecise_exception = tcg_global_mem_new(tcg_env,
-        offsetof(CPUHexagonState, imprecise_exception), "imprecise_exception");
 #endif
 
-    for (i = 0; i < STORES_MAX; i++) {
-        snprintf(store_addr_names[i], NAME_LEN, "store_addr_%d", i);
-        hex_store_addr[i] = tcg_global_mem_new(tcg_env,
-            offsetof(CPUHexagonState, mem_log_stores[i].va),
-            store_addr_names[i]);
-
-        snprintf(store_width_names[i], NAME_LEN, "store_width_%d", i);
-        hex_store_width[i] = tcg_global_mem_new_i32(tcg_env,
-            offsetof(CPUHexagonState, mem_log_stores[i].width),
-            store_width_names[i]);
-
-        snprintf(store_val32_names[i], NAME_LEN, "store_val32_%d", i);
-        hex_store_val32[i] = tcg_global_mem_new(tcg_env,
-            offsetof(CPUHexagonState, mem_log_stores[i].data32),
-            store_val32_names[i]);
-
-        snprintf(store_val64_names[i], NAME_LEN, "store_val64_%d", i);
-        hex_store_val64[i] = tcg_global_mem_new_i64(tcg_env,
-            offsetof(CPUHexagonState, mem_log_stores[i].data64),
-            store_val64_names[i]);
-    }
-    for (i = 0; i < VSTORES_MAX; i++) {
-        snprintf(vstore_addr_names[i], NAME_LEN, "vstore_addr_%d", i);
-        hex_vstore_addr[i] = tcg_global_mem_new(tcg_env,
-            offsetof(CPUHexagonState, vstore[i].va),
-            vstore_addr_names[i]);
-
-        snprintf(vstore_size_names[i], NAME_LEN, "vstore_size_%d", i);
-        hex_vstore_size[i] = tcg_global_mem_new(tcg_env,
-            offsetof(CPUHexagonState, vstore[i].size),
-            vstore_size_names[i]);
-
-        snprintf(vstore_pending_names[i], NAME_LEN, "vstore_pending_%d", i);
-        hex_vstore_pending[i] = tcg_global_mem_new(tcg_env,
-            offsetof(CPUHexagonState, vstore_pending[i]),
-            vstore_pending_names[i]);
-    }
+    tcg_init_cpu_mappings(mappings, ARRAY_SIZE(mappings));
 }
