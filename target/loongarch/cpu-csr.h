@@ -251,7 +251,9 @@ FIELD(CSR_MSGIR, INTNUM, 0, 8)
 FIELD(CSR_MSGIR, ACTIVE, 31, 1)
 CSR_WRMASK(MSGIR, 0, 1)
 
+#define LOONGARCH_CSR_MSGIE          0xa5
 FIELD(CSR_MSGIE, PT, 0, 8)
+CSR_WRMASK(MSGIE, 0, 8)
 
 /* Direct map windows CSRs*/
 #define LOONGARCH_CSR_DMW(N)         (0x180 + N)

@@ -68,13 +68,14 @@ target_ulong HELPER(csrrd_tval)(CPULoongArchState *env)
 
 target_ulong HELPER(csrrd_msgir)(CPULoongArchState *env)
 {
-    int irq, new;
+    int irq, new, start;
     CPUSysState *sys = env_sys(env);
 
-    irq = find_first_bit((unsigned long *)sys->CSR_MSGIS, 256);
+    start = sys->CSR_MSGIE;
+    irq = find_next_bit((unsigned long *)sys->CSR_MSGIS, 256, start);
     if (irq < 256) {
         clear_bit(irq, (unsigned long *)sys->CSR_MSGIS);
-        new = find_first_bit((unsigned long *)sys->CSR_MSGIS, 256);
+        new = find_next_bit((unsigned long *)sys->CSR_MSGIS, 256, start);
         if (new < 256) {
             return irq;
         }
