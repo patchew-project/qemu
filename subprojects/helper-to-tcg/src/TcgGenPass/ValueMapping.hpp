@@ -17,8 +17,11 @@
 
 #pragma once
 
+#include "LinearizeBlocks.hpp"
 #include "MapAnnotationAnalysis.hpp"
 #include "MapDebugInfoAnalysis.hpp"
+#include "MapTcgGlobalAnalysis.hpp"
+#include "TcgEmit.hpp"
 #include "TcgType.hpp"
 
 #include <llvm/ADT/SmallSet.h>
@@ -88,3 +91,14 @@ llvm::Error mapArguments(const llvm::Function &F,
                          const AnnotationMapTy &AnnotationMap,
                          const DebugInfoMapTy &DebugInfo,
                          TempAllocationData &TAD);
+
+// Pass over linearized `Blocks`, mapping immediates and constant expressions to
+// `TcgV`.  Builds composite constant expressions as well, such as a ternary
+// operator on immediate arguments.
+//
+// Defined in MapConstantExpressions.cpp
+llvm::Error propagateConstantExpressions(const LinearBlocks &Blocks,
+                                         const AnnotationMapTy &AnnotationMap,
+                                         const DebugInfoMapTy &DebugInfo,
+                                         const TcgGlobalMapTy &TcgGlobals,
+                                         TempAllocationData &TAD, CEmitter &CE);
