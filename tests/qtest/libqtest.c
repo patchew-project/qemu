@@ -145,6 +145,21 @@ static int qtest_socket_accept(QTestState *s, int sock)
     }
     if (ret == -1) {
         fprintf(stderr, "%s failed: %s\n", __func__, strerror(errno));
+        return -1;
+    }
+
+    /*
+     * On some hosts, such as FreeBSD and OpenBSD, the accepted socket inherits
+     * SO_RCVTIMEO from the listener.  Clear it: the timeout is only meant for
+     * accept(), and QEMU can take longer than that to reply.
+     */
+    memset(&timeout, 0, sizeof(timeout));
+    if (setsockopt(ret, SOL_SOCKET, SO_RCVTIMEO,
+                   (void *)&timeout, sizeof(timeout))) {
+        fprintf(stderr, "%s failed to clear SO_RCVTIMEO: %s\n",
+                __func__, strerror(errno));
+        close(ret);
+        return -1;
     }
 
     return ret;
