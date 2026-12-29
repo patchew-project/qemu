@@ -55,6 +55,7 @@
 #include "exec/log.h"
 #include "tcg/tcg-ldst.h"
 #include "tcg/tcg-temp-internal.h"
+#include "tcg/tcg-global-mappings.h"
 #include "tcg-internal.h"
 #include "tcg/perf.h"
 #include "tcg-has.h"
@@ -2334,6 +2335,36 @@ TCGTemp *tcgv_i32_temp(TCGv_i32 v)
     return (void *)tcg_ctx + (uintptr_t)v;
 }
 #endif /* CONFIG_DEBUG_TCG */
+
+/*
+ * Paranoid assertion, this should always hold since
+ * they're typedef'd to pointers. But you never know!
+ */
+QEMU_BUILD_BUG_ON(sizeof(TCGv_i32) != sizeof(TCGv_i64));
+
+void tcg_init_cpu_mappings(const cpu_tcg_mapping *mappings, size_t size)
+{
+    uintptr_t tcg_addr;
+    size_t cpu_offset;
+    const char *name;
+    cpu_tcg_mapping m;
+
+    /* Loop over entries in `mappings` and create the "mapped to" TCGv's. */
+    for (size_t i = 0; i < size; ++i) {
+        m = mappings[i];
+
+        for (int j = 0; j < m.number_of_elements; ++j) {
+            tcg_addr = (uintptr_t)m.tcg_var_base_address + j * sizeof(TCGv_i32);
+            cpu_offset = m.cpu_var_base_offset + j * m.cpu_var_stride;
+            name = m.cpu_var_names[j];
+
+            /* Using that TCGv_i32 == TCGv_i64 */
+            *(TCGv_i32 *)tcg_addr
+                = temp_tcgv_i32(tcg_global_mem_new_internal(tcg_env, cpu_offset,
+                                                            name, m.type));
+        }
+    }
+}
 
 /*
  * Return true if OP may appear in the opcode stream with TYPE.
