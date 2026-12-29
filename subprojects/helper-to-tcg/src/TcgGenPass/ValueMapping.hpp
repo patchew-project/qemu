@@ -17,6 +17,8 @@
 
 #pragma once
 
+#include "MapAnnotationAnalysis.hpp"
+#include "MapDebugInfoAnalysis.hpp"
 #include "TcgType.hpp"
 
 #include <llvm/ADT/SmallSet.h>
@@ -78,3 +80,11 @@ getOperands(const llvm::Instruction *const I) {
         return I->operands();
     }
 }
+
+// Map arguments of function `F` to `TcgV`.
+//
+// Defined in MapArguments.cpp
+llvm::Error mapArguments(const llvm::Function &F,
+                         const AnnotationMapTy &AnnotationMap,
+                         const DebugInfoMapTy &DebugInfo,
+                         TempAllocationData &TAD);
