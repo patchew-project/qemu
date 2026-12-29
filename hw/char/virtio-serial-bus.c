@@ -1050,7 +1050,8 @@ static void virtser_port_device_realize(DeviceState *dev, Error **errp)
         return;
     }
 
-    port->bh = virtio_bh_new_guarded(dev, flush_queued_data_bh, port);
+    port->bh = virtio_bh_new_guarded(DEVICE(port->vser),
+                                     flush_queued_data_bh, port);
     port->elem = NULL;
 }
 
