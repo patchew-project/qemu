@@ -1288,6 +1288,8 @@ static int xhci_ep_nuke_xfers(XHCIState *xhci, unsigned int slotid,
         }
         xhci_ep_free_xfer(xfer);
     }
+    /* cancel a pending isoch ring-empty re-check, see xhci_kick_epctx() */
+    timer_del(epctx->kick_timer);
 
     ep = xhci_epid_to_usbep(epctx);
     if (ep) {
@@ -2018,6 +2020,19 @@ static void xhci_kick_epctx(XHCIEPContext *epctx, unsigned int streamid)
             if (epctx->type == ET_ISO_OUT || epctx->type == ET_ISO_IN) {
                 /* 4.10.3.1 */
                 XHCIEvent ev = { ER_TRANSFER };
+                uint64_t due = epctx->mfindex_last + epctx->interval;
+
+                mfindex = xhci_mfindex_get(xhci);
+                if (mfindex < due) {
+                    /*
+                     * Not a service point yet, the guest may still queue a
+                     * TD for this interval: re-check from the kick timer.
+                     */
+                    timer_mod(epctx->kick_timer,
+                              qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) +
+                              (due - mfindex) * 125000);
+                    break;
+                }
                 ev.ccode  = epctx->type == ET_ISO_IN ?
                     CC_RING_OVERRUN : CC_RING_UNDERRUN;
                 ev.slotid = epctx->slotid;
