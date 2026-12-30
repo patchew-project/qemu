@@ -23,6 +23,7 @@
 #include "block/export.h"
 #include "block/dirty-bitmap.h"
 #include "qapi/error.h"
+#include "qemu/cutils.h"
 #include "qemu/queue.h"
 #include "trace.h"
 #include "nbd-internal.h"
@@ -2225,7 +2226,7 @@ static int coroutine_fn nbd_co_send_sparse_read(NBDClient *client,
                                                offset + progress,
                                                size - progress, &pnum, NULL,
                                                NULL);
-        bool final;
+        bool final, zero;
 
         if (status < 0) {
             char *msg = g_strdup_printf("unable to check for holes: %s",
@@ -2237,7 +2238,19 @@ static int coroutine_fn nbd_co_send_sparse_read(NBDClient *client,
         }
         assert(pnum && pnum <= size - progress);
         final = progress + pnum == size;
-        if (status & BDRV_BLOCK_ZERO) {
+        zero = status & BDRV_BLOCK_ZERO;
+        if (!zero) {
+            ret = blk_co_pread(exp->common.blk, offset + progress, pnum,
+                               data + progress, 0);
+            if (ret < 0) {
+                error_setg_errno(errp, -ret, "reading from file failed");
+                break;
+            }
+            /* Allocated extents can also read as zeroes. */
+            zero = buffer_is_zero(data + progress, pnum);
+        }
+
+        if (zero) {
             NBDReply hdr;
             NBDStructuredReadHole chunk;
             struct iovec iov[] = {
@@ -2254,12 +2267,6 @@ static int coroutine_fn nbd_co_send_sparse_read(NBDClient *client,
             stl_be_p(&chunk.length, pnum);
             ret = nbd_co_send_iov(client, iov, 2, errp);
         } else {
-            ret = blk_co_pread(exp->common.blk, offset + progress, pnum,
-                               data + progress, 0);
-            if (ret < 0) {
-                error_setg_errno(errp, -ret, "reading from file failed");
-                break;
-            }
             ret = nbd_co_send_chunk_read(client, request, offset + progress,
                                          data + progress, pnum, final, errp);
         }

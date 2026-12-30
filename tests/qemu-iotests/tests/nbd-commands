@@ -192,6 +192,22 @@ class TestNbdCommands(iotests.QMPTestCase):
         self.assertEqual(self.h.pread(CLUSTER, CLUSTER), bytes(CLUSTER))
         self.assertEqual(self.h.pread(CLUSTER, 0), b'z' * CLUSTER)
 
+    def test_read_allocated_zeroes(self):
+        # A regular write leaves the cluster allocated.
+        data = bytearray(CLUSTER)
+        self.h.pwrite(data, 0)
+        self.assertEqual(self.block_status(CLUSTER)['base:allocation'],
+                         [(CLUSTER, 0)])
+        self.assertEqual(self.read_chunks(CLUSTER, 0),
+                         [(0, CLUSTER, nbd.READ_HOLE)])
+
+        # Leave the first, middle and last bytes zero.
+        data[CLUSTER - 512] = 1
+        self.h.pwrite(data, 0)
+        self.assertEqual(self.read_chunks(CLUSTER, 0),
+                         [(0, CLUSTER, nbd.READ_DATA)])
+        self.assertEqual(self.h.pread(CLUSTER, 0), data)
+
     def test_read_dont_fragment(self):
         self.make_sparse()
 
