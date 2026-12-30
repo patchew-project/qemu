@@ -76,6 +76,20 @@ tests += {
 }
 
 tests += {
+  'test-zalasr-zama16b.S': {
+    'cflags': cflags,
+    'qemu_args': ['-cpu', 'rv64,zalasr=true,zama16b=true', qemu_args],
+  }
+}
+tests += {
+  'test-zalasr-zama16b.S': {
+    'exe_name': 'test-zalasr-zama16b-off',
+    'cflags': cflags + ['-DZAMA16B_DISABLED'],
+    'qemu_args': ['-cpu', 'rv64,zalasr=true,zama16b=false', qemu_args],
+  }
+}
+
+tests += {
   'test-sdext-sigill.S': {
     'cflags': cflags + ['-march=rv64gcv'],
     'qemu_args': ['-cpu', 'rv64,sdtrig=true,sdext=true', qemu_args],
