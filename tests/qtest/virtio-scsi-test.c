@@ -775,6 +775,185 @@ static void test_tape_early_warning(void *obj, void *data,
     tape_finish(vs);
 }
 
+/*
+ * Inject write errors at sector boundaries (512, 1024, 1536) so the
+ * data/marker writes succeed and only the trailing end-of-medium marker
+ * write in scsi_tape_mark_end() fails.  Each command must report
+ * ABORTED COMMAND (IO_ERROR) rather than GOOD.
+ */
+static void test_tape_eom_io_error(void *obj, void *data,
+                                   QGuestAllocator *t_alloc)
+{
+    QVirtioSCSI *scsi = obj;
+    QVirtioSCSIQueues *vs;
+    struct virtio_scsi_cmd_resp resp;
+    const uint8_t write_504[VIRTIO_SCSI_CDB_SIZE] = { WRITE_6, 0, 0, 1, 0xf8 };
+    const uint8_t write_500[VIRTIO_SCSI_CDB_SIZE] = { WRITE_6, 0, 0, 1, 0xf4 };
+    const uint8_t wfm_1[VIRTIO_SCSI_CDB_SIZE] = { WRITE_FILEMARKS, 0, 0, 0, 1 };
+    const uint8_t erase_short[VIRTIO_SCSI_CDB_SIZE] = { ERASE, 0 };
+    const uint8_t erase_long[VIRTIO_SCSI_CDB_SIZE] = { ERASE, 1 };
+    uint8_t buf[504];
+
+    memset(buf, 0x55, sizeof(buf));
+
+    alloc = t_alloc;
+    vs = qvirtio_scsi_init_queues(scsi->vdev);
+    tape_start(vs);
+
+    /*
+     * WRITE(6) of 504 bytes occupies [0, 512); the EOM marker at 512
+     * hits blkdebug's sector 1 error rule (once=on).
+     */
+    tape_cmd(vs, write_504, NULL, 0, buf, 504, &resp);
+    tape_assert_sense(&resp, ABORTED_COMMAND, 0x00, 0x06);
+
+    /*
+     * Advance to offset 1020 with a 500-byte record (512 + 508 = 1020,
+     * EOM at [1020, 1024) succeeds), then WRITE FILEMARKS puts the
+     * filemark at [1020, 1024) and its EOM at 1024 (sector 2, once=on).
+     */
+    g_assert_cmphex(tape_cmd(vs, write_500, NULL, 0, buf, 500, &resp),
+                    ==, GOOD);
+    tape_cmd(vs, wfm_1, NULL, 0, NULL, 0, &resp);
+    tape_assert_sense(&resp, ABORTED_COMMAND, 0x00, 0x06);
+
+    /*
+     * Advance to offset 1532 with a 500-byte record (1024 + 508 = 1532,
+     * EOM at [1532, 1536) succeeds), then short ERASE puts the gap at
+     * [1532, 1536) and its EOM at 1536 (sector 3, once=off).
+     */
+    g_assert_cmphex(tape_cmd(vs, write_500, NULL, 0, buf, 500, &resp),
+                    ==, GOOD);
+    tape_cmd(vs, erase_short, NULL, 0, NULL, 0, &resp);
+    tape_assert_sense(&resp, ABORTED_COMMAND, 0x00, 0x06);
+
+    /*
+     * Long ERASE at offset 1536 truncates cleanly, then its EOM write
+     * at 1536 hits the persistent sector 3 rule again.
+     */
+    tape_cmd(vs, erase_long, NULL, 0, NULL, 0, &resp);
+    tape_assert_sense(&resp, ABORTED_COMMAND, 0x00, 0x06);
+
+    tape_finish(vs);
+}
+
+/*
+ * Inject write errors inside scsi_tape_write_record() and
+ * scsi_tape_write_marker(): host I/O failures must report ABORTED COMMAND
+ * (IO_ERROR), not VOLUME_OVERFLOW.
+ */
+static void test_tape_write_io_error(void *obj, void *data,
+                                     QGuestAllocator *t_alloc)
+{
+    QVirtioSCSI *scsi = obj;
+    QVirtioSCSIQueues *vs;
+    struct virtio_scsi_cmd_resp resp;
+    const uint8_t select_6[VIRTIO_SCSI_CDB_SIZE] = { MODE_SELECT, 0x10,
+                                                     0, 0, 12 };
+    uint8_t select_256[12] = { 0, 0, 0x10, 8, 0, 0, 0, 0, 0, 0, 1, 0 };
+    const uint8_t write_100[VIRTIO_SCSI_CDB_SIZE] = { WRITE_6, 0, 0, 0, 100 };
+    const uint8_t write_2blk[VIRTIO_SCSI_CDB_SIZE] = { WRITE_6, 1, 0, 0, 2 };
+    const uint8_t write_748[VIRTIO_SCSI_CDB_SIZE] = { WRITE_6, 0, 0,
+                                                      0x02, 0xec };
+    const uint8_t wfm_2[VIRTIO_SCSI_CDB_SIZE] = { WRITE_FILEMARKS, 0, 0, 0, 2 };
+    const uint8_t erase_short[VIRTIO_SCSI_CDB_SIZE] = { ERASE, 0 };
+    uint8_t buf[748];
+    bool bop;
+
+    memset(buf, 0xaa, sizeof(buf));
+
+    alloc = t_alloc;
+    vs = qvirtio_scsi_init_queues(scsi->vdev);
+    tape_start(vs);
+
+    /*
+     * Variable WRITE(6) at pos 0 hits blkdebug sector 0 (once=on) on the
+     * record header write; position must remain at BOP.
+     */
+    tape_cmd(vs, write_100, NULL, 0, buf, 100, &resp);
+    tape_assert_sense(&resp, ABORTED_COMMAND, 0x00, 0x06);
+    g_assert_cmpuint(tape_read_position(vs, &bop), ==, 0);
+    g_assert(bop);
+
+    /*
+     * Fixed WRITE(6) of two 256-byte blocks: block 0 writes [0, 264)
+     * cleanly, block 1 crosses offset 512 (sector 1, once=on) and fails
+     * with IO_ERROR rather than VOLUME_OVERFLOW.
+     */
+    g_assert_cmphex(tape_cmd(vs, select_6, NULL, 0, select_256,
+                             sizeof(select_256), &resp), ==, GOOD);
+    tape_cmd(vs, write_2blk, NULL, 0, buf, 512, &resp);
+    tape_assert_sense(&resp, ABORTED_COMMAND, 0x00, 0x06);
+    g_assert_cmpuint(tape_read_position(vs, &bop), ==, 1);
+
+    /*
+     * Advance from offset 264 to 1020 with a 748-byte record (756 bytes
+     * on medium, EOM at [1020, 1024)), then WRITE FILEMARKS count=2 writes
+     * the first filemark at [1020, 1024) and fails the second at 1024
+     * (sector 2, once=off).
+     */
+    g_assert_cmphex(tape_cmd(vs, write_748, NULL, 0, buf, 748, &resp),
+                    ==, GOOD);
+    tape_cmd(vs, wfm_2, NULL, 0, NULL, 0, &resp);
+    tape_assert_sense(&resp, ABORTED_COMMAND, 0x00, 0x06);
+    g_assert_cmpuint(tape_read_position(vs, &bop), ==, 3);
+
+    /* Short ERASE at offset 1024 hits persistent sector 2 on the gap write. */
+    tape_cmd(vs, erase_short, NULL, 0, NULL, 0, &resp);
+    tape_assert_sense(&resp, ABORTED_COMMAND, 0x00, 0x06);
+
+    tape_finish(vs);
+}
+
+/*
+ * Exceeding capacity-mb=1 must still report VOLUME_OVERFLOW + EOM with
+ * the unwritten residue for WRITE(6), WRITE FILEMARKS, and short ERASE.
+ */
+static void test_tape_volume_overflow(void *obj, void *data,
+                                      QGuestAllocator *t_alloc)
+{
+    QVirtioSCSI *scsi = obj;
+    QVirtioSCSIQueues *vs;
+    struct virtio_scsi_cmd_resp resp;
+    const uint8_t write_512k[VIRTIO_SCSI_CDB_SIZE] = { WRITE_6, 0,
+                                                       0x08, 0x00, 0x00 };
+    const uint8_t write_fill[VIRTIO_SCSI_CDB_SIZE] = { WRITE_6, 0,
+                                                       0x07, 0xff, 0xe8 };
+    const uint8_t wfm_2[VIRTIO_SCSI_CDB_SIZE] = { WRITE_FILEMARKS, 0, 0, 0, 2 };
+    const uint8_t erase_short[VIRTIO_SCSI_CDB_SIZE] = { ERASE, 0 };
+    g_autofree uint8_t *big = g_malloc0(524288);
+
+    alloc = t_alloc;
+    vs = qvirtio_scsi_init_queues(scsi->vdev);
+    tape_start(vs);
+
+    /* 512 KiB record (524296 bytes on medium): fits, triggers early warning. */
+    tape_cmd(vs, write_512k, NULL, 0, big, 524288, &resp);
+    tape_assert_sense(&resp, 0x40 | NO_SENSE, 0x00, 0x02);
+    g_assert_cmpuint(tape_sense_info(&resp), ==, 0);
+
+    /* A second 512 KiB record exceeds 1 MiB: VOLUME_OVERFLOW, residue 512K. */
+    tape_cmd(vs, write_512k, NULL, 0, big, 524288, &resp);
+    tape_assert_sense(&resp, 0x40 | VOLUME_OVERFLOW, 0x00, 0x02);
+    g_assert_cmpuint(tape_sense_info(&resp), ==, 524288);
+
+    /* Fill up to 1048568 bytes (8 bytes left: room for 1 marker + EOM). */
+    tape_cmd(vs, write_fill, NULL, 0, big, 524264, &resp);
+    tape_assert_sense(&resp, 0x40 | NO_SENSE, 0x00, 0x02);
+
+    /* WRITE FILEMARKS count=2 writes 1 filemark and overflows (residue 1). */
+    tape_cmd(vs, wfm_2, NULL, 0, NULL, 0, &resp);
+    tape_assert_sense(&resp, 0x40 | VOLUME_OVERFLOW, 0x00, 0x02);
+    g_assert_cmpuint(tape_sense_info(&resp), ==, 1);
+
+    /* Short ERASE has no room left (only 4 bytes for EOM): VOLUME_OVERFLOW. */
+    tape_cmd(vs, erase_short, NULL, 0, NULL, 0, &resp);
+    tape_assert_sense(&resp, 0x40 | VOLUME_OVERFLOW, 0x00, 0x02);
+    g_assert_cmpuint(tape_sense_info(&resp), ==, 0);
+
+    tape_finish(vs);
+}
+
 static void tape_setup(GString *cmd_line, const char *options)
 {
     int fd;
@@ -804,6 +983,57 @@ static void *virtio_scsi_setup_tape_options(GString *cmd_line, void *arg)
 static void *virtio_scsi_setup_tape_capacity(GString *cmd_line, void *arg)
 {
     tape_setup(cmd_line, ",capacity-mb=1");
+    return arg;
+}
+
+static void *virtio_scsi_setup_tape_eom_io_error(GString *cmd_line, void *arg)
+{
+    int fd;
+
+    fd = g_file_open_tmp("qtest-tape.XXXXXX", &tape_path, NULL);
+    g_assert(fd >= 0);
+    close(fd);
+    g_string_append_printf(
+        cmd_line,
+        " -blockdev driver=file,filename=%s,node-name=tape-file"
+        " -blockdev driver=blkdebug,image=tape-file,node-name=tape-dbg"
+        ",inject-error.0.event=none,inject-error.0.iotype=write"
+        ",inject-error.0.errno=5,inject-error.0.sector=1"
+        ",inject-error.0.once=on"
+        ",inject-error.1.event=none,inject-error.1.iotype=write"
+        ",inject-error.1.errno=5,inject-error.1.sector=2"
+        ",inject-error.1.once=on"
+        ",inject-error.2.event=none,inject-error.2.iotype=write"
+        ",inject-error.2.errno=5,inject-error.2.sector=3"
+        ",inject-error.2.once=off"
+        " -device scsi-tape,drive=tape-dbg,lun=0,scsi-id=1",
+        tape_path);
+    return arg;
+}
+
+static void *virtio_scsi_setup_tape_write_io_error(GString *cmd_line,
+                                                   void *arg)
+{
+    int fd;
+
+    fd = g_file_open_tmp("qtest-tape.XXXXXX", &tape_path, NULL);
+    g_assert(fd >= 0);
+    close(fd);
+    g_string_append_printf(
+        cmd_line,
+        " -blockdev driver=file,filename=%s,node-name=tape-file"
+        " -blockdev driver=blkdebug,image=tape-file,node-name=tape-dbg"
+        ",inject-error.0.event=none,inject-error.0.iotype=write"
+        ",inject-error.0.errno=5,inject-error.0.sector=0"
+        ",inject-error.0.once=on"
+        ",inject-error.1.event=none,inject-error.1.iotype=write"
+        ",inject-error.1.errno=5,inject-error.1.sector=1"
+        ",inject-error.1.once=on"
+        ",inject-error.2.event=none,inject-error.2.iotype=write"
+        ",inject-error.2.errno=5,inject-error.2.sector=2"
+        ",inject-error.2.once=off"
+        " -device scsi-tape,drive=tape-dbg,lun=0,scsi-id=1",
+        tape_path);
     return arg;
 }
 
@@ -899,6 +1129,14 @@ static void register_virtio_scsi_test(void)
         opts.before = virtio_scsi_setup_tape_capacity;
         qos_add_test("tape-early-warning", "virtio-scsi",
                      test_tape_early_warning, &opts);
+        qos_add_test("tape-volume-overflow", "virtio-scsi",
+                     test_tape_volume_overflow, &opts);
+        opts.before = virtio_scsi_setup_tape_eom_io_error;
+        qos_add_test("tape-eom-io-error", "virtio-scsi",
+                     test_tape_eom_io_error, &opts);
+        opts.before = virtio_scsi_setup_tape_write_io_error;
+        qos_add_test("tape-write-io-error", "virtio-scsi",
+                     test_tape_write_io_error, &opts);
     }
 
     opts.before = virtio_scsi_setup_iothread;
