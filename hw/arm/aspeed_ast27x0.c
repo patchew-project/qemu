@@ -100,6 +100,13 @@ static const hwaddr aspeed_soc_ast2700_memmap[] = {
 
 #define AST2700_MAX_IRQ 256
 
+/*
+ * AST2700 INTC input pin groups 6 to 9 (GIC198 to GIC201) are for the IO
+ * expanders (AST1700). Each AST1700 uses two groups.
+ */
+#define AST2700_IOEXP_GROUP_BASE 6
+#define AST2700_IOEXP_GROUP_NUM 2
+
 /* Shared Peripheral Interrupt values below are offset by -32 from datasheet */
 static const int aspeed_soc_ast2700a1_irqmap[] = {
     [ASPEED_DEV_SDMC]      = 0,
@@ -510,9 +517,9 @@ static void aspeed_soc_ast2700_init(Object *obj)
     object_initialize_child(obj, "intcio", &a->intc[1],
                             TYPE_ASPEED_2700_INTCIO);
     object_initialize_child(obj, "intc-ioexp0", &a->intcioexp[0],
-                            TYPE_ASPEED_2700_INTCIOEXP1);
+                            TYPE_ASPEED_2700_INTCIO);
     object_initialize_child(obj, "intc-ioexp1", &a->intcioexp[1],
-                            TYPE_ASPEED_2700_INTCIOEXP2);
+                            TYPE_ASPEED_2700_INTCIO);
 
     snprintf(typename, sizeof(typename), "aspeed.adc-%s", socname);
     object_initialize_child(obj, "adc", &s->adc, typename);
@@ -699,13 +706,14 @@ static bool aspeed_soc_ast2700_pcie_realize(DeviceState *dev, Error **errp)
 static void aspeed_soc_ast2700_realize(DeviceState *dev, Error **errp)
 {
     int i;
+    int j;
     Aspeed27x0SoCState *a = ASPEED27X0_SOC(dev);
     AspeedSoCState *s = ASPEED_SOC(dev);
     AspeedSoCClass *sc = ASPEED_SOC_GET_CLASS(s);
     AspeedINTCClass *ic = ASPEED_INTC_GET_CLASS(&a->intc[0]);
     AspeedINTCClass *icio = ASPEED_INTC_GET_CLASS(&a->intc[1]);
     g_autofree char *name = NULL;
-    const char *outpin_name;
+    int group_base;
     qemu_irq irq;
     int uart;
 
@@ -1097,14 +1105,19 @@ static void aspeed_soc_ast2700_realize(DeviceState *dev, Error **errp)
         aspeed_mmio_map(s->memory, SYS_BUS_DEVICE(&s->ioexp[i]), 0,
                         sc->memmap[ASPEED_DEV_LTPI_IO0 + i]);
 
+        /*
+         * AST1700 INTCIO 0 -> AST2700 INTC input pin groups 6 and 7
+         * AST1700 INTCIO 1 -> AST2700 INTC input pin groups 8 and 9
+         */
         icio = ASPEED_INTC_GET_CLASS(&a->intcioexp[i]);
-        /* INTC_IOEXP output[i] -> INTC0.input[i] */
-        outpin_name = icio->outpin_group_names[ASPEED_INTC_ROUTE_PSP];
-        for (int j = 0; j < icio->num_outpin_groups; j++) {
+        group_base = AST2700_IOEXP_GROUP_BASE + i * AST2700_IOEXP_GROUP_NUM;
+        for (j = 0; j < AST2700_IOEXP_GROUP_NUM; j++) {
             irq = qdev_get_gpio_in_named(DEVICE(&a->intc[0]),
-                            ic->inpin_group_names[ASPEED_INTC_ROUTE_PSP], j);
-            qdev_connect_gpio_out_named(DEVICE(&a->intcioexp[i]), outpin_name,
-                                        j, irq);
+                            ic->inpin_group_names[ASPEED_INTC_ROUTE_PSP],
+                            group_base + j);
+            qdev_connect_gpio_out_named(DEVICE(&a->intcioexp[i]),
+                            icio->outpin_group_names[ASPEED_INTC_ROUTE_PSP],
+                            j, irq);
         }
 
         /* ADC */
@@ -1117,7 +1130,7 @@ static void aspeed_soc_ast2700_realize(DeviceState *dev, Error **errp)
 
         /* I2C */
         i2c_ctl = ASPEED_I2C_GET_CLASS(&s->ioexp[i].i2c);
-        for (int j = 0; j < i2c_ctl->num_busses; j++) {
+        for (j = 0; j < i2c_ctl->num_busses; j++) {
             /*
              * For I2C on AST1700:
              * I2C bus interrupts are connected to the input pins of GICINT192
