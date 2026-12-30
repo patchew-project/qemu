@@ -126,7 +126,7 @@ static void aspeed_intc_drop_stale_pending(AspeedINTCState *s, int inpin_idx)
  * The input pin index should be between 0 and the number of input pins.
  * The output pin index should be between 0 and the number of output pins.
  */
-static void aspeed_intc_update(AspeedINTCState *s, int inpin_idx,
+static void aspeed_intc_update(AspeedINTCState *s, int route, int inpin_idx,
                                int outpin_idx, int level)
 {
     AspeedINTCClass *aic = ASPEED_INTC_GET_CLASS(s);
@@ -135,7 +135,7 @@ static void aspeed_intc_update(AspeedINTCState *s, int inpin_idx,
     assert((outpin_idx < aic->num_outpins) && (inpin_idx < aic->num_inpins));
 
     trace_aspeed_intc_update_irq(name, inpin_idx, outpin_idx, level);
-    qemu_set_irq(s->output_pins[outpin_idx], level);
+    qemu_set_irq(s->output_pins[route][outpin_idx], level);
 }
 
 static void aspeed_intc_set_irq_handler(AspeedINTCState *s,
@@ -146,10 +146,12 @@ static void aspeed_intc_set_irq_handler(AspeedINTCState *s,
     uint32_t status_reg;
     int outpin_idx;
     int inpin_idx;
+    int route;
 
     status_reg = intc_irq->status_reg;
     outpin_idx = intc_irq->outpin_idx;
     inpin_idx = intc_irq->inpin_idx;
+    route = intc_irq->route;
 
     if ((s->mask[inpin_idx] & select) || (s->regs[status_reg] & select)) {
         /*
@@ -170,7 +172,7 @@ static void aspeed_intc_set_irq_handler(AspeedINTCState *s,
         s->regs[status_reg] = select;
         trace_aspeed_intc_trigger_irq(name, inpin_idx, outpin_idx,
                                       s->regs[status_reg]);
-        aspeed_intc_update(s, inpin_idx, outpin_idx, 1);
+        aspeed_intc_update(s, route, inpin_idx, outpin_idx, 1);
     }
 }
 
@@ -182,12 +184,14 @@ static void aspeed_intc_set_irq_handler_multi_outpins(AspeedINTCState *s,
     int num_outpins;
     int outpin_idx;
     int inpin_idx;
+    int route;
     int i;
 
     num_outpins = intc_irq->num_outpins;
     status_reg = intc_irq->status_reg;
     outpin_idx = intc_irq->outpin_idx;
     inpin_idx = intc_irq->inpin_idx;
+    route = intc_irq->route;
 
     for (i = 0; i < num_outpins; i++) {
         if (select & BIT(i)) {
@@ -212,7 +216,7 @@ static void aspeed_intc_set_irq_handler_multi_outpins(AspeedINTCState *s,
                 s->regs[status_reg] |= BIT(i);
                 trace_aspeed_intc_trigger_irq(name, inpin_idx, outpin_idx + i,
                                               s->regs[status_reg]);
-                aspeed_intc_update(s, inpin_idx, outpin_idx + i, 1);
+                aspeed_intc_update(s, route, inpin_idx, outpin_idx + i, 1);
             }
         }
     }
@@ -330,6 +334,7 @@ static void aspeed_intc_status_handler(AspeedINTCState *s, hwaddr offset,
     uint32_t reg = offset >> 2;
     int outpin_idx;
     int inpin_idx;
+    int route;
 
     if (!data) {
         qemu_log_mask(LOG_GUEST_ERROR, "%s: Invalid data 0\n", __func__);
@@ -339,6 +344,7 @@ static void aspeed_intc_status_handler(AspeedINTCState *s, hwaddr offset,
     intc_irq = aspeed_intc_get_irq(aic, reg);
     outpin_idx = intc_irq->outpin_idx;
     inpin_idx = intc_irq->inpin_idx;
+    route = intc_irq->route;
 
     assert(inpin_idx < aic->num_inpins);
 
@@ -369,11 +375,11 @@ static void aspeed_intc_status_handler(AspeedINTCState *s, hwaddr offset,
             s->pending[inpin_idx] = 0;
             trace_aspeed_intc_trigger_irq(name, inpin_idx, outpin_idx,
                                           s->regs[reg]);
-            aspeed_intc_update(s, inpin_idx, outpin_idx, 1);
+            aspeed_intc_update(s, route, inpin_idx, outpin_idx, 1);
         } else {
             /* clear irq */
             trace_aspeed_intc_clear_irq(name, inpin_idx, outpin_idx, 0);
-            aspeed_intc_update(s, inpin_idx, outpin_idx, 0);
+            aspeed_intc_update(s, route, inpin_idx, outpin_idx, 0);
         }
     }
 }
@@ -388,6 +394,7 @@ static void aspeed_intc_status_handler_multi_outpins(AspeedINTCState *s,
     int num_outpins;
     int outpin_idx;
     int inpin_idx;
+    int route;
     int i;
 
     if (!data) {
@@ -399,6 +406,7 @@ static void aspeed_intc_status_handler_multi_outpins(AspeedINTCState *s,
     num_outpins = intc_irq->num_outpins;
     outpin_idx = intc_irq->outpin_idx;
     inpin_idx = intc_irq->inpin_idx;
+    route = intc_irq->route;
     assert(inpin_idx < aic->num_inpins);
 
     /* clear status */
@@ -429,11 +437,11 @@ static void aspeed_intc_status_handler_multi_outpins(AspeedINTCState *s,
                 s->pending[inpin_idx] &= ~BIT(i);
                 trace_aspeed_intc_trigger_irq(name, inpin_idx, outpin_idx + i,
                                               s->regs[reg]);
-                aspeed_intc_update(s, inpin_idx, outpin_idx + i, 1);
+                aspeed_intc_update(s, route, inpin_idx, outpin_idx + i, 1);
             } else {
                 /* clear irq for the specific bit */
                 trace_aspeed_intc_clear_irq(name, inpin_idx, outpin_idx + i, 0);
-                aspeed_intc_update(s, inpin_idx, outpin_idx + i, 0);
+                aspeed_intc_update(s, route, inpin_idx, outpin_idx + i, 0);
             }
         }
     }
@@ -741,7 +749,7 @@ static void aspeed_intc_realize(DeviceState *dev, Error **errp)
     }
 
     for (i = 0; i < aic->num_outpins; i++) {
-        sysbus_init_irq(sbd, &s->output_pins[i]);
+        sysbus_init_irq(sbd, &s->output_pins[aic->irq_table[0].route][i]);
     }
 }
 
@@ -769,7 +777,8 @@ static void aspeed_intc_class_init(ObjectClass *klass, const void *data)
 }
 
 static AspeedINTCIRQ aspeed_2700_intc_irqs[ASPEED_INTC_MAX_INPINS] = {
-    {0, 0, 10, R_GICINT192_201_EN, R_GICINT192_201_STATUS},
+    {0, 0, 10, R_GICINT192_201_EN, R_GICINT192_201_STATUS,
+     ASPEED_INTC_ROUTE_PSP},
 };
 
 static void aspeed_2700_intc_class_init(ObjectClass *klass, const void *data)
@@ -787,8 +796,8 @@ static void aspeed_2700_intc_class_init(ObjectClass *klass, const void *data)
 }
 
 static AspeedINTCIRQ aspeed_2700_intcioexp2_irqs[ASPEED_INTC_MAX_INPINS] = {
-    {0, 8, 1, R_GICINT192_EN, R_GICINT192_STATUS},
-    {1, 9, 1, R_GICINT193_EN, R_GICINT193_STATUS},
+    {0, 8, 1, R_GICINT192_EN, R_GICINT192_STATUS, ASPEED_INTC_ROUTE_PSP},
+    {1, 9, 1, R_GICINT193_EN, R_GICINT193_STATUS, ASPEED_INTC_ROUTE_PSP},
 };
 
 static void aspeed_2700_intcioexp2_class_init(ObjectClass *klass,
@@ -808,8 +817,8 @@ static void aspeed_2700_intcioexp2_class_init(ObjectClass *klass,
 }
 
 static AspeedINTCIRQ aspeed_2700_intcioexp1_irqs[ASPEED_INTC_MAX_INPINS] = {
-    {0, 6, 1, R_GICINT192_EN, R_GICINT192_STATUS},
-    {1, 7, 1, R_GICINT193_EN, R_GICINT193_STATUS},
+    {0, 6, 1, R_GICINT192_EN, R_GICINT192_STATUS, ASPEED_INTC_ROUTE_PSP},
+    {1, 7, 1, R_GICINT193_EN, R_GICINT193_STATUS, ASPEED_INTC_ROUTE_PSP},
 };
 
 static void aspeed_2700_intcioexp1_class_init(ObjectClass *klass,
@@ -829,12 +838,12 @@ static void aspeed_2700_intcioexp1_class_init(ObjectClass *klass,
 }
 
 static AspeedINTCIRQ aspeed_2700_intcio_irqs[ASPEED_INTC_MAX_INPINS] = {
-    {0, 0, 1, R_GICINT192_EN, R_GICINT192_STATUS},
-    {1, 1, 1, R_GICINT193_EN, R_GICINT193_STATUS},
-    {2, 2, 1, R_GICINT194_EN, R_GICINT194_STATUS},
-    {3, 3, 1, R_GICINT195_EN, R_GICINT195_STATUS},
-    {4, 4, 1, R_GICINT196_EN, R_GICINT196_STATUS},
-    {5, 5, 1, R_GICINT197_EN, R_GICINT197_STATUS},
+    {0, 0, 1, R_GICINT192_EN, R_GICINT192_STATUS, ASPEED_INTC_ROUTE_PSP},
+    {1, 1, 1, R_GICINT193_EN, R_GICINT193_STATUS, ASPEED_INTC_ROUTE_PSP},
+    {2, 2, 1, R_GICINT194_EN, R_GICINT194_STATUS, ASPEED_INTC_ROUTE_PSP},
+    {3, 3, 1, R_GICINT195_EN, R_GICINT195_STATUS, ASPEED_INTC_ROUTE_PSP},
+    {4, 4, 1, R_GICINT196_EN, R_GICINT196_STATUS, ASPEED_INTC_ROUTE_PSP},
+    {5, 5, 1, R_GICINT197_EN, R_GICINT197_STATUS, ASPEED_INTC_ROUTE_PSP},
 };
 
 static void aspeed_2700_intcio_class_init(ObjectClass *klass, const void *data)
@@ -853,7 +862,8 @@ static void aspeed_2700_intcio_class_init(ObjectClass *klass, const void *data)
 }
 
 static AspeedINTCIRQ aspeed_2700ssp_intc_irqs[ASPEED_INTC_MAX_INPINS] = {
-    {0, 0, 10, R_SSPINT160_169_EN, R_SSPINT160_169_STATUS},
+    {0, 0, 10, R_SSPINT160_169_EN, R_SSPINT160_169_STATUS,
+     ASPEED_INTC_ROUTE_SSP},
 };
 
 static void aspeed_2700ssp_intc_class_init(ObjectClass *klass, const void *data)
@@ -872,12 +882,12 @@ static void aspeed_2700ssp_intc_class_init(ObjectClass *klass, const void *data)
 }
 
 static AspeedINTCIRQ aspeed_2700ssp_intcio_irqs[ASPEED_INTC_MAX_INPINS] = {
-    {0, 0, 1, R_SSPINT160_EN, R_SSPINT160_STATUS},
-    {1, 1, 1, R_SSPINT161_EN, R_SSPINT161_STATUS},
-    {2, 2, 1, R_SSPINT162_EN, R_SSPINT162_STATUS},
-    {3, 3, 1, R_SSPINT163_EN, R_SSPINT163_STATUS},
-    {4, 4, 1, R_SSPINT164_EN, R_SSPINT164_STATUS},
-    {5, 5, 1, R_SSPINT165_EN, R_SSPINT165_STATUS},
+    {0, 0, 1, R_SSPINT160_EN, R_SSPINT160_STATUS, ASPEED_INTC_ROUTE_SSP},
+    {1, 1, 1, R_SSPINT161_EN, R_SSPINT161_STATUS, ASPEED_INTC_ROUTE_SSP},
+    {2, 2, 1, R_SSPINT162_EN, R_SSPINT162_STATUS, ASPEED_INTC_ROUTE_SSP},
+    {3, 3, 1, R_SSPINT163_EN, R_SSPINT163_STATUS, ASPEED_INTC_ROUTE_SSP},
+    {4, 4, 1, R_SSPINT164_EN, R_SSPINT164_STATUS, ASPEED_INTC_ROUTE_SSP},
+    {5, 5, 1, R_SSPINT165_EN, R_SSPINT165_STATUS, ASPEED_INTC_ROUTE_SSP},
 };
 
 static void aspeed_2700ssp_intcio_class_init(ObjectClass *klass,
@@ -897,7 +907,8 @@ static void aspeed_2700ssp_intcio_class_init(ObjectClass *klass,
 }
 
 static AspeedINTCIRQ aspeed_2700tsp_intc_irqs[ASPEED_INTC_MAX_INPINS] = {
-    {0, 0, 10, R_TSPINT160_169_EN, R_TSPINT160_169_STATUS},
+    {0, 0, 10, R_TSPINT160_169_EN, R_TSPINT160_169_STATUS,
+     ASPEED_INTC_ROUTE_TSP},
 };
 
 static void aspeed_2700tsp_intc_class_init(ObjectClass *klass, const void *data)
@@ -916,12 +927,12 @@ static void aspeed_2700tsp_intc_class_init(ObjectClass *klass, const void *data)
 }
 
 static AspeedINTCIRQ aspeed_2700tsp_intcio_irqs[ASPEED_INTC_MAX_INPINS] = {
-    {0, 0, 1, R_TSPINT160_EN, R_TSPINT160_STATUS},
-    {1, 1, 1, R_TSPINT161_EN, R_TSPINT161_STATUS},
-    {2, 2, 1, R_TSPINT162_EN, R_TSPINT162_STATUS},
-    {3, 3, 1, R_TSPINT163_EN, R_TSPINT163_STATUS},
-    {4, 4, 1, R_TSPINT164_EN, R_TSPINT164_STATUS},
-    {5, 5, 1, R_TSPINT165_EN, R_TSPINT165_STATUS},
+    {0, 0, 1, R_TSPINT160_EN, R_TSPINT160_STATUS, ASPEED_INTC_ROUTE_TSP},
+    {1, 1, 1, R_TSPINT161_EN, R_TSPINT161_STATUS, ASPEED_INTC_ROUTE_TSP},
+    {2, 2, 1, R_TSPINT162_EN, R_TSPINT162_STATUS, ASPEED_INTC_ROUTE_TSP},
+    {3, 3, 1, R_TSPINT163_EN, R_TSPINT163_STATUS, ASPEED_INTC_ROUTE_TSP},
+    {4, 4, 1, R_TSPINT164_EN, R_TSPINT164_STATUS, ASPEED_INTC_ROUTE_TSP},
+    {5, 5, 1, R_TSPINT165_EN, R_TSPINT165_STATUS, ASPEED_INTC_ROUTE_TSP},
 };
 
 static void aspeed_2700tsp_intcio_class_init(ObjectClass *klass,

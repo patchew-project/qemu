@@ -25,7 +25,14 @@
 OBJECT_DECLARE_TYPE(AspeedINTCState, AspeedINTCClass, ASPEED_INTC)
 
 #define ASPEED_INTC_MAX_INPINS 10
-#define ASPEED_INTC_MAX_OUTPINS 19
+#define ASPEED_INTC_MAX_OUTPINS 10
+
+enum {
+    ASPEED_INTC_ROUTE_PSP,
+    ASPEED_INTC_ROUTE_SSP,
+    ASPEED_INTC_ROUTE_TSP,
+    ASPEED_INTC_ROUTE_NUM,
+};
 
 typedef struct AspeedINTCIRQ {
     int inpin_idx;
@@ -33,6 +40,7 @@ typedef struct AspeedINTCIRQ {
     int num_outpins;
     uint32_t enable_reg;
     uint32_t status_reg;
+    int route;
 } AspeedINTCIRQ;
 
 struct AspeedINTCState {
@@ -42,7 +50,7 @@ struct AspeedINTCState {
 
     uint32_t *regs;
     OrIRQState orgates[ASPEED_INTC_MAX_INPINS];
-    qemu_irq output_pins[ASPEED_INTC_MAX_OUTPINS];
+    qemu_irq output_pins[ASPEED_INTC_ROUTE_NUM][ASPEED_INTC_MAX_OUTPINS];
 
     uint32_t enable[ASPEED_INTC_MAX_INPINS];
     uint32_t mask[ASPEED_INTC_MAX_INPINS];
