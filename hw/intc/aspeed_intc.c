@@ -31,6 +31,24 @@ REG32(TSPINT160_169_STATUS,     0x3B04)
  * INTCIO Registers
  */
 REG32(INTCIO_RESET_STATUS,  0x014)
+REG32(INTCIO_ROUTE_SEL0_0,  0x080)
+REG32(INTCIO_ROUTE_SEL0_1,  0x084)
+REG32(INTCIO_ROUTE_SEL0_2,  0x088)
+REG32(INTCIO_ROUTE_SEL0_3,  0x08C)
+REG32(INTCIO_ROUTE_SEL0_4,  0x090)
+REG32(INTCIO_ROUTE_SEL0_5,  0x094)
+REG32(INTCIO_ROUTE_SEL1_0,  0x0A0)
+REG32(INTCIO_ROUTE_SEL1_1,  0x0A4)
+REG32(INTCIO_ROUTE_SEL1_2,  0x0A8)
+REG32(INTCIO_ROUTE_SEL1_3,  0x0AC)
+REG32(INTCIO_ROUTE_SEL1_4,  0x0B0)
+REG32(INTCIO_ROUTE_SEL1_5,  0x0B4)
+REG32(INTCIO_ROUTE_SEL2_0,  0x0C0)
+REG32(INTCIO_ROUTE_SEL2_1,  0x0C4)
+REG32(INTCIO_ROUTE_SEL2_2,  0x0C8)
+REG32(INTCIO_ROUTE_SEL2_3,  0x0CC)
+REG32(INTCIO_ROUTE_SEL2_4,  0x0D0)
+REG32(INTCIO_ROUTE_SEL2_5,  0x0D4)
 REG32(GICINT192_EN,         0x100)
 REG32(GICINT192_STATUS,     0x104)
 REG32(GICINT193_EN,         0x110)
@@ -102,14 +120,94 @@ static const AspeedINTCIRQ *aspeed_intc_get_irq(AspeedINTCClass *aic,
     g_assert_not_reached();
 }
 
+static const AspeedINTCIRQ *aspeed_intc_get_irq_by_route(AspeedINTCClass *aic,
+                                                         int inpin_group_idx,
+                                                         int route)
+{
+    int i;
+
+    for (i = 0; i < aic->irq_table_count; i++) {
+        if (aic->irq_table[i].inpin_group_idx == inpin_group_idx &&
+            aic->irq_table[i].route == route) {
+            return &aic->irq_table[i];
+        }
+    }
+
+    g_assert_not_reached();
+}
+
+static int aspeed_intc_get_route(AspeedINTCState *s, int inpin_group_idx,
+                                 int line_idx)
+{
+    AspeedINTCClass *aic = ASPEED_INTC_GET_CLASS(s);
+    uint32_t sel0;
+    uint32_t sel1;
+    uint32_t sel2;
+    uint32_t sel;
+
+    /* The route of this group is fixed in irq_table */
+    if (!aic->has_group_route_regs) {
+        return aic->irq_table[inpin_group_idx].route;
+    }
+
+    /*
+     * The route (sel) has 3 bits, one bit in each register. For example,
+     * UART0 (INT263) is line 7 of group 4:
+     *
+     *   sel0: bit 7 of INTCIO_ROUTE_SEL0_4
+     *   sel1: bit 7 of INTCIO_ROUTE_SEL1_4
+     *   sel2: bit 7 of INTCIO_ROUTE_SEL2_4
+     */
+    sel0 = extract32(s->regs[R_INTCIO_ROUTE_SEL0_0 + inpin_group_idx],
+                     line_idx, 1);
+    sel1 = extract32(s->regs[R_INTCIO_ROUTE_SEL1_0 + inpin_group_idx],
+                     line_idx, 1);
+    sel2 = extract32(s->regs[R_INTCIO_ROUTE_SEL2_0 + inpin_group_idx],
+                     line_idx, 1);
+    sel = sel2 << 2 | sel1 << 1 | sel0;
+
+    switch (sel) {
+    case 0:
+        return ASPEED_INTC_ROUTE_PSP;
+    case 2:
+        return ASPEED_INTC_ROUTE_SSP;
+    case 3:
+        return ASPEED_INTC_ROUTE_TSP;
+    default:
+        /*
+         * Not supported:
+         * 1: no enable and status registers
+         * 4, 5: PSP with a different privilege
+         */
+        return -1;
+    }
+}
+
+static uint32_t aspeed_intc_get_levels(AspeedINTCState *s,
+                                       const AspeedINTCIRQ *intc_irq)
+{
+    AspeedINTCClass *aic = ASPEED_INTC_GET_CLASS(s);
+    int inpin_group_idx = intc_irq->inpin_group_idx;
+    int route = intc_irq->route;
+    uint32_t levels = 0;
+    int i;
+
+    for (i = 0; i < aic->num_lines; i++) {
+        if (aspeed_intc_get_route(s, inpin_group_idx, i) == route) {
+            levels |= s->inpin_groups[inpin_group_idx].levels & BIT(i);
+        }
+    }
+
+    return levels;
+}
+
 static void aspeed_intc_drop_stale_pending(AspeedINTCState *s,
                                            const AspeedINTCIRQ *intc_irq)
 {
     int inpin_group_idx = intc_irq->inpin_group_idx;
     int route = intc_irq->route;
-    uint32_t levels = s->inpin_groups[inpin_group_idx].levels;
 
-    s->pending[route][inpin_group_idx] &= levels &
+    s->pending[route][inpin_group_idx] &= aspeed_intc_get_levels(s, intc_irq) &
                                           s->enable[route][inpin_group_idx];
 }
 
@@ -239,19 +337,24 @@ static void aspeed_intc_set_irq(void *opaque, int irq, int level)
     uint32_t select;
     int route;
 
-    intc_irq = &aic->irq_table[inpin_group_idx];
-    route = intc_irq->route;
     trace_aspeed_intc_set_irq(name, inpin_group_idx, level);
-
     if (level) {
         inpin_group->levels |= BIT(line_idx);
     } else {
         inpin_group->levels &= ~BIT(line_idx);
     }
 
+    route = aspeed_intc_get_route(s, inpin_group_idx, line_idx);
+    trace_aspeed_intc_route_irq(name, inpin_group_idx, line_idx, route);
+    if (route < 0) {
+        return;
+    }
+
+    intc_irq = aspeed_intc_get_irq_by_route(aic, inpin_group_idx, route);
     aspeed_intc_drop_stale_pending(s, intc_irq);
 
-    select = inpin_group->levels & s->enable[route][inpin_group_idx];
+    select = aspeed_intc_get_levels(s, intc_irq) &
+             s->enable[route][inpin_group_idx];
     if (!select) {
         return;
     }
@@ -444,6 +547,19 @@ static void aspeed_intc_status_handler_multi_outpins(AspeedINTCState *s,
     }
 }
 
+static void aspeed_intc_route_handler(AspeedINTCState *s,
+                                      AspeedINTCInpinGroup *inpin_group)
+{
+    AspeedINTCClass *aic = ASPEED_INTC_GET_CLASS(s);
+    int i;
+
+    for (i = 0; i < aic->num_lines; i++) {
+        if (inpin_group->levels & BIT(i)) {
+            aspeed_intc_set_irq(inpin_group, i, 1);
+        }
+    }
+}
+
 static uint64_t aspeed_intc_read(void *opaque, hwaddr offset, unsigned int size)
 {
     AspeedINTCState *s = ASPEED_INTC(opaque);
@@ -558,6 +674,42 @@ static void aspeed_intcio_write(void *opaque, hwaddr offset, uint64_t data,
     switch (reg) {
     case R_INTCIO_RESET_STATUS:
         s->regs[reg] &= ~data;
+        break;
+    case R_INTCIO_ROUTE_SEL0_0:
+    case R_INTCIO_ROUTE_SEL1_0:
+    case R_INTCIO_ROUTE_SEL2_0:
+        s->regs[reg] = data;
+        aspeed_intc_route_handler(s, &s->inpin_groups[0]);
+        break;
+    case R_INTCIO_ROUTE_SEL0_1:
+    case R_INTCIO_ROUTE_SEL1_1:
+    case R_INTCIO_ROUTE_SEL2_1:
+        s->regs[reg] = data;
+        aspeed_intc_route_handler(s, &s->inpin_groups[1]);
+        break;
+    case R_INTCIO_ROUTE_SEL0_2:
+    case R_INTCIO_ROUTE_SEL1_2:
+    case R_INTCIO_ROUTE_SEL2_2:
+        s->regs[reg] = data;
+        aspeed_intc_route_handler(s, &s->inpin_groups[2]);
+        break;
+    case R_INTCIO_ROUTE_SEL0_3:
+    case R_INTCIO_ROUTE_SEL1_3:
+    case R_INTCIO_ROUTE_SEL2_3:
+        s->regs[reg] = data;
+        aspeed_intc_route_handler(s, &s->inpin_groups[3]);
+        break;
+    case R_INTCIO_ROUTE_SEL0_4:
+    case R_INTCIO_ROUTE_SEL1_4:
+    case R_INTCIO_ROUTE_SEL2_4:
+        s->regs[reg] = data;
+        aspeed_intc_route_handler(s, &s->inpin_groups[4]);
+        break;
+    case R_INTCIO_ROUTE_SEL0_5:
+    case R_INTCIO_ROUTE_SEL1_5:
+    case R_INTCIO_ROUTE_SEL2_5:
+        s->regs[reg] = data;
+        aspeed_intc_route_handler(s, &s->inpin_groups[5]);
         break;
     case R_GICINT192_EN:
     case R_GICINT193_EN:
@@ -905,6 +1057,7 @@ static void aspeed_2700_intcio_class_init(ObjectClass *klass, const void *data)
     aic->reg_ops = &aspeed_intcio_ops;
     aic->irq_table = aspeed_2700_intcio_irqs;
     aic->irq_table_count = ARRAY_SIZE(aspeed_2700_intcio_irqs);
+    aic->has_group_route_regs = true;
 }
 
 static AspeedINTCIRQ aspeed_2700ssp_intc_irqs[ASPEED_INTC_MAX_INPIN_GROUPS] = {

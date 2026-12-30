@@ -77,6 +77,7 @@ struct AspeedINTCClass {
     int irq_table_count;
     const char * const *inpin_group_names;
     const char * const *outpin_group_names;
+    bool has_group_route_regs;
 };
 
 #endif /* ASPEED_INTC_H */
