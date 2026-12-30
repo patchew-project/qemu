@@ -19,6 +19,7 @@
 #include "qemu/osdep.h"
 #include <glib/gstdio.h>
 #include "qapi/error.h"
+#include "qemu/bitops.h"
 #include "qemu/bswap.h"
 #include "qemu/cutils.h"
 #include "qemu/module.h"
@@ -225,6 +226,12 @@ static void scsi_tape_skip_gap(SCSITapeState *s)
     s->pos += 4;
 }
 
+static void scsi_tape_rewind(SCSITapeState *s)
+{
+    s->pos = 0;
+    s->rec_consumed = 0;
+}
+
 /*
  * Commands that count whole records (SPACE, variable-mode READ) cannot
  * start in the middle of a record.  If a fixed-mode READ with
@@ -252,6 +259,11 @@ static const SCSISense scsi_tape_sense_filemark = {
 
 static const SCSISense scsi_tape_sense_eod = {
     .key = BLANK_CHECK, .asc = 0x00, .ascq = 0x05
+};
+
+/* BEGINNING-OF-PARTITION/MEDIUM DETECTED: reverse SPACE reached BOT. */
+static const SCSISense scsi_tape_sense_bop = {
+    .key = NO_SENSE, .asc = 0x00, .ascq = 0x04
 };
 
 /*
@@ -303,6 +315,132 @@ static void scsi_tape_defer_check_condition(SCSITapeReq *r, SCSISense sense)
 }
 
 /* Commands */
+
+static void scsi_tape_space(SCSITapeReq *r, uint8_t *cdb)
+{
+    SCSITapeState *s = SCSI_TAPE(r->req.dev);
+    BlockBackend *blk = s->qdev.conf.blk;
+    uint8_t code = cdb[1] & 0x07;
+    int32_t count = sextract32(ldl_be_p(&cdb[1]), 0, 24);
+    int32_t done = 0;
+    SCSISense sense = SENSE_CODE(NO_SENSE);
+    uint8_t bits = 0;
+    bool stopped = false;
+    bool at_bop = false;
+
+    /* Only spacing over blocks (0) and filemarks (1) is implemented. */
+    if (code != 0 && code != 1) {
+        scsi_tape_check_condition(r, SENSE_CODE(INVALID_FIELD));
+        return;
+    }
+
+    /* SCSI-2 10.2.12: a zero count shall not change logical position. */
+    if (count == 0) {
+        return;
+    }
+
+    scsi_tape_sync_to_record_boundary(s);
+
+    /* Forward, towards end of partition. */
+    while (done < count && !stopped) {
+        uint32_t len = 0;
+
+        switch (scsi_tape_peek_record(s, &len)) {
+        case TAP_REC_DATA:
+            scsi_tape_skip_data(s, len);
+            if (code == 0) {
+                done++;
+            }
+            break;
+        case TAP_REC_ERASE_GAP:
+            scsi_tape_skip_gap(s);
+            break;
+        case TAP_REC_FILEMARK:
+            scsi_tape_skip_filemark(s);
+            if (code == 1) {
+                done++;
+            } else {
+                sense = scsi_tape_sense_filemark;
+                bits = SENSE_FILEMARK;
+                stopped = true;
+            }
+            break;
+        case TAP_REC_END_MEDIUM:
+            sense = scsi_tape_sense_eod;
+            bits = scsi_tape_eod_bits(s);
+            stopped = true;
+            break;
+        case TAP_REC_IOERR:
+            sense = SENSE_CODE(IO_ERROR);
+            stopped = true;
+            break;
+        }
+    }
+
+    /*
+     * Backward, towards beginning of partition.  The .tap trailer makes
+     * this possible without an index: the word before s->pos is either a
+     * marker or the length of the record that ends there.
+     */
+    while (done > count && !stopped) {
+        uint8_t word[4];
+        uint32_t raw;
+        uint64_t size;
+
+        if (s->pos < 4) {
+            /* Beginning of partition reached. */
+            sense = scsi_tape_sense_bop;
+            bits = SENSE_EOM;
+            at_bop = true;
+            stopped = true;
+            break;
+        }
+        if (blk_pread(blk, s->pos - 4, 4, word, 0) < 0) {
+            sense = SENSE_CODE(IO_ERROR);
+            stopped = true;
+            break;
+        }
+        raw = ldl_le_p(word);
+        switch (raw) {
+        case TAP_TAPEMARK:
+            s->pos -= 4;
+            if (code == 1) {
+                done--;
+            } else {
+                sense = scsi_tape_sense_filemark;
+                bits = SENSE_FILEMARK;
+                stopped = true;
+            }
+            break;
+        case TAP_ERASE_GAP:
+        case TAP_END_MEDIUM:
+            s->pos -= 4;
+            break;
+        default:
+            size = scsi_tape_record_size(raw & TAP_LEN_MASK);
+            if (size > s->pos) {
+                sense = SENSE_CODE(IO_ERROR);
+                stopped = true;
+                break;
+            }
+            s->pos -= size;
+            if (code == 0) {
+                done--;
+            }
+            break;
+        }
+    }
+
+    if (stopped) {
+        /*
+         * INFORMATION is the unspaced count: non-negative at BOP
+         * (SCSI-2 10.2.12), requested minus done otherwise.
+         */
+        uint32_t residue = at_bop ? (uint32_t)(done - count) :
+                                    (uint32_t)(count - done);
+        scsi_tape_check_condition_info(r, sense, bits, residue);
+    }
+}
 
 /*
  * Fixed-mode READ(6): @want bytes is the requested number of blocks times
@@ -638,6 +776,15 @@ static int32_t scsi_tape_send_command(SCSIRequest *req, uint8_t *buf)
         buflen = scsi_tape_emulate_read_block_limits(outbuf);
         break;
 
+    case REWIND:
+        /* The rewind completes before status, whether or not Immed is set */
+        scsi_tape_rewind(s);
+        break;
+
+    case SPACE:
+        scsi_tape_space(r, buf);
+        break;
+
     case READ_6:
         buflen = scsi_tape_read6(r, buf);
         break;
@@ -731,8 +878,7 @@ static void scsi_tape_realize(SCSIDevice *dev, Error **errp)
 
     s->qdev.type = TYPE_TAPE;
     s->qdev.blocksize = s->block_size;
-    s->pos = 0;
-    s->rec_consumed = 0;
+    scsi_tape_rewind(s);
     s->loaded = blk_is_inserted(s->qdev.conf.blk);
     if (s->loaded) {
         scsi_tape_refresh_exact_length(s);
