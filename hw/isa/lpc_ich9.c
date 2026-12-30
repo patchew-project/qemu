@@ -515,11 +515,17 @@ ich9_lpc_pmbase_sci_update(ICH9LPCState *lpc)
 }
 
 /* config:RCBA */
-static void ich9_lpc_rcba_update(ICH9LPCState *lpc, uint32_t rcba_old)
+static void ich9_lpc_rcba_update(ICH9LPCState *lpc)
 {
     uint32_t rcba = pci_get_long(lpc->d.config + ICH9_LPC_RCBA);
 
-    if (rcba_old & ICH9_LPC_RCBA_EN) {
+    /*
+     * Look at the region itself, not at the old RCBA value: on incoming
+     * migration the config space is overwritten before post_load runs, and
+     * with COLO the state is loaded again into a running secondary whose
+     * RCRB is already mapped.
+     */
+    if (memory_region_is_mapped(&lpc->rcrb_mem)) {
         memory_region_del_subregion(get_system_memory(), &lpc->rcrb_mem);
     }
     if (rcba & ICH9_LPC_RCBA_EN) {
@@ -558,7 +564,7 @@ static int ich9_lpc_post_load(void *opaque, int version_id)
     ICH9LPCState *lpc = opaque;
 
     ich9_lpc_pmbase_sci_update(lpc);
-    ich9_lpc_rcba_update(lpc, 0 /* disabled ICH9_LPC_RCBA_EN */);
+    ich9_lpc_rcba_update(lpc);
     ich9_lpc_pmcon_update(lpc);
     return 0;
 }
@@ -567,7 +573,6 @@ static void ich9_lpc_config_write(PCIDevice *d,
                                   uint32_t addr, uint32_t val, int len)
 {
     ICH9LPCState *lpc = ICH9_LPC_DEVICE(d);
-    uint32_t rcba_old = pci_get_long(d->config + ICH9_LPC_RCBA);
 
     pci_default_write_config(d, addr, val, len);
     if (ranges_overlap(addr, len, ICH9_LPC_PMBASE, 4) ||
@@ -575,7 +580,7 @@ static void ich9_lpc_config_write(PCIDevice *d,
         ich9_lpc_pmbase_sci_update(lpc);
     }
     if (ranges_overlap(addr, len, ICH9_LPC_RCBA, 4)) {
-        ich9_lpc_rcba_update(lpc, rcba_old);
+        ich9_lpc_rcba_update(lpc);
     }
     if (ranges_overlap(addr, len, ICH9_LPC_PIRQA_ROUT, 4)) {
         pci_bus_fire_intx_routing_notifier(pci_get_bus(&lpc->d));
@@ -592,7 +597,6 @@ static void ich9_lpc_reset_hold(Object *obj, ResetType type)
 {
     PCIDevice *d = PCI_DEVICE(obj);
     ICH9LPCState *lpc = ICH9_LPC_DEVICE(d);
-    uint32_t rcba_old = pci_get_long(d->config + ICH9_LPC_RCBA);
     int i;
 
     for (i = 0; i < 4; i++) {
@@ -611,7 +615,7 @@ static void ich9_lpc_reset_hold(Object *obj, ResetType type)
     ich9_cc_reset(lpc);
 
     ich9_lpc_pmbase_sci_update(lpc);
-    ich9_lpc_rcba_update(lpc, rcba_old);
+    ich9_lpc_rcba_update(lpc);
 
     lpc->sci_level = 0;
     lpc->rst_cnt = 0;
