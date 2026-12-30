@@ -306,7 +306,8 @@ typedef struct CPUTimerState {
 } CPUTimerState;
 
 #define VM_LEVEL0   0
-#define VM_LEVELS   1
+#define VM_LEVEL1   1
+#define VM_LEVELS   2
 
 #define CPU_VENDOR_LOONGSON   "Loongson"
 #define CPU_MODEL_3A5000      "3A5000"
@@ -500,6 +501,11 @@ static inline void set_sys(CPULoongArchState *env, int vm_level)
     if (vm_level >= 0 && vm_level <  VM_LEVELS) {
         env->vm_level = vm_level;
     }
+}
+
+static inline int env_vm_level(const CPULoongArchState *env)
+{
+    return env->vm_level;
 }
 
 static inline CPUTimerState *env_timer(CPULoongArchState *env)
