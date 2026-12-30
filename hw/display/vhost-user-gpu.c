@@ -484,6 +484,19 @@ vhost_user_gpu_update_blocked(VhostUserGPU *g, bool blocked)
 }
 
 static void
+vhost_user_gpu_chr_event(void *opaque, QEMUChrEvent event)
+{
+    VhostUserGPU *g = opaque;
+
+    if (event != CHR_EVENT_CLOSED) {
+        return;
+    }
+
+    vhost_user_gpu_update_blocked(g, true);
+    g->vhost_gpu_fd = -1;
+}
+
+static void
 vhost_user_gpu_gl_flushed(VirtIOGPUBase *b)
 {
     VhostUserGPU *g = VHOST_USER_GPU(b);
@@ -502,6 +515,9 @@ vhost_user_gpu_do_set_socket(VhostUserGPU *g, Error **errp)
     Chardev *chr;
     int sv[2];
 
+    /* the frontend may have closed the previous socket */
+    qemu_chr_fe_deinit(&g->vhost_chr, true);
+
     if (qemu_socketpair(PF_UNIX, SOCK_STREAM, 0, sv) == -1) {
         error_setg_errno(errp, errno, "socketpair() failed");
         return false;
@@ -515,6 +531,8 @@ vhost_user_gpu_do_set_socket(VhostUserGPU *g, Error **errp)
     if (!qemu_chr_fe_init(&g->vhost_chr, chr, errp)) {
         goto err;
     }
+    qemu_chr_fe_set_handlers(&g->vhost_chr, NULL, NULL,
+                             vhost_user_gpu_chr_event, NULL, g, NULL, true);
     if (vhost_user_gpu_set_socket(&g->vhost->dev, sv[1]) < 0) {
         error_setg(errp, "Failed to set vhost-user-gpu socket");
         qemu_chr_fe_deinit(&g->vhost_chr, false);
@@ -600,7 +618,8 @@ vhost_user_gpu_set_status(VirtIODevice *vdev, uint8_t val)
         int ret;
 
         /* unblock any wait and stop processing */
-        if (g->vhost_gpu_fd != -1) {
+        if (g->vhost_gpu_fd != -1 ||
+            qemu_chr_fe_backend_connected(&g->vhost_chr)) {
             vhost_user_gpu_update_blocked(g, true);
             qemu_chr_fe_deinit(&g->vhost_chr, true);
             g->vhost_gpu_fd = -1;
