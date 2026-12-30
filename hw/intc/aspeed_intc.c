@@ -17,8 +17,15 @@
 /*
  * INTC Registers
  */
+REG32(PSP_SWINT_STATUS,         0x014)
+REG32(SSP_SWINT_STATUS,         0x024)
+REG32(TSP_SWINT_STATUS,         0x034)
 REG32(GICINT192_201_EN,         0x1B00)
 REG32(GICINT192_201_STATUS,     0x1B04)
+REG32(SSPINT160_169_EN,         0x2B00)
+REG32(SSPINT160_169_STATUS,     0x2B04)
+REG32(TSPINT160_169_EN,         0x3B00)
+REG32(TSPINT160_169_STATUS,     0x3B04)
 
 /*
  * INTCIO Registers
@@ -37,12 +44,6 @@ REG32(GICINT197_EN,         0x150)
 REG32(GICINT197_STATUS,     0x154)
 
 /*
- * SSP INTC Registers
- */
-REG32(SSPINT160_169_EN,         0x2B00)
-REG32(SSPINT160_169_STATUS,     0x2B04)
-
-/*
  * SSP INTCIO Registers
  */
 REG32(SSPINT160_EN,         0x180)
@@ -57,12 +58,6 @@ REG32(SSPINT164_EN,         0x1C0)
 REG32(SSPINT164_STATUS,     0x1C4)
 REG32(SSPINT165_EN,         0x1D0)
 REG32(SSPINT165_STATUS,     0x1D4)
-
-/*
- * TSP INTC Registers
- */
-REG32(TSPINT160_169_EN,         0x3B00)
-REG32(TSPINT160_169_STATUS,     0x3B04)
 
 /*
  * TSP INTCIO Registers
@@ -480,10 +475,19 @@ static void aspeed_intc_write(void *opaque, hwaddr offset, uint64_t data,
     trace_aspeed_intc_write(name, offset, size, data);
 
     switch (reg) {
+    case R_PSP_SWINT_STATUS:
+    case R_SSP_SWINT_STATUS:
+    case R_TSP_SWINT_STATUS:
+        s->regs[reg] &= ~data;
+        break;
     case R_GICINT192_201_EN:
+    case R_SSPINT160_169_EN:
+    case R_TSPINT160_169_EN:
         aspeed_intc_enable_handler(s, offset, data);
         break;
     case R_GICINT192_201_STATUS:
+    case R_SSPINT160_169_STATUS:
+    case R_TSPINT160_169_STATUS:
         aspeed_intc_status_handler_multi_outpins(s, offset, data);
         break;
     default:
@@ -783,6 +787,10 @@ static void aspeed_intc_class_init(ObjectClass *klass, const void *data)
 static AspeedINTCIRQ aspeed_2700_intc_irqs[ASPEED_INTC_MAX_INPIN_GROUPS] = {
     {0, 0, 10, R_GICINT192_201_EN, R_GICINT192_201_STATUS,
      ASPEED_INTC_ROUTE_PSP},
+    {1, 0, 10, R_SSPINT160_169_EN, R_SSPINT160_169_STATUS,
+     ASPEED_INTC_ROUTE_SSP},
+    {2, 0, 10, R_TSPINT160_169_EN, R_TSPINT160_169_STATUS,
+     ASPEED_INTC_ROUTE_TSP},
 };
 
 static void aspeed_2700_intc_class_init(ObjectClass *klass, const void *data)
@@ -792,9 +800,9 @@ static void aspeed_2700_intc_class_init(ObjectClass *klass, const void *data)
 
     dc->desc = "ASPEED 2700 INTC Controller";
     aic->num_lines = 32;
-    aic->num_inpin_groups = 1;
+    aic->num_inpin_groups = 3;
     aic->num_outpin_groups = 10;
-    aic->nr_regs = 0x1B08 >> 2;
+    aic->nr_regs = 0x3B08 >> 2;
     aic->inpin_group_names = aspeed_intc_inpin_group_names;
     aic->irq_table = aspeed_2700_intc_irqs;
     aic->irq_table_count = ARRAY_SIZE(aspeed_2700_intc_irqs);
