@@ -149,6 +149,28 @@ static void nbd_client_connection_do_free(NBDClientConnection *conn)
     g_free(conn);
 }
 
+/* Called with conn->mutex held. */
+static QIOChannel *nbd_client_connection_channel(NBDClientConnection *conn)
+{
+    return conn->ioc ?: QIO_CHANNEL(conn->sioc);
+}
+
+/* Called with conn->mutex held. */
+static void nbd_client_connection_drop_channel(NBDClientConnection *conn)
+{
+    QIOChannel *ioc;
+
+    assert(conn->sioc);
+    ioc = nbd_client_connection_channel(conn);
+
+    qio_channel_close(ioc, NULL);
+    object_unref(OBJECT(conn->ioc));
+    object_unref(OBJECT(conn->sioc));
+
+    conn->ioc = NULL;
+    conn->sioc = NULL;
+}
+
 /*
  * Connect to @addr and do NBD negotiation if @info is not null. If @tlscreds
  * are given @outioc is returned. @outioc is provided only on success.  The call
@@ -236,6 +258,13 @@ static void *connect_thread_func(void *opaque)
 
         error_free(conn->err);
         conn->err = local_err;
+
+        if (ret == 0 &&
+            !qio_channel_set_blocking(nbd_client_connection_channel(conn),
+                                      false, &conn->err)) {
+            nbd_client_connection_drop_channel(conn);
+            ret = -1;
+        }
 
         if (ret < 0) {
             object_unref(OBJECT(conn->sioc));
@@ -353,6 +382,8 @@ nbd_client_connection_take_channel(NBDClientConnection *conn,
  * nbd_co_establish_connection(). "IN" fields of info as well as related only to
  * nbd_receive_export_list() would be zero (see description of NBDExportInfo in
  * include/block/nbd.h).
+ *
+ * On success, returns a channel in non-blocking mode.
  */
 QIOChannel *coroutine_fn
 nbd_co_establish_connection(NBDClientConnection *conn, NBDExportInfo *info,
