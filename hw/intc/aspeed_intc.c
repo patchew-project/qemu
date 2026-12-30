@@ -30,6 +30,7 @@ REG32(TSPINT160_169_STATUS,     0x3B04)
 /*
  * INTCIO Registers
  */
+REG32(INTCIO_RESET_STATUS,  0x014)
 REG32(GICINT192_EN,         0x100)
 REG32(GICINT192_STATUS,     0x104)
 REG32(GICINT193_EN,         0x110)
@@ -42,10 +43,6 @@ REG32(GICINT196_EN,         0x140)
 REG32(GICINT196_STATUS,     0x144)
 REG32(GICINT197_EN,         0x150)
 REG32(GICINT197_STATUS,     0x154)
-
-/*
- * SSP INTCIO Registers
- */
 REG32(SSPINT160_EN,         0x180)
 REG32(SSPINT160_STATUS,     0x184)
 REG32(SSPINT161_EN,         0x190)
@@ -58,11 +55,6 @@ REG32(SSPINT164_EN,         0x1C0)
 REG32(SSPINT164_STATUS,     0x1C4)
 REG32(SSPINT165_EN,         0x1D0)
 REG32(SSPINT165_STATUS,     0x1D4)
-
-/*
- * TSP INTCIO Registers
- */
-
 REG32(TSPINT160_EN,         0x200)
 REG32(TSPINT160_STATUS,     0x204)
 REG32(TSPINT161_EN,         0x210)
@@ -564,12 +556,27 @@ static void aspeed_intcio_write(void *opaque, hwaddr offset, uint64_t data,
     trace_aspeed_intc_write(name, offset, size, data);
 
     switch (reg) {
+    case R_INTCIO_RESET_STATUS:
+        s->regs[reg] &= ~data;
+        break;
     case R_GICINT192_EN:
     case R_GICINT193_EN:
     case R_GICINT194_EN:
     case R_GICINT195_EN:
     case R_GICINT196_EN:
     case R_GICINT197_EN:
+    case R_SSPINT160_EN:
+    case R_SSPINT161_EN:
+    case R_SSPINT162_EN:
+    case R_SSPINT163_EN:
+    case R_SSPINT164_EN:
+    case R_SSPINT165_EN:
+    case R_TSPINT160_EN:
+    case R_TSPINT161_EN:
+    case R_TSPINT162_EN:
+    case R_TSPINT163_EN:
+    case R_TSPINT164_EN:
+    case R_TSPINT165_EN:
         aspeed_intc_enable_handler(s, offset, data);
         break;
     case R_GICINT192_STATUS:
@@ -578,6 +585,18 @@ static void aspeed_intcio_write(void *opaque, hwaddr offset, uint64_t data,
     case R_GICINT195_STATUS:
     case R_GICINT196_STATUS:
     case R_GICINT197_STATUS:
+    case R_SSPINT160_STATUS:
+    case R_SSPINT161_STATUS:
+    case R_SSPINT162_STATUS:
+    case R_SSPINT163_STATUS:
+    case R_SSPINT164_STATUS:
+    case R_SSPINT165_STATUS:
+    case R_TSPINT160_STATUS:
+    case R_TSPINT161_STATUS:
+    case R_TSPINT162_STATUS:
+    case R_TSPINT163_STATUS:
+    case R_TSPINT164_STATUS:
+    case R_TSPINT165_STATUS:
         aspeed_intc_status_handler(s, offset, data);
         break;
     default:
@@ -852,13 +871,25 @@ static void aspeed_2700_intcioexp1_class_init(ObjectClass *klass,
     aic->irq_table_count = ARRAY_SIZE(aspeed_2700_intcioexp1_irqs);
 }
 
-static AspeedINTCIRQ aspeed_2700_intcio_irqs[ASPEED_INTC_MAX_INPIN_GROUPS] = {
+static AspeedINTCIRQ aspeed_2700_intcio_irqs[] = {
     {0, 0, 1, R_GICINT192_EN, R_GICINT192_STATUS, ASPEED_INTC_ROUTE_PSP},
     {1, 1, 1, R_GICINT193_EN, R_GICINT193_STATUS, ASPEED_INTC_ROUTE_PSP},
     {2, 2, 1, R_GICINT194_EN, R_GICINT194_STATUS, ASPEED_INTC_ROUTE_PSP},
     {3, 3, 1, R_GICINT195_EN, R_GICINT195_STATUS, ASPEED_INTC_ROUTE_PSP},
     {4, 4, 1, R_GICINT196_EN, R_GICINT196_STATUS, ASPEED_INTC_ROUTE_PSP},
     {5, 5, 1, R_GICINT197_EN, R_GICINT197_STATUS, ASPEED_INTC_ROUTE_PSP},
+    {0, 0, 1, R_SSPINT160_EN, R_SSPINT160_STATUS, ASPEED_INTC_ROUTE_SSP},
+    {1, 1, 1, R_SSPINT161_EN, R_SSPINT161_STATUS, ASPEED_INTC_ROUTE_SSP},
+    {2, 2, 1, R_SSPINT162_EN, R_SSPINT162_STATUS, ASPEED_INTC_ROUTE_SSP},
+    {3, 3, 1, R_SSPINT163_EN, R_SSPINT163_STATUS, ASPEED_INTC_ROUTE_SSP},
+    {4, 4, 1, R_SSPINT164_EN, R_SSPINT164_STATUS, ASPEED_INTC_ROUTE_SSP},
+    {5, 5, 1, R_SSPINT165_EN, R_SSPINT165_STATUS, ASPEED_INTC_ROUTE_SSP},
+    {0, 0, 1, R_TSPINT160_EN, R_TSPINT160_STATUS, ASPEED_INTC_ROUTE_TSP},
+    {1, 1, 1, R_TSPINT161_EN, R_TSPINT161_STATUS, ASPEED_INTC_ROUTE_TSP},
+    {2, 2, 1, R_TSPINT162_EN, R_TSPINT162_STATUS, ASPEED_INTC_ROUTE_TSP},
+    {3, 3, 1, R_TSPINT163_EN, R_TSPINT163_STATUS, ASPEED_INTC_ROUTE_TSP},
+    {4, 4, 1, R_TSPINT164_EN, R_TSPINT164_STATUS, ASPEED_INTC_ROUTE_TSP},
+    {5, 5, 1, R_TSPINT165_EN, R_TSPINT165_STATUS, ASPEED_INTC_ROUTE_TSP},
 };
 
 static void aspeed_2700_intcio_class_init(ObjectClass *klass, const void *data)
@@ -870,7 +901,7 @@ static void aspeed_2700_intcio_class_init(ObjectClass *klass, const void *data)
     aic->num_lines = 32;
     aic->num_inpin_groups = 6;
     aic->num_outpin_groups = 6;
-    aic->nr_regs = 0x158 >> 2;
+    aic->nr_regs = 0x258 >> 2;
     aic->reg_ops = &aspeed_intcio_ops;
     aic->irq_table = aspeed_2700_intcio_irqs;
     aic->irq_table_count = ARRAY_SIZE(aspeed_2700_intcio_irqs);
