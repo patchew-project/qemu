@@ -453,7 +453,7 @@ static uint32_t maintenance_interrupt_state(GICv3CPUState *cs)
     }
 
     if ((cs->ich_hcr_el2 & ICH_HCR_EL2_VGRP0DIE) &&
-        !(cs->ich_vmcr_el2 & ICH_VMCR_EL2_VENG1)) {
+        !(cs->ich_vmcr_el2 & ICH_VMCR_EL2_VENG0)) {
         value |= ICH_MISR_EL2_VGRP0D;
     }
     if ((cs->ich_hcr_el2 & ICH_HCR_EL2_VGRP1EIE) &&
