@@ -950,6 +950,47 @@ static void scsi_tape_write_filemarks(SCSITapeReq *r, uint8_t *cdb)
     }
 }
 
+static void scsi_tape_erase(SCSITapeReq *r, uint8_t *cdb)
+{
+    SCSITapeState *s = SCSI_TAPE(r->req.dev);
+    BlockBackend *blk = s->qdev.conf.blk;
+    bool long_erase = cdb[1] & 0x01;
+    int ret;
+
+    if (!blk_is_writable(blk)) {
+        scsi_tape_check_condition(r, SENSE_CODE(WRITE_PROTECTED));
+        return;
+    }
+    scsi_tape_sync_to_record_boundary(s);
+    if (long_erase) {
+        /* Erase to end of partition: cut the image at the position. */
+        if (!s->can_resize ||
+            blk_truncate(blk, s->pos, true, PREALLOC_MODE_OFF, 0,
+                         NULL) != 0) {
+            scsi_tape_check_condition(r, SENSE_CODE(IO_ERROR));
+            return;
+        }
+        if (s->has_exact_len) {
+            s->exact_len = s->pos;
+        }
+    } else {
+        ret = scsi_tape_write_marker(s, TAP_ERASE_GAP);
+        if (ret < 0) {
+            scsi_tape_mark_end(s);
+            if (ret == -ENOSPC) {
+                scsi_tape_check_condition_info(r, scsi_tape_sense_overflow,
+                                               SENSE_EOM, 0);
+            } else {
+                scsi_tape_check_condition(r, SENSE_CODE(IO_ERROR));
+            }
+            return;
+        }
+    }
+    if (scsi_tape_mark_end(s) < 0) {
+        scsi_tape_check_condition(r, SENSE_CODE(IO_ERROR));
+    }
+}
+
 static int scsi_tape_emulate_inquiry(SCSITapeReq *r, uint8_t *outbuf)
 {
     SCSITapeState *s = SCSI_TAPE(r->req.dev);
@@ -1092,6 +1133,10 @@ static int32_t scsi_tape_send_command(SCSIRequest *req, uint8_t *buf)
 
     case WRITE_FILEMARKS:
         scsi_tape_write_filemarks(r, buf);
+        break;
+
+    case ERASE:
+        scsi_tape_erase(r, buf);
         break;
 
     default:
