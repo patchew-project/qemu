@@ -1127,6 +1127,100 @@ static int scsi_tape_emulate_mode_sense(SCSITapeReq *r, uint8_t *outbuf,
     return len;
 }
 
+/*
+ * MODE SELECT(6) and (10) parameter list.  The block length, the BUF
+ * bit, the device configuration fields and DCE are applied; other pages
+ * are accepted and ignored.  Nothing is changed unless the whole list is
+ * well-formed.
+ */
+static void scsi_tape_emulate_mode_select(SCSITapeReq *r, uint8_t *inbuf,
+                                          int len, bool ten)
+{
+    SCSITapeState *s = SCSI_TAPE(r->req.dev);
+    uint32_t block_size = s->block_size;
+    uint8_t cfg_flags = s->dev_cfg_flags;
+    uint8_t cfg_eod_flags = s->dev_cfg_eod_flags;
+    uint8_t cfg_sel_comp = s->dev_cfg_sel_comp;
+    bool compression = s->compression;
+    bool buffered;
+    int idx = ten ? 8 : 4;
+    int bd_len;
+
+    if (len < idx) {
+        goto invalid;
+    }
+    buffered = inbuf[ten ? 3 : 2] & TAPE_MODE_HDR_BUF;
+    bd_len = ten ? lduw_be_p(&inbuf[6]) : inbuf[3];
+
+    if (idx + bd_len > len) {
+        goto invalid;
+    }
+    if (bd_len >= 8) {
+        block_size = (inbuf[idx + 5] << 16) | (inbuf[idx + 6] << 8) |
+                     inbuf[idx + 7];
+        if (block_size > 0xffff) {
+            goto invalid;
+        }
+    }
+    idx += bd_len;
+
+    /*
+     * PF=0 (SCSI-1 form): apply the header and block descriptor only; do
+     * not parse trailing bytes as SCSI-2 mode pages.
+     */
+    if (!(r->req.cmd.buf[1] & 0x10)) {
+        len = idx;
+    }
+
+    while (idx < len) {
+        uint8_t page = inbuf[idx] & 0x3f;
+        uint8_t page_len;
+
+        if (page == 0) {
+            break;
+        }
+        if (idx + 1 >= len) {
+            goto invalid;
+        }
+        page_len = inbuf[idx + 1];
+        if (idx + 2 + page_len > len) {
+            goto invalid;
+        }
+        switch (page) {
+        case TAPE_MODE_PAGE_DEVICE_CONFIG:
+            if (page_len >= 14) {
+                cfg_flags = inbuf[idx + 8];
+                cfg_eod_flags = inbuf[idx + 10];
+                cfg_sel_comp = inbuf[idx + 14];
+            }
+            break;
+        case TAPE_MODE_PAGE_DATA_COMPRESSION:
+        case TAPE_MODE_PAGE_DATA_COMPRESSION_ALT:
+            if (page_len >= 2) {
+                compression = inbuf[idx + 2] & 0x80;
+            }
+            break;
+        default:
+            break;
+        }
+        idx += 2 + page_len;
+    }
+
+    s->block_size = block_size;
+    s->qdev.blocksize = block_size;
+    s->dev_cfg_flags = cfg_flags;
+    s->dev_cfg_eod_flags = cfg_eod_flags;
+    s->dev_cfg_sel_comp = cfg_sel_comp;
+    s->compression = compression;
+    s->buffered_mode = buffered;
+    trace_scsi_tape_mode_select(s->qdev.id, block_size, buffered,
+                                compression);
+    return;
+
+invalid:
+    scsi_tape_check_condition(r, SENSE_CODE(INVALID_PARAM));
+}
+
 static int scsi_tape_emulate_inquiry(SCSITapeReq *r, uint8_t *outbuf)
 {
     SCSITapeState *s = SCSI_TAPE(r->req.dev);
@@ -1194,6 +1288,8 @@ static bool scsi_tape_cmd_needs_no_medium(uint8_t opcode)
     case REQUEST_SENSE:
     case MODE_SENSE:
     case MODE_SENSE_10:
+    case MODE_SELECT:
+    case MODE_SELECT_10:
         return true;
     default:
         return false;
@@ -1283,6 +1379,15 @@ static int32_t scsi_tape_send_command(SCSIRequest *req, uint8_t *buf)
                                               buf[0] == MODE_SENSE_10);
         break;
 
+    case MODE_SELECT:
+    case MODE_SELECT_10:
+        /* PF=0 is handled in scsi_tape_emulate_mode_select(); SP is ignored. */
+        if (req->cmd.xfer == 0) {
+            break;
+        }
+        r->awaiting_data_out = true;
+        return -(int32_t)req->cmd.xfer;
+
     default:
         scsi_tape_check_condition(r, SENSE_CODE(INVALID_OPCODE));
         break;
@@ -1328,6 +1433,11 @@ static void scsi_tape_write_data(SCSIRequest *req)
     switch (req->cmd.buf[0]) {
     case WRITE_6:
         scsi_tape_write6(r);
+        break;
+    case MODE_SELECT:
+    case MODE_SELECT_10:
+        scsi_tape_emulate_mode_select(r, r->buf, req->cmd.xfer,
+                                      req->cmd.buf[0] == MODE_SELECT_10);
         break;
     default:
         scsi_tape_check_condition(r, SENSE_CODE(INVALID_OPCODE));
