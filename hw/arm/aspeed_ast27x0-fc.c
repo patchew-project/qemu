@@ -186,6 +186,8 @@ static bool ast2700fc_ssp_init(Ast2700FCState *s, AspeedSoCState *psp,
 static bool ast2700fc_tsp_init(Ast2700FCState *s, AspeedSoCState *psp,
                                Error **errp)
 {
+    int i;
+
     s->tsp_sysclk = clock_new(OBJECT(s), "TSP_SYSCLK");
     clock_set_hz(s->tsp_sysclk, 200000000ULL);
 
@@ -198,10 +200,6 @@ static bool ast2700fc_tsp_init(Ast2700FCState *s, AspeedSoCState *psp,
     object_property_set_link(OBJECT(&s->tsp), "memory",
                              OBJECT(&s->tsp_memory), &error_abort);
 
-    object_property_set_link(OBJECT(&s->tsp), "uart",
-                             OBJECT(&psp->uart[7]), &error_abort);
-    object_property_set_int(OBJECT(&s->tsp), "uart-dev", ASPEED_DEV_UART7,
-                            &error_abort);
     object_property_set_link(OBJECT(&s->tsp), "sram",
                              OBJECT(&psp->sram), &error_abort);
     object_property_set_link(OBJECT(&s->tsp), "dram",
@@ -216,6 +214,12 @@ static bool ast2700fc_tsp_init(Ast2700FCState *s, AspeedSoCState *psp,
                              OBJECT(&s->ca35.intc[0]), &error_abort);
     object_property_set_link(OBJECT(&s->tsp), "intcio",
                              OBJECT(&s->ca35.intc[1]), &error_abort);
+    for (i = 0; i < ASPEED_UARTS_NUM; i++) {
+        g_autofree char *name = g_strdup_printf("uart%d", i);
+
+        object_property_set_link(OBJECT(&s->tsp), name,
+                                 OBJECT(&psp->uart[i]), &error_abort);
+    }
     if (!qdev_realize(DEVICE(&s->tsp), NULL, errp)) {
         return false;
     }

@@ -126,6 +126,14 @@ static void aspeed_soc_ast27x0tsp_realize(DeviceState *dev_soc, Error **errp)
     intc = ASPEED_INTC_GET_CLASS(a->intc);
     intcio = ASPEED_INTC_GET_CLASS(a->intcio);
 
+    for (i = 0; i < ASPEED_UARTS_NUM; i++) {
+        if (!a->uart[i]) {
+            error_setg(errp, TYPE_ASPEED27X0TSP_COPROCESSOR
+                       ": 'uart%d' link is not set", i);
+            return;
+        }
+    }
+
     /* AST27X0 TSP Core */
     armv7m = DEVICE(&a->armv7m);
     qdev_prop_set_uint32(armv7m, "num-irq", 256);
@@ -223,11 +231,16 @@ static void aspeed_soc_ast27x0tsp_realize(DeviceState *dev_soc, Error **errp)
     }
 
     /* UART */
-    mr = sysbus_mmio_get_region(SYS_BUS_DEVICE(s->uart), 0);
-    memory_region_init_alias(&s->uart_alias, OBJECT(s), "uart.alias", mr, 0,
-                             memory_region_size(mr));
-    memory_region_add_subregion(s->memory, sc->memmap[s->uart_dev],
-                                &s->uart_alias);
+    for (i = 0; i < ASPEED_UARTS_NUM; i++) {
+        g_autofree char *name = g_strdup_printf("uart%d.alias", i);
+
+        mr = sysbus_mmio_get_region(SYS_BUS_DEVICE(a->uart[i]), 0);
+        memory_region_init_alias(&a->uart_alias[i], OBJECT(a), name,
+                                 mr, 0, memory_region_size(mr));
+        memory_region_add_subregion(s->memory,
+                                    sc->memmap[ASPEED_DEV_UART0 + i],
+                                    &a->uart_alias[i]);
+    }
 
     /* FMC */
     memory_region_init_alias(&a->fmc_alias, OBJECT(a), "fmc.alias",
@@ -253,6 +266,32 @@ static const Property aspeed_27x0_coprocessor_properties[] = {
                      TYPE_ASPEED_INTC, AspeedINTCState *),
     DEFINE_PROP_LINK("intcio", Aspeed27x0CoprocessorState, intcio,
                      TYPE_ASPEED_INTC, AspeedINTCState *),
+    DEFINE_PROP_LINK("uart0", Aspeed27x0CoprocessorState, uart[0],
+                     TYPE_SERIAL_MM, SerialMM *),
+    DEFINE_PROP_LINK("uart1", Aspeed27x0CoprocessorState, uart[1],
+                     TYPE_SERIAL_MM, SerialMM *),
+    DEFINE_PROP_LINK("uart2", Aspeed27x0CoprocessorState, uart[2],
+                     TYPE_SERIAL_MM, SerialMM *),
+    DEFINE_PROP_LINK("uart3", Aspeed27x0CoprocessorState, uart[3],
+                     TYPE_SERIAL_MM, SerialMM *),
+    DEFINE_PROP_LINK("uart4", Aspeed27x0CoprocessorState, uart[4],
+                     TYPE_SERIAL_MM, SerialMM *),
+    DEFINE_PROP_LINK("uart5", Aspeed27x0CoprocessorState, uart[5],
+                     TYPE_SERIAL_MM, SerialMM *),
+    DEFINE_PROP_LINK("uart6", Aspeed27x0CoprocessorState, uart[6],
+                     TYPE_SERIAL_MM, SerialMM *),
+    DEFINE_PROP_LINK("uart7", Aspeed27x0CoprocessorState, uart[7],
+                     TYPE_SERIAL_MM, SerialMM *),
+    DEFINE_PROP_LINK("uart8", Aspeed27x0CoprocessorState, uart[8],
+                     TYPE_SERIAL_MM, SerialMM *),
+    DEFINE_PROP_LINK("uart9", Aspeed27x0CoprocessorState, uart[9],
+                     TYPE_SERIAL_MM, SerialMM *),
+    DEFINE_PROP_LINK("uart10", Aspeed27x0CoprocessorState, uart[10],
+                     TYPE_SERIAL_MM, SerialMM *),
+    DEFINE_PROP_LINK("uart11", Aspeed27x0CoprocessorState, uart[11],
+                     TYPE_SERIAL_MM, SerialMM *),
+    DEFINE_PROP_LINK("uart12", Aspeed27x0CoprocessorState, uart[12],
+                     TYPE_SERIAL_MM, SerialMM *),
 };
 
 static void aspeed_soc_ast27x0tsp_class_init(ObjectClass *klass,
