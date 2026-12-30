@@ -1094,7 +1094,7 @@ static void aspeed_soc_ast2700_realize(DeviceState *dev, Error **errp)
         if (!sysbus_realize(SYS_BUS_DEVICE(&s->ioexp[i]), errp)) {
             return;
         }
-        sysbus_mmio_map(SYS_BUS_DEVICE(&s->ioexp[i]), 0,
+        aspeed_mmio_map(s->memory, SYS_BUS_DEVICE(&s->ioexp[i]), 0,
                         sc->memmap[ASPEED_DEV_LTPI_IO0 + i]);
 
         icio = ASPEED_INTC_GET_CLASS(&a->intcioexp[i]);
