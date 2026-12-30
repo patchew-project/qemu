@@ -52,11 +52,14 @@ void get_dir_base_width(const CPULoongArchState *env, uint64_t *dir_base,
 TLBRet loongarch_check_pte(const CPULoongArchState *env, MMUContext *context,
                            MMUAccessType access_type, int mmu_idx)
 {
-    uint64_t plv = mmu_idx;
+    uint64_t plv;
     uint64_t tlb_entry, tlb_ppn;
     uint8_t tlb_ps, tlb_plv, tlb_nx, tlb_nr, tlb_rplv;
     bool tlb_v, tlb_d;
+    int vm_level;
 
+    vm_level = mmu_idx_vm_level(mmu_idx);
+    plv = mmu_idx_to_plv(mmu_idx);
     tlb_entry = context->pte;
     tlb_ps = context->ps;
     tlb_v = pte_present(env, tlb_entry);
@@ -105,7 +108,7 @@ TLBRet loongarch_check_pte(const CPULoongArchState *env, MMUContext *context,
     if (!tlb_nr) {
         context->prot |= PAGE_READ;
     }
-    context->mmu_index = tlb_plv;
+    context->mmu_index = mk_mmu_idx(vm_level, tlb_plv);
     if (tlb_d) {
         context->prot |= PAGE_WRITE;
     }
@@ -122,12 +125,15 @@ TLBRet loongarch_ptw(CPULoongArchState *env, MMUContext *context,
     uint64_t palen_mask = loongarch_palen_mask(env);
     uint64_t dir_base, dir_width;
     uint64_t base, pte, old;
-    int level, ptw_idx = MMU_DA_IDX;
+    int level, vm_level, ptw_idx;
     vaddr address;
     TLBRet ret;
-    CPUSysState *sys = env_sys(env);
+    CPUSysState *sys;
     MemOpIdx oi;
 
+    vm_level = mmu_idx_vm_level(mmu_idx);
+    ptw_idx = mk_mmu_idx(vm_level, MMU_DA_IDX);
+    sys = get_sys(env, vm_level);
     address = context->addr;
     if ((address >> 63) & 0x1) {
         base = sys->CSR_PGDH;
@@ -283,22 +289,32 @@ TLBRet get_physical_address(CPULoongArchState *env, MMUContext *context,
                             MMUAccessType access_type, int mmu_idx,
                             int is_debug)
 {
-    int user_mode = mmu_idx == MMU_USER_IDX;
-    int kernel_mode = mmu_idx == MMU_KERNEL_IDX;
-    uint32_t plv, base_c, base_v;
+    int user_mode, kernel_mode;
+    uint32_t plv, base_c, base_v, vm_level;
     int64_t addr_high;
     const CPUSysState *sys = env_sys(env);
     vaddr address;
 
     /* Check PG and DA */
     address = context->addr;
-    if (mmu_idx == MMU_DA_IDX) {
-        context->physical = address & loongarch_palen_mask(env);
-        context->prot = PAGE_READ | PAGE_WRITE | PAGE_EXEC;
-        context->mmu_index = MMU_DA_IDX;
-        return TLBRET_MATCH;
+    plv = mmu_idx_to_plv(mmu_idx);
+    vm_level = mmu_idx_vm_level(mmu_idx);
+    if (plv == MMU_DA_IDX) {
+        if (vm_level == VM_LEVEL0) {
+            context->physical = address & loongarch_palen_mask(env);
+            context->prot = PAGE_READ | PAGE_WRITE | PAGE_EXEC;
+            context->mmu_index = mmu_idx;
+            return TLBRET_MATCH;
+        } else {
+            /* page table walk with vm_level - 1  */
+            vm_level -= 1;
+            mmu_idx = mk_mmu_idx(vm_level, MMU_KERNEL_IDX);
+        }
     }
 
+    user_mode = plv == MMU_USER_IDX;
+    kernel_mode = plv == MMU_KERNEL_IDX;
+    sys = get_sys(env, vm_level);
     plv = kernel_mode | (user_mode << R_CSR_DMW_PLV3_SHIFT);
     if (is_la64(env)) {
         base_v = address >> R_CSR_DMW_64_VSEG_SHIFT;
@@ -315,7 +331,7 @@ TLBRet get_physical_address(CPULoongArchState *env, MMUContext *context,
         if ((plv & sys->CSR_DMW[i]) && (base_c == base_v)) {
             context->physical = dmw_va2pa(env, address, sys->CSR_DMW[i]);
             context->prot = PAGE_READ | PAGE_WRITE | PAGE_EXEC;
-            context->mmu_index = MMU_DA_IDX;
+            context->mmu_index = mk_mmu_idx(vm_level, MMU_DA_IDX);
             return TLBRET_MATCH;
         }
     }
