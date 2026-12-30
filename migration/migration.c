@@ -400,10 +400,10 @@ void migration_shutdown(void)
     colo_shutdown();
     /*
      * Cancel the current migration - that will (eventually)
-     * stop the migration using this structure
+     * stop the migration using this structure.
+     * Keep the structure alive until migration_object_finalize().
      */
     migration_cancel();
-    object_unref(OBJECT(current_migration));
 
     /*
      * Cancel outgoing migration of dirty bitmaps. It should
@@ -417,6 +417,11 @@ void migration_shutdown(void)
      * something serious.
      */
     dirty_bitmap_mig_cancel_incoming();
+}
+
+void migration_object_finalize(void)
+{
+    object_unref(OBJECT(current_migration));
 }
 
 /* For outgoing */
@@ -4061,7 +4066,7 @@ void migration_start_outgoing(MigrationState *s)
 
     /*
      * Take a refcount to make sure the migration object won't get freed by
-     * the main thread already in migration_shutdown().
+     * the main thread in migration_object_finalize().
      *
      * The refcount will be released at the end of the thread function.
      */

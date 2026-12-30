@@ -1140,8 +1140,8 @@ void qemu_cleanup(int status)
     gdb_exit(status);
 
     /*
-     * cleaning up the migration object cancels any existing migration
-     * try to do this early so that it also stops using devices.
+     * Cancel any existing migration early so that it stops using
+     * devices.
      */
     migration_shutdown();
 
@@ -1179,5 +1179,12 @@ void qemu_cleanup(int status)
     qemu_chr_cleanup();
     qemu_display_cleanup();
     user_creatable_cleanup();
+
+    /*
+     * Device shutdown callbacks can still report migration errors
+     * until this point.
+     */
+    migration_object_finalize();
+
     /* TODO: unref root container, check all devices are ok */
 }

@@ -55,6 +55,7 @@ void qemu_loadvm_start_load_thread(MigrationLoadThread function,
 /* migration/migration.c */
 void migration_object_init(void);
 void migration_shutdown(void);
+void migration_object_finalize(void);
 
 bool migration_is_running(void);
 bool migration_thread_is_self(void);
