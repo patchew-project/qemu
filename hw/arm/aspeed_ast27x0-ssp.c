@@ -286,6 +286,14 @@ static void aspeed_soc_ast27x0ssp_realize(DeviceState *dev_soc, Error **errp)
                         i, irq);
     }
 
+    /* INTC -> NVIC0 - NVIC127 */
+    for (i = 0; i < intc->num_outpins; i++) {
+        irq = qdev_get_gpio_in(armv7m, i);
+        qdev_connect_gpio_out_named(DEVICE(a->intc),
+                                    intc->outpin_names[ASPEED_INTC_ROUTE_SSP],
+                                    i, irq);
+    }
+
     /* INTC -> NVIC160 - NVIC169 */
     for (i = 0; i < intc->num_outpin_groups; i++) {
         assert(i < ARRAY_SIZE(ast2700_ssp_intcmap));
