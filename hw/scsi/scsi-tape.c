@@ -363,6 +363,30 @@ static int scsi_tape_write_record(SCSITapeState *s, const uint8_t *data,
     return 0;
 }
 
+static int scsi_tape_write_marker(SCSITapeState *s, uint32_t marker)
+{
+    uint8_t word[4];
+    int ret;
+
+    /* The marker, and the end-of-medium word behind it */
+    ret = scsi_tape_grow(s, s->pos + 8);
+    if (ret < 0) {
+        return ret;
+    }
+    stl_le_p(word, marker);
+    ret = blk_pwrite(s->qdev.conf.blk, s->pos, 4, word, 0);
+    if (ret < 0) {
+        return ret;
+    }
+    if (marker == TAP_TAPEMARK) {
+        scsi_tape_skip_filemark(s);
+    } else {
+        scsi_tape_skip_gap(s);
+    }
+    scsi_tape_note_extent(s, s->pos);
+    return 0;
+}
+
 /*
  * Mark end of data after a write, without moving.  Like on a real tape,
  * anything that was recorded beyond the write position is no longer
@@ -883,6 +907,49 @@ static void scsi_tape_write6(SCSITapeReq *r)
     }
 }
 
+static void scsi_tape_write_filemarks(SCSITapeReq *r, uint8_t *cdb)
+{
+    SCSITapeState *s = SCSI_TAPE(r->req.dev);
+    uint32_t count = ldl_be_p(&cdb[1]) & 0xffffff;
+    uint32_t i;
+    int ret = 0;
+    int end_ret;
+
+    if (count == 0) {
+        /*
+         * Writing zero filemarks only flushes buffered data.  That is
+         * not an error on a write-protected medium either.
+         */
+        scsi_tape_sync_to_record_boundary(s);
+        return;
+    }
+    if (!blk_is_writable(s->qdev.conf.blk)) {
+        scsi_tape_check_condition(r, SENSE_CODE(WRITE_PROTECTED));
+        return;
+    }
+    scsi_tape_sync_to_record_boundary(s);
+    for (i = 0; i < count; i++) {
+        ret = scsi_tape_write_marker(s, TAP_TAPEMARK);
+        if (ret < 0) {
+            break;
+        }
+    }
+    end_ret = scsi_tape_mark_end(s);
+    if (ret < 0) {
+        if (ret == -ENOSPC) {
+            scsi_tape_check_condition_info(r, scsi_tape_sense_overflow,
+                                           SENSE_EOM, count - i);
+        } else {
+            scsi_tape_check_condition(r, SENSE_CODE(IO_ERROR));
+        }
+    } else if (end_ret < 0) {
+        scsi_tape_check_condition(r, SENSE_CODE(IO_ERROR));
+    } else if (scsi_tape_early_warning(s)) {
+        scsi_tape_check_condition_info(r, scsi_tape_sense_early_warning,
+                                       SENSE_EOM, 0);
+    }
+}
+
 static int scsi_tape_emulate_inquiry(SCSITapeReq *r, uint8_t *outbuf)
 {
     SCSITapeState *s = SCSI_TAPE(r->req.dev);
@@ -1022,6 +1089,10 @@ static int32_t scsi_tape_send_command(SCSIRequest *req, uint8_t *buf)
         }
         r->awaiting_data_out = true;
         return -(int32_t)req->cmd.xfer;
+
+    case WRITE_FILEMARKS:
+        scsi_tape_write_filemarks(r, buf);
+        break;
 
     default:
         scsi_tape_check_condition(r, SENSE_CODE(INVALID_OPCODE));
