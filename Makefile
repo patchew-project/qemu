@@ -288,6 +288,45 @@ include $(SRC_PATH)/tests/vm/Makefile.include
 print-help-run = printf "  %-30s - %s\\n" "$1" "$2"
 print-help = @$(call print-help-run,$1,$2)
 
+help-arch-targets = \
+	$(foreach t, $(TARGET_DIRS), \
+	  $(if $(filter %-softmmu, $(t)), \
+	    $(foreach b, $(filter $(patsubst %-softmmu,qemu-system-%$(EXESUF),$(t)), $(ninja-targets)), \
+	      $(call print-help-run,$(b),Build for $(t));) \
+	    $(foreach b, $(filter $(patsubst %-softmmu,qemu-system-%w$(EXESUF),$(t)), $(ninja-targets)), \
+	      $(call print-help-run,$(b),Build for $(t) (Windows GUI));) \
+	    $(foreach b, $(filter $(patsubst %-softmmu,qemu-fuzz-%$(EXESUF),$(t)), $(ninja-targets)), \
+	      $(call print-help-run,$(b),Build fuzzer for $(t));), \
+	    $(foreach b, $(filter $(patsubst %-bsd-user,qemu-%$(EXESUF),$(patsubst %-linux-user,qemu-%$(EXESUF),$(t))), $(ninja-targets)), \
+	      $(call print-help-run,$(b),Build for $(t));)))
+
+help-helper-targets = $(strip \
+	$(foreach t, \
+	  qemu-bridge-helper$(EXESUF) \
+	  qemu-pr-helper$(EXESUF) \
+	  qemu-vmsr-helper$(EXESUF) \
+	  contrib/vhost-user-blk/vhost-user-blk$(EXESUF) \
+	  contrib/vhost-user-bridge/vhost-user-bridge$(EXESUF) \
+	  contrib/vhost-user-gpu/vhost-user-gpu$(EXESUF) \
+	  contrib/vhost-user-input/vhost-user-input$(EXESUF) \
+	  contrib/vhost-user-scsi/vhost-user-scsi$(EXESUF), \
+	  $(filter $(t), $(ninja-targets))))
+
+help-tool-targets = $(strip \
+	$(foreach t, \
+	  qemu-ga \
+	  qemu-keymap$(EXESUF) \
+	  contrib/elf2dmp/elf2dmp$(EXESUF) \
+	  contrib/ivshmem-client/ivshmem-client$(EXESUF) \
+	  contrib/ivshmem-server/ivshmem-server$(EXESUF) \
+	  qemu-nbd$(EXESUF) \
+	  storage-daemon/qemu-storage-daemon$(EXESUF) \
+	  qemu-img$(EXESUF) \
+	  qemu-io$(EXESUF) \
+	  qemu-edid$(EXESUF) \
+	  tools/qemu-vnc/qemu-vnc$(EXESUF), \
+	  $(filter $(t), $(ninja-targets))))
+
 .PHONY: update-linux-vdso
 update-linux-vdso:
 	@for m in $(SRC_PATH)/linux-user/*/Makefile.vdso; do \
@@ -305,6 +344,20 @@ help:
 	$(call print-help,cscope,Generate cscope index)
 	$(call print-help,sparse,Run sparse on the QEMU source)
 	@echo  ''
+	@$(if $(strip $(help-arch-targets)), \
+		echo 'Architecture specific targets:'; \
+		$(help-arch-targets) \
+		echo '')
+	@$(if $(help-helper-targets), \
+		echo 'Helper targets:'; \
+		$(foreach t, $(help-helper-targets), \
+		$(call print-help-run,$(t),Build $(notdir $(t:%$(EXESUF)=%)));) \
+		echo '')
+	@$(if $(help-tool-targets), \
+		echo 'Tools targets:'; \
+		$(foreach t, $(help-tool-targets), \
+		$(call print-help-run,$(t),Build $(notdir $(t:%$(EXESUF)=%)) tool);) \
+		echo '')
 	@echo  'Cleaning targets:'
 	$(call print-help,clean,Remove most generated files but keep the config)
 	$(call print-help,distclean,Remove all generated files)
