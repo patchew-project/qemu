@@ -83,22 +83,21 @@ static const int ast2700_ssp164_intcmap[] = {
 
 struct nvic_intc_irq_info {
     int irq;
-    int intc_idx;
     int inpin_group_idx;
     const int *ptr;
 };
 
 static struct nvic_intc_irq_info ast2700_ssp_intcmap[] = {
-    {160, 1, 0, NULL},
-    {161, 1, 1, NULL},
-    {162, 1, 2, NULL},
-    {163, 1, 3, NULL},
-    {164, 1, 4, ast2700_ssp164_intcmap},
-    {165, 1, 5, NULL},
-    {166, 1, 6, NULL},
-    {167, 1, 7, NULL},
-    {168, 1, 8, NULL},
-    {169, 1, 9, NULL},
+    {160, 0, NULL},
+    {161, 1, NULL},
+    {162, 2, NULL},
+    {163, 3, NULL},
+    {164, 4, ast2700_ssp164_intcmap},
+    {165, 5, NULL},
+    {166, 6, NULL},
+    {167, 7, NULL},
+    {168, 8, NULL},
+    {169, 9, NULL},
 };
 
 static const UnimplementedDeviceConfig aspeed_soc_ast27x0ssp_unimp_devs[] = {
@@ -119,17 +118,15 @@ static qemu_irq aspeed_soc_ast27x0ssp_get_irq(AspeedCoprocessorState *s,
     AspeedINTCClass *aic;
 
     int inpin_idx;
-    int idx;
     int i;
 
     for (i = 0; i < ARRAY_SIZE(ast2700_ssp_intcmap); i++) {
         if (sc->irqmap[dev] == ast2700_ssp_intcmap[i].irq) {
             assert(ast2700_ssp_intcmap[i].ptr);
-            idx = ast2700_ssp_intcmap[i].intc_idx;
-            aic = ASPEED_INTC_GET_CLASS(&a->intc[idx]);
+            aic = ASPEED_INTC_GET_CLASS(a->intcio);
             inpin_idx = ast2700_ssp_intcmap[i].inpin_group_idx * aic->num_lines;
             inpin_idx += ast2700_ssp_intcmap[i].ptr[dev];
-            return qdev_get_gpio_in(DEVICE(&a->intc[idx]), inpin_idx);
+            return qdev_get_gpio_in(DEVICE(a->intcio), inpin_idx);
         }
     }
 
@@ -143,11 +140,6 @@ static void aspeed_soc_ast27x0ssp_init(Object *obj)
 
     object_initialize_child(obj, "armv7m", &a->armv7m, TYPE_ARMV7M);
     s->sysclk = qdev_init_clock_in(DEVICE(s), "sysclk", NULL, NULL, 0);
-
-    object_initialize_child(obj, "intc0", &a->intc[0],
-                            TYPE_ASPEED_2700SSP_INTC);
-    object_initialize_child(obj, "intc1", &a->intc[1],
-                            TYPE_ASPEED_2700SSP_INTCIO);
 }
 
 static void aspeed_soc_ast27x0ssp_realize(DeviceState *dev_soc, Error **errp)
@@ -155,8 +147,8 @@ static void aspeed_soc_ast27x0ssp_realize(DeviceState *dev_soc, Error **errp)
     Aspeed27x0CoprocessorState *a = ASPEED27X0SSP_COPROCESSOR(dev_soc);
     AspeedCoprocessorState *s = ASPEED_COPROCESSOR(dev_soc);
     AspeedCoprocessorClass *sc = ASPEED_COPROCESSOR_GET_CLASS(s);
-    AspeedINTCClass *intc = ASPEED_INTC_GET_CLASS(&a->intc[0]);
-    AspeedINTCClass *intcio = ASPEED_INTC_GET_CLASS(&a->intc[1]);
+    AspeedINTCClass *intcio;
+    AspeedINTCClass *intc;
     DeviceState *armv7m;
     MemoryRegion *mr;
     g_autofree char *sdram_name = NULL;
@@ -191,6 +183,21 @@ static void aspeed_soc_ast27x0ssp_realize(DeviceState *dev_soc, Error **errp)
                    ": 'dram' link is not set");
         return;
     }
+
+    if (!a->intc) {
+        error_setg(errp, TYPE_ASPEED27X0SSP_COPROCESSOR
+                   ": 'intc' link is not set");
+        return;
+    }
+
+    if (!a->intcio) {
+        error_setg(errp, TYPE_ASPEED27X0SSP_COPROCESSOR
+                   ": 'intcio' link is not set");
+        return;
+    }
+
+    intc = ASPEED_INTC_GET_CLASS(a->intc);
+    intcio = ASPEED_INTC_GET_CLASS(a->intcio);
 
     /* AST27X0 SSP Core */
     armv7m = DEVICE(&a->armv7m);
@@ -257,37 +264,34 @@ static void aspeed_soc_ast27x0ssp_realize(DeviceState *dev_soc, Error **errp)
                                 &a->dram_remap[0]);
 
     /* INTC */
-    if (!sysbus_realize(SYS_BUS_DEVICE(&a->intc[0]), errp)) {
-        return;
-    }
-
-    aspeed_mmio_map(s->memory, SYS_BUS_DEVICE(&a->intc[0]), 0,
-                    sc->memmap[ASPEED_DEV_INTC]);
+    mr = sysbus_mmio_get_region(SYS_BUS_DEVICE(a->intc), 0);
+    memory_region_init_alias(&a->intc_alias, OBJECT(a), "intc.alias", mr, 0,
+                             memory_region_size(mr));
+    memory_region_add_subregion(s->memory, sc->memmap[ASPEED_DEV_INTC],
+                                &a->intc_alias);
 
     /* INTCIO */
-    if (!sysbus_realize(SYS_BUS_DEVICE(&a->intc[1]), errp)) {
-        return;
-    }
+    mr = sysbus_mmio_get_region(SYS_BUS_DEVICE(a->intcio), 0);
+    memory_region_init_alias(&a->intcio_alias, OBJECT(a), "intcio.alias", mr, 0,
+                             memory_region_size(mr));
+    memory_region_add_subregion(s->memory, sc->memmap[ASPEED_DEV_INTCIO],
+                                &a->intcio_alias);
 
-    aspeed_mmio_map(s->memory, SYS_BUS_DEVICE(&a->intc[1]), 0,
-                    sc->memmap[ASPEED_DEV_INTCIO]);
-
-    /* INTC -> NVIC160 - NVIC169 */
-    for (i = 0; i < ASPEED_INTC_GET_CLASS(&a->intc[0])->num_outpin_groups;
-         i++) {
-        assert(i < ARRAY_SIZE(ast2700_ssp_intcmap));
-        irq = qdev_get_gpio_in(DEVICE(&a->armv7m), ast2700_ssp_intcmap[i].irq);
-        qdev_connect_gpio_out_named(DEVICE(&a->intc[0]),
-                        intc->outpin_group_names[ASPEED_INTC_ROUTE_SSP],
+    /* INTCIO -> INTC */
+    for (i = 0; i < intcio->num_outpin_groups; i++) {
+        irq = qdev_get_gpio_in_named(DEVICE(a->intc),
+                        intc->inpin_group_names[ASPEED_INTC_ROUTE_SSP], i);
+        qdev_connect_gpio_out_named(DEVICE(a->intcio),
+                        intcio->outpin_group_names[ASPEED_INTC_ROUTE_SSP],
                         i, irq);
     }
-    /* INTCIO -> INTC */
-    for (i = 0; i < ASPEED_INTC_GET_CLASS(&a->intc[1])->num_outpin_groups;
-         i++) {
-        irq = qdev_get_gpio_in_named(DEVICE(&a->intc[0]),
-                        intc->inpin_group_names[ASPEED_INTC_ROUTE_SSP], i);
-        qdev_connect_gpio_out_named(DEVICE(&a->intc[1]),
-                        intcio->outpin_group_names[ASPEED_INTC_ROUTE_SSP],
+
+    /* INTC -> NVIC160 - NVIC169 */
+    for (i = 0; i < intc->num_outpin_groups; i++) {
+        assert(i < ARRAY_SIZE(ast2700_ssp_intcmap));
+        irq = qdev_get_gpio_in(armv7m, ast2700_ssp_intcmap[i].irq);
+        qdev_connect_gpio_out_named(DEVICE(a->intc),
+                        intc->outpin_group_names[ASPEED_INTC_ROUTE_SSP],
                         i, irq);
     }
 
@@ -324,6 +328,10 @@ static const Property aspeed_27x0_coprocessor_properties[] = {
                      AspeedSMCState *),
     DEFINE_PROP_LINK("dram", Aspeed27x0CoprocessorState, dram,
                      TYPE_MEMORY_REGION, MemoryRegion *),
+    DEFINE_PROP_LINK("intc", Aspeed27x0CoprocessorState, intc,
+                     TYPE_ASPEED_INTC, AspeedINTCState *),
+    DEFINE_PROP_LINK("intcio", Aspeed27x0CoprocessorState, intcio,
+                     TYPE_ASPEED_INTC, AspeedINTCState *),
 };
 
 static void aspeed_soc_ast27x0ssp_class_init(ObjectClass *klass,

@@ -161,6 +161,10 @@ static bool ast2700fc_ssp_init(Ast2700FCState *s, AspeedSoCState *psp,
                              OBJECT(&psp->scuio), &error_abort);
     object_property_set_link(OBJECT(&s->ssp), "fmc",
                              OBJECT(&psp->fmc), &error_abort);
+    object_property_set_link(OBJECT(&s->ssp), "intc",
+                             OBJECT(&s->ca35.intc[0]), &error_abort);
+    object_property_set_link(OBJECT(&s->ssp), "intcio",
+                             OBJECT(&s->ca35.intc[1]), &error_abort);
     if (!qdev_realize(DEVICE(&s->ssp), NULL, errp)) {
         return false;
     }
@@ -204,6 +208,10 @@ static bool ast2700fc_tsp_init(Ast2700FCState *s, AspeedSoCState *psp,
                              OBJECT(&psp->scuio), &error_abort);
     object_property_set_link(OBJECT(&s->tsp), "fmc",
                              OBJECT(&psp->fmc), &error_abort);
+    object_property_set_link(OBJECT(&s->tsp), "intc",
+                             OBJECT(&s->ca35.intc[0]), &error_abort);
+    object_property_set_link(OBJECT(&s->tsp), "intcio",
+                             OBJECT(&s->ca35.intc[1]), &error_abort);
     if (!qdev_realize(DEVICE(&s->tsp), NULL, errp)) {
         return false;
     }
@@ -225,8 +233,8 @@ static void ast2700fc_init(MachineState *machine)
 
     /*
      * SSP and TSP use resources owned by the PSP SoC, such as UART,
-     * SRAM, SCU and SCUIO.  Therefore the PSP SoC must be realized
-     * before the coprocessors are initialized.
+     * SRAM, SCU, SCUIO, INTC and INTCIO.  Therefore the PSP SoC must be
+     * realized before the coprocessors are initialized.
      */
     psp = ASPEED_SOC(&s->ca35);
     ast2700fc_ssp_init(s, psp, &error_abort);

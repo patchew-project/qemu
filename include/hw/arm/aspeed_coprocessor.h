@@ -42,23 +42,25 @@ struct AspeedCoprocessorClass {
 
 struct Aspeed27x0CoprocessorState {
     AspeedCoprocessorState parent;
-    AspeedINTCState intc[2];
-
     ARMv7MState armv7m;
 
     /*
-     * SCU, SCUIO and FMC are not owned by this coprocessor: they are
-     * shared with the main PSP SoC, and only aliased into this
+     * SCU, SCUIO, FMC, INTC and INTCIO are not owned by this coprocessor:
+     * they are shared with the main PSP SoC, and only aliased into this
      * coprocessor's own address space here.
      */
     MemoryRegion scu_alias;
     MemoryRegion scuio_alias;
     MemoryRegion fmc_alias;
+    MemoryRegion intc_alias;
+    MemoryRegion intcio_alias;
     MemoryRegion dram_remap[2];
     MemoryRegion *dram;
     Aspeed2700SCUState *scu;
     AspeedSCUState *scuio;
     AspeedSMCState *fmc;
+    AspeedINTCState *intc;
+    AspeedINTCState *intcio;
 };
 
 #define TYPE_ASPEED27X0SSP_COPROCESSOR "aspeed27x0ssp-coprocessor"
