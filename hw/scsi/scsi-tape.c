@@ -107,6 +107,10 @@ struct SCSITapeState {
     bool compression;           /* DCE, data compression pages */
     bool buffered_mode;         /* BUF, mode parameter header */
 
+    /* Counters for LOG SENSE. */
+    uint64_t bytes_read;
+    uint64_t bytes_written;
+
     char *vendor;
     char *product;
     char *ver;
@@ -367,6 +371,7 @@ static int scsi_tape_write_record(SCSITapeState *s, const uint8_t *data,
     }
     scsi_tape_skip_data(s, len);
     scsi_tape_note_extent(s, s->pos);
+    s->bytes_written += len;
     return 0;
 }
 
@@ -707,6 +712,7 @@ static int scsi_tape_read6_fixed(SCSITapeReq *r, uint32_t want)
     }
 
     r->buflen = got;
+    s->bytes_read += got;
     if (stopped) {
         /*
          * INFORMATION is the number of blocks not read.  An
@@ -789,6 +795,7 @@ static int scsi_tape_read6_variable(SCSITapeReq *r, uint32_t xfer, bool sili)
     }
     scsi_tape_skip_data(s, len);
     r->buflen = n;
+    s->bytes_read += n;
 
     /*
      * Incorrect length: with SILI clear, a record shorter or longer than
@@ -1221,6 +1228,59 @@ invalid:
     scsi_tape_check_condition(r, SENSE_CODE(INVALID_PARAM));
 }
 
+/* Log pages */
+
+static uint8_t *scsi_tape_log_param(uint8_t *p, uint16_t code, int size,
+                                    uint64_t value)
+{
+    stw_be_p(&p[0], code);
+    p[2] = 0;
+    p[3] = size;
+    if (size == 8) {
+        stq_be_p(&p[4], value);
+    } else {
+        stl_be_p(&p[4], value);
+    }
+    return p + 4 + size;
+}
+
+/*
+ * LOG SENSE: supported pages (0x00), write error counters (0x02) and
+ * read error counters (0x03).  The emulated medium has no errors, so only
+ * the bytes-processed counters move.
+ */
+static int scsi_tape_emulate_log_sense(SCSITapeReq *r, uint8_t *outbuf)
+{
+    SCSITapeState *s = SCSI_TAPE(r->req.dev);
+    uint8_t page = r->req.cmd.buf[2] & 0x3f;
+    uint8_t *p = outbuf + 4;
+    uint64_t bytes;
+
+    switch (page) {
+    case 0x00:
+        *p++ = 0x00;
+        *p++ = 0x02;
+        *p++ = 0x03;
+        break;
+    case 0x02:
+    case 0x03:
+        bytes = page == 0x02 ? s->bytes_written : s->bytes_read;
+        p = scsi_tape_log_param(p, 0x0003, 4, 0);      /* errors corrected */
+        p = scsi_tape_log_param(p, 0x0005, 8, bytes);  /* bytes processed */
+        p = scsi_tape_log_param(p, 0x0006, 4, 0);      /* uncorrected */
+        break;
+    default:
+        scsi_tape_check_condition(r, SENSE_CODE(INVALID_FIELD));
+        return -1;
+    }
+
+    outbuf[0] = page;
+    outbuf[1] = 0;
+    stw_be_p(&outbuf[2], p - outbuf - 4);
+    trace_scsi_tape_log_sense(s->qdev.id, page, p - outbuf);
+    return p - outbuf;
+}
+
 static int scsi_tape_emulate_inquiry(SCSITapeReq *r, uint8_t *outbuf)
 {
     SCSITapeState *s = SCSI_TAPE(r->req.dev);
@@ -1387,6 +1447,10 @@ static int32_t scsi_tape_send_command(SCSIRequest *req, uint8_t *buf)
         }
         r->awaiting_data_out = true;
         return -(int32_t)req->cmd.xfer;
+
+    case LOG_SENSE:
+        buflen = scsi_tape_emulate_log_sense(r, outbuf);
+        break;
 
     default:
         scsi_tape_check_condition(r, SENSE_CODE(INVALID_OPCODE));
