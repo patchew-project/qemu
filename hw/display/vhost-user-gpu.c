@@ -193,6 +193,24 @@ vhost_user_gpu_unblock(VhostUserGPU *g)
 }
 
 static void
+vhost_user_gpu_edid_reply(VhostUserGPU *g, uint32_t type, uint32_t scanout_id)
+{
+    struct virtio_gpu_resp_edid resp = {};
+    VhostUserGpuMsg reply = {
+        .request = VHOST_USER_GPU_GET_EDID,
+        .flags = VHOST_USER_GPU_MSG_FLAG_REPLY,
+        .size = sizeof(reply.payload.resp_edid),
+    };
+
+    resp.hdr.type = type;
+    if (type == VIRTIO_GPU_RESP_OK_EDID) {
+        virtio_gpu_base_generate_edid(VIRTIO_GPU_BASE(g), scanout_id, &resp);
+    }
+    memcpy(&reply.payload.resp_edid, &resp, sizeof(resp));
+    vhost_user_gpu_send_msg(g, &reply);
+}
+
+static void
 vhost_user_gpu_handle_display(VhostUserGPU *g, VhostUserGpuMsg *msg)
 {
     QemuConsole *con = NULL;
@@ -233,23 +251,16 @@ vhost_user_gpu_handle_display(VhostUserGPU *g, VhostUserGpuMsg *msg)
     }
     case VHOST_USER_GPU_GET_EDID: {
         VhostUserGpuEdidRequest *m = &msg->payload.edid_req;
-        struct virtio_gpu_resp_edid resp = { {} };
-        VhostUserGpuMsg reply = {
-            .request = msg->request,
-            .flags = VHOST_USER_GPU_MSG_FLAG_REPLY,
-            .size = sizeof(reply.payload.resp_edid),
-        };
 
         if (m->scanout_id >= g->parent_obj.conf.max_outputs) {
             /* the back-end waits for a reply */
-            resp.hdr.type = VIRTIO_GPU_RESP_ERR_INVALID_PARAMETER;
+            vhost_user_gpu_edid_reply(g,
+                                      VIRTIO_GPU_RESP_ERR_INVALID_PARAMETER,
+                                      0);
         } else {
-            resp.hdr.type = VIRTIO_GPU_RESP_OK_EDID;
-            virtio_gpu_base_generate_edid(VIRTIO_GPU_BASE(g), m->scanout_id,
-                                          &resp);
+            vhost_user_gpu_edid_reply(g, VIRTIO_GPU_RESP_OK_EDID,
+                                      m->scanout_id);
         }
-        memcpy(&reply.payload.resp_edid, &resp, sizeof(resp));
-        vhost_user_gpu_send_msg(g, &reply);
         break;
     }
     case VHOST_USER_GPU_SCANOUT: {
@@ -431,6 +442,20 @@ vhost_user_gpu_chr_read(void *opaque)
 
     if (size < vhost_user_gpu_min_payload_size(request)) {
         error_report("vhost-user-gpu: message %d payload too small", request);
+
+        /* the back-end may be waiting for a reply */
+        switch (request) {
+        case VHOST_USER_GPU_GET_EDID:
+            vhost_user_gpu_edid_reply(g,
+                                      VIRTIO_GPU_RESP_ERR_INVALID_PARAMETER,
+                                      0);
+            break;
+        case VHOST_USER_GPU_DMABUF_UPDATE:
+            vhost_user_gpu_unblock(g);
+            break;
+        default:
+            break;
+        }
         goto end;
     }
 
