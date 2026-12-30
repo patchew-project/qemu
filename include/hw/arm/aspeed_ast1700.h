@@ -14,6 +14,7 @@
 #include "hw/gpio/aspeed_gpio.h"
 #include "hw/gpio/aspeed_sgpio.h"
 #include "hw/i2c/aspeed_i2c.h"
+#include "hw/intc/aspeed_intc.h"
 #include "hw/misc/aspeed_ltpi.h"
 #include "hw/misc/aspeed_pwm.h"
 #include "hw/ssi/aspeed_smc.h"
@@ -36,6 +37,7 @@ struct AspeedAST1700SoCState {
     uint8_t board_idx;
     uint32_t silicon_rev;
 
+    AspeedINTCState intcio;
     AspeedLTPIState ltpi;
     SerialMM uart;
     MemoryRegion sram;

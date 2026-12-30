@@ -26,6 +26,7 @@ enum {
     ASPEED_AST1700_DEV_SGPIOM0,
     ASPEED_AST1700_DEV_SGPIOM1,
     ASPEED_AST1700_DEV_I2C,
+    ASPEED_AST1700_DEV_INTCIO,
     ASPEED_AST1700_DEV_I3C,
     ASPEED_AST1700_DEV_UART12,
     ASPEED_AST1700_DEV_LTPI_CTRL,
@@ -43,11 +44,18 @@ static const hwaddr aspeed_ast1700_io_memmap[] = {
     [ASPEED_AST1700_DEV_SGPIOM0]   =  0x00C0C000,
     [ASPEED_AST1700_DEV_SGPIOM1]   =  0x00C0D000,
     [ASPEED_AST1700_DEV_I2C]       =  0x00C0F000,
+    [ASPEED_AST1700_DEV_INTCIO]    =  0x00C18000,
     [ASPEED_AST1700_DEV_I3C]       =  0x00C20000,
     [ASPEED_AST1700_DEV_UART12]    =  0x00C33B00,
     [ASPEED_AST1700_DEV_LTPI_CTRL] =  0x00C34000,
     [ASPEED_AST1700_DEV_WDT]       =  0x00C37000,
     [ASPEED_AST1700_DEV_SPI0_MEM]  =  0x04000000,
+};
+
+/* INTCIO input pin number of each device */
+static const int aspeed_ast1700_irqmap[] = {
+    [ASPEED_AST1700_DEV_I2C]       =  0,  /* 0 - 15 */
+    [ASPEED_AST1700_DEV_I3C]       =  32, /* 32 - 47 */
 };
 
 static const UnimplementedDeviceConfig aspeed_ast1700_unimp_devs[] = {
@@ -60,6 +68,8 @@ static void aspeed_ast1700_realize(DeviceState *dev, Error **errp)
     AspeedAST1700SoCState *s = ASPEED_AST1700(dev);
     SysBusDevice *sbd = SYS_BUS_DEVICE(dev);
     char dev_name[32];
+    qemu_irq irq;
+    int i;
 
     if (!s->dram_mr) {
         error_setg(errp, TYPE_ASPEED_AST1700 ": 'dram' link not set");
@@ -78,6 +88,14 @@ static void aspeed_ast1700_realize(DeviceState *dev, Error **errp)
     memory_region_add_subregion(&s->iomem,
                             aspeed_ast1700_io_memmap[ASPEED_AST1700_DEV_SRAM],
                             &s->sram);
+
+    /* INTCIO */
+    if (!sysbus_realize(SYS_BUS_DEVICE(&s->intcio), errp)) {
+        return;
+    }
+    memory_region_add_subregion(&s->iomem,
+                        aspeed_ast1700_io_memmap[ASPEED_AST1700_DEV_INTCIO],
+                        sysbus_mmio_get_region(SYS_BUS_DEVICE(&s->intcio), 0));
 
     /* UART */
     qdev_prop_set_uint8(DEVICE(&s->uart), "regshift", 2);
@@ -143,6 +161,12 @@ static void aspeed_ast1700_realize(DeviceState *dev, Error **errp)
                         aspeed_ast1700_io_memmap[ASPEED_AST1700_DEV_I2C],
                         sysbus_mmio_get_region(SYS_BUS_DEVICE(&s->i2c), 0));
 
+    for (i = 0; i < ASPEED_I2C_GET_CLASS(&s->i2c)->num_busses; i++) {
+        irq = qdev_get_gpio_in(DEVICE(&s->intcio),
+                        aspeed_ast1700_irqmap[ASPEED_AST1700_DEV_I2C] + i);
+        sysbus_connect_irq(SYS_BUS_DEVICE(&s->i2c.busses[i]), 0, irq);
+    }
+
     /* PWM */
     if (!sysbus_realize(SYS_BUS_DEVICE(&s->pwm), errp)) {
         return;
@@ -160,7 +184,7 @@ static void aspeed_ast1700_realize(DeviceState *dev, Error **errp)
                         sysbus_mmio_get_region(SYS_BUS_DEVICE(&s->ltpi), 0));
 
     /* SGPIOM */
-    for (int i = 0; i < AST1700_SGPIO_NUM; i++) {
+    for (i = 0; i < AST1700_SGPIO_NUM; i++) {
         if (!sysbus_realize(SYS_BUS_DEVICE(&s->sgpiom[i]), errp)) {
             return;
         }
@@ -170,7 +194,7 @@ static void aspeed_ast1700_realize(DeviceState *dev, Error **errp)
     }
 
     /* WDT */
-    for (int i = 0; i < AST1700_WDT_NUM; i++) {
+    for (i = 0; i < AST1700_WDT_NUM; i++) {
         AspeedWDTClass *awc = ASPEED_WDT_GET_CLASS(&s->wdt[i]);
         hwaddr wdt_offset = aspeed_ast1700_io_memmap[ASPEED_AST1700_DEV_WDT] +
                             i * awc->iosize;
@@ -193,6 +217,10 @@ static void aspeed_ast1700_realize(DeviceState *dev, Error **errp)
 static void aspeed_ast1700_instance_init(Object *obj)
 {
     AspeedAST1700SoCState *s = ASPEED_AST1700(obj);
+
+    /* AST1700 INTCIO is compatible with AST2700 INTCIO, so use its model */
+    object_initialize_child(obj, "ioexp-intcio", &s->intcio,
+                            TYPE_ASPEED_2700_INTCIO);
 
     /* UART */
     object_initialize_child(obj, "uart", &s->uart,
