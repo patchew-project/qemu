@@ -503,6 +503,11 @@ static inline void set_sys(CPULoongArchState *env, int vm_level)
     }
 }
 
+static inline CPUSysState *get_sys(CPULoongArchState *env, int vm_level)
+{
+    return &env->sys_states[vm_level];
+}
+
 static inline int env_vm_level(const CPULoongArchState *env)
 {
     return env->vm_level;
