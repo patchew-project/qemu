@@ -71,6 +71,7 @@ struct NBDClientConnection {
     /* All further fields are accessed only under mutex */
     bool running; /* thread is running now */
     bool detached; /* thread is detached and should cleanup the state */
+    bool watching_close; /* close handler is installed on @sioc in @ctx */
 
     /*
      * wait_co: if non-NULL, which coroutine to wake in
@@ -142,6 +143,7 @@ NBDClientConnection *nbd_client_connection_new(const SocketAddress *saddr,
 
 static void nbd_client_connection_do_free(NBDClientConnection *conn)
 {
+    assert(!conn->watching_close);
     if (conn->sioc) {
         qio_channel_close(QIO_CHANNEL(conn->sioc), NULL);
         object_unref(OBJECT(conn->sioc));
@@ -162,6 +164,18 @@ static QIOChannel *nbd_client_connection_channel(NBDClientConnection *conn)
 }
 
 /* Called with conn->mutex held. */
+static void nbd_client_connection_unwatch_close(NBDClientConnection *conn)
+{
+    if (!conn->watching_close) {
+        return;
+    }
+
+    qio_channel_set_aio_fd_handler(nbd_client_connection_channel(conn),
+                                   conn->ctx, NULL, NULL, NULL, NULL);
+    conn->watching_close = false;
+}
+
+/* Called with conn->mutex held. */
 static void nbd_client_connection_drop_channel(NBDClientConnection *conn)
 {
     QIOChannel *ioc;
@@ -169,12 +183,49 @@ static void nbd_client_connection_drop_channel(NBDClientConnection *conn)
     assert(conn->sioc);
     ioc = nbd_client_connection_channel(conn);
 
+    nbd_client_connection_unwatch_close(conn);
+
     qio_channel_close(ioc, NULL);
     object_unref(OBJECT(conn->ioc));
     object_unref(OBJECT(conn->sioc));
 
     conn->ioc = NULL;
     conn->sioc = NULL;
+}
+
+static void nbd_client_connection_watch_close_cb(void *opaque)
+{
+    NBDClientConnection *conn = opaque;
+    QIOChannel *ioc;
+    char c;
+
+    WITH_QEMU_LOCK_GUARD(&conn->mutex) {
+        if (!conn->watching_close) {
+            return;
+        }
+
+        ioc = nbd_client_connection_channel(conn);
+        if (qio_channel_read(ioc, &c, 1, NULL) != QIO_CHANNEL_ERR_BLOCK) {
+            nbd_client_connection_drop_channel(conn);
+        }
+    }
+}
+
+/* Called with conn->mutex held. */
+static void nbd_client_connection_watch_close(NBDClientConnection *conn)
+{
+    /* Watch only a negotiated channel parked in a context. */
+    if (!conn->do_negotiation || conn->running || conn->detached ||
+        !conn->sioc || !conn->ctx) {
+        return;
+    }
+
+    assert(!conn->watching_close);
+    qio_channel_set_aio_fd_handler(nbd_client_connection_channel(conn),
+                                   conn->ctx,
+                                   nbd_client_connection_watch_close_cb,
+                                   NULL, NULL, conn);
+    conn->watching_close = true;
 }
 
 /*
@@ -299,6 +350,8 @@ static void *connect_thread_func(void *opaque)
     if (conn->wait_co) {
         aio_co_wake(conn->wait_co);
         conn->wait_co = NULL;
+    } else {
+        nbd_client_connection_watch_close(conn);
     }
     do_free = conn->detached;
 
@@ -346,6 +399,7 @@ void nbd_client_connection_attach_aio_context(NBDClientConnection *conn,
 {
     WITH_QEMU_LOCK_GUARD(&conn->mutex) {
         conn->ctx = ctx;
+        nbd_client_connection_watch_close(conn);
     }
 }
 
@@ -360,6 +414,8 @@ static void dec_and_kick_bh(void *opaque)
 void nbd_client_connection_detach_aio_context(NBDClientConnection *conn)
 {
     WITH_QEMU_LOCK_GUARD(&conn->mutex) {
+        nbd_client_connection_unwatch_close(conn);
+
         /* Complete the detach in the old context, after pending callbacks */
         qatomic_inc(&conn->detaches_in_flight);
         aio_bh_schedule_oneshot(conn->ctx, dec_and_kick_bh,
@@ -374,6 +430,8 @@ static QIOChannel *
 nbd_client_connection_take_channel(NBDClientConnection *conn,
                                    NBDExportInfo *info)
 {
+    nbd_client_connection_unwatch_close(conn);
+
     if (conn->do_negotiation) {
         memcpy(info, &conn->updated_info, sizeof(*info));
         if (conn->ioc) {
@@ -479,11 +537,17 @@ nbd_co_establish_connection(NBDClientConnection *conn, NBDExportInfo *info,
 
             return NULL;
         } else {
-            /* Thread finished. There must be either error or sioc */
-            assert(!conn->err != !conn->sioc);
+            /* Thread finished. Error, channel, or channel dropped on close */
+            assert(!(conn->err && conn->sioc));
 
             if (conn->err) {
                 error_propagate(errp, error_copy(conn->err));
+                return NULL;
+            }
+
+            if (!conn->sioc) {
+                /* The close handler dropped the channel after a cancel */
+                error_setg(errp, "Connection closed by the server");
                 return NULL;
             }
 
