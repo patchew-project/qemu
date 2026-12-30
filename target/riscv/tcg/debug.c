@@ -186,6 +186,28 @@ void tselect_csr_write(CPURISCVState *env, target_ulong val)
     }
 }
 
+/*
+ * The mode bits of modes the hart does not have are hard-wired to 0.
+ * Their positions differ between mcontrol, mcontrol6 and icount, so
+ * the caller passes its own masks.
+ */
+static target_ulong clear_absent_mode_bits(CPURISCVState *env,
+                                           target_ulong val,
+                                           target_ulong vs_vu,
+                                           target_ulong s, target_ulong u)
+{
+    if (!riscv_has_ext(env, RVH)) {
+        val &= ~vs_vu;
+    }
+    if (!riscv_has_ext(env, RVS)) {
+        val &= ~s;
+    }
+    if (!riscv_has_ext(env, RVU)) {
+        val &= ~u;
+    }
+    return val;
+}
+
 static target_ulong tdata1_validate(CPURISCVState *env, target_ulong val,
                                     trigger_type_t t)
 {
@@ -510,7 +532,7 @@ static target_ulong type2_mcontrol_validate(CPURISCVState *env,
     val |= (ctrl & (TYPE2_U | TYPE2_S | TYPE2_M |
                     TYPE2_LOAD | TYPE2_STORE | TYPE2_EXEC));
 
-    return val;
+    return clear_absent_mode_bits(env, val, 0, TYPE2_S, TYPE2_U);
 }
 
 static void type2_breakpoint_insert(CPURISCVState *env, target_ulong index)
@@ -655,7 +677,8 @@ static target_ulong type6_mcontrol6_validate(CPURISCVState *env,
     val |= (ctrl & (TYPE6_VU | TYPE6_VS | TYPE6_U | TYPE6_S | TYPE6_M |
                     TYPE6_LOAD | TYPE6_STORE | TYPE6_EXEC));
 
-    return val;
+    return clear_absent_mode_bits(env, val, TYPE6_VU | TYPE6_VS,
+                                  TYPE6_S, TYPE6_U);
 }
 
 static void type6_breakpoint_insert(CPURISCVState *env, target_ulong index)
@@ -901,7 +924,8 @@ static target_ulong itrigger_validate(CPURISCVState *env,
     val |= ctrl & (ITRIGGER_VU | ITRIGGER_VS | ITRIGGER_U | ITRIGGER_S |
                    ITRIGGER_M | ITRIGGER_COUNT);
 
-    return val;
+    return clear_absent_mode_bits(env, val, ITRIGGER_VU | ITRIGGER_VS,
+                                  ITRIGGER_S, ITRIGGER_U);
 }
 
 static void itrigger_reg_write(CPURISCVState *env, target_ulong index,
