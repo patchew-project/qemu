@@ -708,28 +708,6 @@ static void aspeed_intc_write(void *opaque, hwaddr offset, uint64_t data,
     }
 }
 
-static void aspeed_tsp_intc_write(void *opaque, hwaddr offset, uint64_t data,
-                                        unsigned size)
-{
-    AspeedINTCState *s = ASPEED_INTC(opaque);
-    const char *name = object_get_typename(OBJECT(s));
-    uint32_t reg = offset >> 2;
-
-    trace_aspeed_intc_write(name, offset, size, data);
-
-    switch (reg) {
-    case R_TSPINT160_169_EN:
-        aspeed_intc_enable_handler(s, offset, data);
-        break;
-    case R_TSPINT160_169_STATUS:
-        aspeed_intc_status_handler_multi_outpins(s, offset, data);
-        break;
-    default:
-        s->regs[reg] = data;
-        break;
-    }
-}
-
 static uint64_t aspeed_intcio_read(void *opaque, hwaddr offset,
                                    unsigned int size)
 {
@@ -839,38 +817,6 @@ static void aspeed_intcio_write(void *opaque, hwaddr offset, uint64_t data,
     }
 }
 
-static void aspeed_tsp_intcio_write(void *opaque, hwaddr offset, uint64_t data,
-                                unsigned size)
-{
-    AspeedINTCState *s = ASPEED_INTC(opaque);
-    const char *name = object_get_typename(OBJECT(s));
-    uint32_t reg = offset >> 2;
-
-    trace_aspeed_intc_write(name, offset, size, data);
-
-    switch (reg) {
-    case R_TSPINT160_EN:
-    case R_TSPINT161_EN:
-    case R_TSPINT162_EN:
-    case R_TSPINT163_EN:
-    case R_TSPINT164_EN:
-    case R_TSPINT165_EN:
-        aspeed_intc_enable_handler(s, offset, data);
-        break;
-    case R_TSPINT160_STATUS:
-    case R_TSPINT161_STATUS:
-    case R_TSPINT162_STATUS:
-    case R_TSPINT163_STATUS:
-    case R_TSPINT164_STATUS:
-    case R_TSPINT165_STATUS:
-        aspeed_intc_status_handler(s, offset, data);
-        break;
-    default:
-        s->regs[reg] = data;
-        break;
-    }
-}
-
 static const MemoryRegionOps aspeed_intc_ops = {
     .read = aspeed_intc_read,
     .write = aspeed_intc_write,
@@ -885,28 +831,6 @@ static const MemoryRegionOps aspeed_intc_ops = {
 static const MemoryRegionOps aspeed_intcio_ops = {
     .read = aspeed_intcio_read,
     .write = aspeed_intcio_write,
-    .endianness = DEVICE_LITTLE_ENDIAN,
-    .impl.min_access_size = 4,
-    .valid = {
-        .min_access_size = 4,
-        .max_access_size = 4,
-    }
-};
-
-static const MemoryRegionOps aspeed_tsp_intc_ops = {
-    .read = aspeed_intc_read,
-    .write = aspeed_tsp_intc_write,
-    .endianness = DEVICE_LITTLE_ENDIAN,
-    .impl.min_access_size = 4,
-    .valid = {
-        .min_access_size = 4,
-        .max_access_size = 4,
-    }
-};
-
-static const MemoryRegionOps aspeed_tsp_intcio_ops = {
-    .read = aspeed_intcio_read,
-    .write = aspeed_tsp_intcio_write,
     .endianness = DEVICE_LITTLE_ENDIAN,
     .impl.min_access_size = 4,
     .valid = {
@@ -1107,53 +1031,6 @@ static void aspeed_2700_intcio_class_init(ObjectClass *klass, const void *data)
     aic->has_group_route_regs = true;
 }
 
-static AspeedINTCIRQ aspeed_2700tsp_intc_irqs[ASPEED_INTC_MAX_INPIN_GROUPS] = {
-    {0, 0, 10, R_TSPINT160_169_EN, R_TSPINT160_169_STATUS,
-     ASPEED_INTC_ROUTE_TSP},
-};
-
-static void aspeed_2700tsp_intc_class_init(ObjectClass *klass, const void *data)
-{
-    DeviceClass *dc = DEVICE_CLASS(klass);
-    AspeedINTCClass *aic = ASPEED_INTC_CLASS(klass);
-
-    dc->desc = "ASPEED 2700 TSP INTC Controller";
-    aic->num_lines = 32;
-    aic->num_inpin_groups = 1;
-    aic->num_outpin_groups = 10;
-    aic->nr_regs = 0x3B08 >> 2;
-    aic->reg_ops = &aspeed_tsp_intc_ops;
-    aic->inpin_group_names = aspeed_intc_inpin_group_names;
-    aic->irq_table = aspeed_2700tsp_intc_irqs;
-    aic->irq_table_count = ARRAY_SIZE(aspeed_2700tsp_intc_irqs);
-}
-
-static AspeedINTCIRQ
-aspeed_2700tsp_intcio_irqs[ASPEED_INTC_MAX_INPIN_GROUPS] = {
-    {0, 0, 1, R_TSPINT160_EN, R_TSPINT160_STATUS, ASPEED_INTC_ROUTE_TSP},
-    {1, 1, 1, R_TSPINT161_EN, R_TSPINT161_STATUS, ASPEED_INTC_ROUTE_TSP},
-    {2, 2, 1, R_TSPINT162_EN, R_TSPINT162_STATUS, ASPEED_INTC_ROUTE_TSP},
-    {3, 3, 1, R_TSPINT163_EN, R_TSPINT163_STATUS, ASPEED_INTC_ROUTE_TSP},
-    {4, 4, 1, R_TSPINT164_EN, R_TSPINT164_STATUS, ASPEED_INTC_ROUTE_TSP},
-    {5, 5, 1, R_TSPINT165_EN, R_TSPINT165_STATUS, ASPEED_INTC_ROUTE_TSP},
-};
-
-static void aspeed_2700tsp_intcio_class_init(ObjectClass *klass,
-                                             const void *data)
-{
-    DeviceClass *dc = DEVICE_CLASS(klass);
-    AspeedINTCClass *aic = ASPEED_INTC_CLASS(klass);
-
-    dc->desc = "ASPEED 2700 TSP INTC IO Controller";
-    aic->num_lines = 32;
-    aic->num_inpin_groups = 6;
-    aic->num_outpin_groups = 6;
-    aic->nr_regs = 0x258 >> 2;
-    aic->reg_ops = &aspeed_tsp_intcio_ops;
-    aic->irq_table = aspeed_2700tsp_intcio_irqs;
-    aic->irq_table_count = ARRAY_SIZE(aspeed_2700tsp_intcio_irqs);
-}
-
 static const TypeInfo aspeed_intc_types[] = {
     {
         .name = TYPE_ASPEED_INTC,
@@ -1172,16 +1049,6 @@ static const TypeInfo aspeed_intc_types[] = {
         .name = TYPE_ASPEED_2700_INTCIO,
         .parent = TYPE_ASPEED_INTC,
         .class_init = aspeed_2700_intcio_class_init,
-    },
-    {
-        .name = TYPE_ASPEED_2700TSP_INTC,
-        .parent = TYPE_ASPEED_INTC,
-        .class_init = aspeed_2700tsp_intc_class_init,
-    },
-    {
-        .name = TYPE_ASPEED_2700TSP_INTCIO,
-        .parent = TYPE_ASPEED_INTC,
-        .class_init = aspeed_2700tsp_intcio_class_init,
     },
     {
         .name = TYPE_ASPEED_2700_INTCIOEXP1,
