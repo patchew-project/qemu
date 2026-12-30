@@ -36,12 +36,9 @@ typedef struct AspeedINTCIRQ {
 } AspeedINTCIRQ;
 
 struct AspeedINTCState {
-    /*< private >*/
     SysBusDevice parent_obj;
 
-    /*< public >*/
     MemoryRegion iomem;
-    MemoryRegion iomem_container;
 
     uint32_t *regs;
     OrIRQState orgates[ASPEED_INTC_MAX_INPINS];
@@ -58,9 +55,7 @@ struct AspeedINTCClass {
     uint32_t num_lines;
     uint32_t num_inpins;
     uint32_t num_outpins;
-    uint64_t mem_size;
     uint64_t nr_regs;
-    uint64_t reg_offset;
     const MemoryRegionOps *reg_ops;
     const AspeedINTCIRQ *irq_table;
     int irq_table_count;

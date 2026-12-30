@@ -16,33 +16,25 @@
 
 /*
  * INTC Registers
- *
- * values below are offset by - 0x1000 from datasheet
- * because its memory region is start at 0x1000
- *
  */
-REG32(GICINT192_201_EN,         0xB00)
-REG32(GICINT192_201_STATUS,     0xB04)
+REG32(GICINT192_201_EN,         0x1B00)
+REG32(GICINT192_201_STATUS,     0x1B04)
 
 /*
  * INTCIO Registers
- *
- * values below are offset by - 0x100 from datasheet
- * because its memory region is start at 0x100
- *
  */
-REG32(GICINT192_EN,         0x00)
-REG32(GICINT192_STATUS,     0x04)
-REG32(GICINT193_EN,         0x10)
-REG32(GICINT193_STATUS,     0x14)
-REG32(GICINT194_EN,         0x20)
-REG32(GICINT194_STATUS,     0x24)
-REG32(GICINT195_EN,         0x30)
-REG32(GICINT195_STATUS,     0x34)
-REG32(GICINT196_EN,         0x40)
-REG32(GICINT196_STATUS,     0x44)
-REG32(GICINT197_EN,         0x50)
-REG32(GICINT197_STATUS,     0x54)
+REG32(GICINT192_EN,         0x100)
+REG32(GICINT192_STATUS,     0x104)
+REG32(GICINT193_EN,         0x110)
+REG32(GICINT193_STATUS,     0x114)
+REG32(GICINT194_EN,         0x120)
+REG32(GICINT194_STATUS,     0x124)
+REG32(GICINT195_EN,         0x130)
+REG32(GICINT195_STATUS,     0x134)
+REG32(GICINT196_EN,         0x140)
+REG32(GICINT196_STATUS,     0x144)
+REG32(GICINT197_EN,         0x150)
+REG32(GICINT197_STATUS,     0x154)
 
 /*
  * SSP INTC Registers
@@ -735,17 +727,10 @@ static void aspeed_intc_realize(DeviceState *dev, Error **errp)
     AspeedINTCClass *aic = ASPEED_INTC_GET_CLASS(s);
     int i;
 
-    memory_region_init(&s->iomem_container, OBJECT(s),
-            TYPE_ASPEED_INTC ".container", aic->mem_size);
-
-    sysbus_init_mmio(sbd, &s->iomem_container);
-
     s->regs = g_new(uint32_t, aic->nr_regs);
     memory_region_init_io(&s->iomem, OBJECT(s), aic->reg_ops, s,
                           TYPE_ASPEED_INTC ".regs", aic->nr_regs << 2);
-
-    memory_region_add_subregion(&s->iomem_container, aic->reg_offset,
-                                &s->iomem);
+    sysbus_init_mmio(sbd, &s->iomem);
 
     qdev_init_gpio_in(dev, aspeed_intc_set_irq, aic->num_inpins);
 
@@ -796,9 +781,7 @@ static void aspeed_2700_intc_class_init(ObjectClass *klass, const void *data)
     aic->num_lines = 32;
     aic->num_inpins = 1;
     aic->num_outpins = 10;
-    aic->mem_size = 0x4000;
-    aic->nr_regs = 0xB08 >> 2;
-    aic->reg_offset = 0x1000;
+    aic->nr_regs = 0x1B08 >> 2;
     aic->irq_table = aspeed_2700_intc_irqs;
     aic->irq_table_count = ARRAY_SIZE(aspeed_2700_intc_irqs);
 }
@@ -818,9 +801,7 @@ static void aspeed_2700_intcioexp2_class_init(ObjectClass *klass,
     aic->num_lines = 32;
     aic->num_inpins = 2;
     aic->num_outpins = 10;
-    aic->mem_size = 0x400;
-    aic->nr_regs = 0x58 >> 2;
-    aic->reg_offset = 0x100;
+    aic->nr_regs = 0x158 >> 2;
     aic->reg_ops = &aspeed_intcio_ops;
     aic->irq_table = aspeed_2700_intcioexp2_irqs;
     aic->irq_table_count = ARRAY_SIZE(aspeed_2700_intcioexp2_irqs);
@@ -841,9 +822,7 @@ static void aspeed_2700_intcioexp1_class_init(ObjectClass *klass,
     aic->num_lines = 32;
     aic->num_inpins = 2;
     aic->num_outpins = 10;
-    aic->mem_size = 0x400;
-    aic->nr_regs = 0x58 >> 2;
-    aic->reg_offset = 0x100;
+    aic->nr_regs = 0x158 >> 2;
     aic->reg_ops = &aspeed_intcio_ops;
     aic->irq_table = aspeed_2700_intcioexp1_irqs;
     aic->irq_table_count = ARRAY_SIZE(aspeed_2700_intcioexp1_irqs);
@@ -867,9 +846,7 @@ static void aspeed_2700_intcio_class_init(ObjectClass *klass, const void *data)
     aic->num_lines = 32;
     aic->num_inpins = 6;
     aic->num_outpins = 6;
-    aic->mem_size = 0x400;
-    aic->nr_regs = 0x58 >> 2;
-    aic->reg_offset = 0x100;
+    aic->nr_regs = 0x158 >> 2;
     aic->reg_ops = &aspeed_intcio_ops;
     aic->irq_table = aspeed_2700_intcio_irqs;
     aic->irq_table_count = ARRAY_SIZE(aspeed_2700_intcio_irqs);
@@ -888,9 +865,7 @@ static void aspeed_2700ssp_intc_class_init(ObjectClass *klass, const void *data)
     aic->num_lines = 32;
     aic->num_inpins = 1;
     aic->num_outpins = 10;
-    aic->mem_size = 0x4000;
     aic->nr_regs = 0x2B08 >> 2;
-    aic->reg_offset = 0x0;
     aic->reg_ops = &aspeed_ssp_intc_ops;
     aic->irq_table = aspeed_2700ssp_intc_irqs;
     aic->irq_table_count = ARRAY_SIZE(aspeed_2700ssp_intc_irqs);
@@ -915,9 +890,7 @@ static void aspeed_2700ssp_intcio_class_init(ObjectClass *klass,
     aic->num_lines = 32;
     aic->num_inpins = 6;
     aic->num_outpins = 6;
-    aic->mem_size = 0x400;
     aic->nr_regs = 0x1d8 >> 2;
-    aic->reg_offset = 0;
     aic->reg_ops = &aspeed_ssp_intcio_ops;
     aic->irq_table = aspeed_2700ssp_intcio_irqs;
     aic->irq_table_count = ARRAY_SIZE(aspeed_2700ssp_intcio_irqs);
@@ -936,9 +909,7 @@ static void aspeed_2700tsp_intc_class_init(ObjectClass *klass, const void *data)
     aic->num_lines = 32;
     aic->num_inpins = 1;
     aic->num_outpins = 10;
-    aic->mem_size = 0x4000;
     aic->nr_regs = 0x3B08 >> 2;
-    aic->reg_offset = 0;
     aic->reg_ops = &aspeed_tsp_intc_ops;
     aic->irq_table = aspeed_2700tsp_intc_irqs;
     aic->irq_table_count = ARRAY_SIZE(aspeed_2700tsp_intc_irqs);
@@ -963,9 +934,7 @@ static void aspeed_2700tsp_intcio_class_init(ObjectClass *klass,
     aic->num_lines = 32;
     aic->num_inpins = 6;
     aic->num_outpins = 6;
-    aic->mem_size = 0x400;
     aic->nr_regs = 0x258 >> 2;
-    aic->reg_offset = 0x0;
     aic->reg_ops = &aspeed_tsp_intcio_ops;
     aic->irq_table = aspeed_2700tsp_intcio_irqs;
     aic->irq_table_count = ARRAY_SIZE(aspeed_2700tsp_intcio_irqs);
