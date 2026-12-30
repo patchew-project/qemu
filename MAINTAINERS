@@ -276,7 +276,7 @@ T: git https://github.com/qualcomm/qemu.git hex-next
 
 Hexagon idef-parser
 M: Alessandro Di Federico <ale@rev.ng>
-M: Anton Johansson <anjo@rev.ng>
+M: Anton Johansson <dev@anjo.sh>
 S: Supported
 F: target/hexagon/idef-parser/
 F: target/hexagon/gen_idef_parser_funcs.py
