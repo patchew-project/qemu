@@ -250,11 +250,14 @@ static int loongarch_cpu_mmu_index(const CPUState *cs, bool ifetch)
 {
     const CPULoongArchState *env = cpu_env(cs);
     const CPUSysState *sys = env_sys(env);
+    int plv;
 
+    plv = MMU_DA_IDX;
     if (FIELD_EX64(sys->CSR_CRMD, CSR_CRMD, PG)) {
-        return FIELD_EX64(sys->CSR_CRMD, CSR_CRMD, PLV);
+        plv = FIELD_EX64(sys->CSR_CRMD, CSR_CRMD, PLV);
     }
-    return MMU_DA_IDX;
+
+    return mk_mmu_idx(env_vm_level(env), plv);
 }
 
 const TCGCPUOps loongarch_tcg_ops = {

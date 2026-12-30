@@ -492,6 +492,23 @@ struct LoongArchCPUClass {
 #define MMU_KERNEL_IDX   MMU_PLV_KERNEL
 #define MMU_USER_IDX     MMU_PLV_USER
 #define MMU_DA_IDX       4
+#define MMU_GUEST_IDX    5
+#define MMU_GUEST_DA_IDX (MMU_GUEST_IDX * VM_LEVEL1 + MMU_DA_IDX)
+
+static inline int mmu_idx_vm_level(int mmu_idx)
+{
+    return mmu_idx / MMU_GUEST_IDX;
+}
+
+static inline int mmu_idx_to_plv(int mmu_idx)
+{
+    return mmu_idx % MMU_GUEST_IDX;
+}
+
+static inline int mk_mmu_idx(int vm_level, int plv)
+{
+    return vm_level * MMU_GUEST_IDX + plv;
+}
 
 /* A macro, so that the result is const when @env is */
 #define env_sys(env) (&(env)->sys_states[(env)->vm_level])
