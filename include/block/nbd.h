@@ -504,6 +504,10 @@ NBDClientConnection *nbd_client_connection_new(const SocketAddress *saddr,
                                                const char *tlshostname);
 void nbd_client_connection_release(NBDClientConnection *conn);
 
+void nbd_client_connection_attach_aio_context(NBDClientConnection *conn,
+                                              AioContext *ctx);
+void nbd_client_connection_detach_aio_context(NBDClientConnection *conn);
+
 QIOChannel *coroutine_fn
 nbd_co_establish_connection(NBDClientConnection *conn, NBDExportInfo *info,
                             bool blocking, Error **errp);

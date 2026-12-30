@@ -2005,6 +2005,9 @@ static int nbd_open(BlockDriverState *bs, QDict *options, int flags,
                                         s->x_dirty_bitmap, s->tlscreds,
                                         s->tlshostname);
 
+    nbd_client_connection_attach_aio_context(s->conn,
+                                             bdrv_get_aio_context(bs));
+
     if (s->open_timeout) {
         nbd_client_connection_enable_retry(s->conn);
         open_timer_init(s, qemu_clock_get_ns(QEMU_CLOCK_REALTIME) +
@@ -2206,6 +2209,8 @@ static void nbd_attach_aio_context(BlockDriverState *bs,
      * the reconnect_delay_timer cannot be active here.
      */
     assert(!s->reconnect_delay_timer);
+
+    nbd_client_connection_attach_aio_context(s->conn, new_context);
 }
 
 static void nbd_detach_aio_context(BlockDriverState *bs)
@@ -2214,6 +2219,8 @@ static void nbd_detach_aio_context(BlockDriverState *bs)
 
     assert(!s->open_timer);
     assert(!s->reconnect_delay_timer);
+
+    nbd_client_connection_detach_aio_context(s->conn);
 }
 
 static BlockDriver bdrv_nbd = {

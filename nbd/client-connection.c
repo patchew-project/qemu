@@ -71,6 +71,12 @@ struct NBDClientConnection {
      * nbd_co_establish_connection() after yield()
      */
     Coroutine *wait_co;
+
+    /*
+     * @ctx is the context in which the connection runs its event handlers,
+     * NULL while detached.
+     */
+    AioContext *ctx;
 };
 
 /*
@@ -293,6 +299,21 @@ void nbd_client_connection_release(NBDClientConnection *conn)
 
     if (do_free) {
         nbd_client_connection_do_free(conn);
+    }
+}
+
+void nbd_client_connection_attach_aio_context(NBDClientConnection *conn,
+                                              AioContext *ctx)
+{
+    WITH_QEMU_LOCK_GUARD(&conn->mutex) {
+        conn->ctx = ctx;
+    }
+}
+
+void nbd_client_connection_detach_aio_context(NBDClientConnection *conn)
+{
+    WITH_QEMU_LOCK_GUARD(&conn->mutex) {
+        conn->ctx = NULL;
     }
 }
 
