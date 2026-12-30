@@ -18,6 +18,9 @@
 
 #define AST2700_SSP_SDRAM_SIZE (512 * MiB)
 
+/* INTC output pin group 0 is connected to NVIC160 */
+#define ASPEED_INTC_GROUP_NVIC_BASE 160
+
 static const hwaddr aspeed_soc_ast27x0ssp_memmap[] = {
     [ASPEED_DEV_SDRAM]     =  0x00000000,
     [ASPEED_DEV_SRAM0]     =  0x70000000,
@@ -47,59 +50,6 @@ static const hwaddr aspeed_soc_ast27x0ssp_memmap[] = {
     [ASPEED_DEV_IPC1]      =  0x74C39000,
 };
 
-static const int aspeed_soc_ast27x0ssp_irqmap[] = {
-    [ASPEED_DEV_UART4]     = 8,
-    [ASPEED_DEV_SCU]       = 12,
-    [ASPEED_DEV_TIMER1]    = 16,
-    [ASPEED_DEV_UART0]     = 164,
-    [ASPEED_DEV_UART1]     = 164,
-    [ASPEED_DEV_UART2]     = 164,
-    [ASPEED_DEV_UART3]     = 164,
-    [ASPEED_DEV_UART5]     = 164,
-    [ASPEED_DEV_UART6]     = 164,
-    [ASPEED_DEV_UART7]     = 164,
-    [ASPEED_DEV_UART8]     = 164,
-    [ASPEED_DEV_UART9]     = 164,
-    [ASPEED_DEV_UART10]    = 164,
-    [ASPEED_DEV_UART11]    = 164,
-    [ASPEED_DEV_UART12]    = 164,
-};
-
-/* SSPINT 164 */
-static const int ast2700_ssp164_intcmap[] = {
-    [ASPEED_DEV_UART0]     = 7,
-    [ASPEED_DEV_UART1]     = 8,
-    [ASPEED_DEV_UART2]     = 9,
-    [ASPEED_DEV_UART3]     = 10,
-    [ASPEED_DEV_UART5]     = 11,
-    [ASPEED_DEV_UART6]     = 12,
-    [ASPEED_DEV_UART7]     = 13,
-    [ASPEED_DEV_UART8]     = 14,
-    [ASPEED_DEV_UART9]     = 15,
-    [ASPEED_DEV_UART10]    = 16,
-    [ASPEED_DEV_UART11]    = 17,
-    [ASPEED_DEV_UART12]    = 18,
-};
-
-struct nvic_intc_irq_info {
-    int irq;
-    int inpin_group_idx;
-    const int *ptr;
-};
-
-static struct nvic_intc_irq_info ast2700_ssp_intcmap[] = {
-    {160, 0, NULL},
-    {161, 1, NULL},
-    {162, 2, NULL},
-    {163, 3, NULL},
-    {164, 4, ast2700_ssp164_intcmap},
-    {165, 5, NULL},
-    {166, 6, NULL},
-    {167, 7, NULL},
-    {168, 8, NULL},
-    {169, 9, NULL},
-};
-
 static const UnimplementedDeviceConfig aspeed_soc_ast27x0ssp_unimp_devs[] = {
     { "timerctrl", "aspeed.timerctrl", 0x72C10000, 0x200, -1000 },
     { "ipc0", "aspeed.ipc0", 0x72C1C000, 0x1000, -1000 },
@@ -109,29 +59,6 @@ static const UnimplementedDeviceConfig aspeed_soc_ast27x0ssp_unimp_devs[] = {
     { "otp", "aspeed.otp", 0x74C07000, 0x800, -1000 },
     { }
 };
-
-static qemu_irq aspeed_soc_ast27x0ssp_get_irq(AspeedCoprocessorState *s,
-                                              int dev)
-{
-    Aspeed27x0CoprocessorState *a = ASPEED27X0SSP_COPROCESSOR(s);
-    AspeedCoprocessorClass *sc = ASPEED_COPROCESSOR_GET_CLASS(s);
-    AspeedINTCClass *aic;
-
-    int inpin_idx;
-    int i;
-
-    for (i = 0; i < ARRAY_SIZE(ast2700_ssp_intcmap); i++) {
-        if (sc->irqmap[dev] == ast2700_ssp_intcmap[i].irq) {
-            assert(ast2700_ssp_intcmap[i].ptr);
-            aic = ASPEED_INTC_GET_CLASS(a->intcio);
-            inpin_idx = ast2700_ssp_intcmap[i].inpin_group_idx * aic->num_lines;
-            inpin_idx += ast2700_ssp_intcmap[i].ptr[dev];
-            return qdev_get_gpio_in(DEVICE(a->intcio), inpin_idx);
-        }
-    }
-
-    return qdev_get_gpio_in(DEVICE(&a->armv7m), sc->irqmap[dev]);
-}
 
 static void aspeed_soc_ast27x0ssp_init(Object *obj)
 {
@@ -296,8 +223,7 @@ static void aspeed_soc_ast27x0ssp_realize(DeviceState *dev_soc, Error **errp)
 
     /* INTC -> NVIC160 - NVIC169 */
     for (i = 0; i < intc->num_outpin_groups; i++) {
-        assert(i < ARRAY_SIZE(ast2700_ssp_intcmap));
-        irq = qdev_get_gpio_in(armv7m, ast2700_ssp_intcmap[i].irq);
+        irq = qdev_get_gpio_in(armv7m, ASPEED_INTC_GROUP_NVIC_BASE + i);
         qdev_connect_gpio_out_named(DEVICE(a->intc),
                         intc->outpin_group_names[ASPEED_INTC_ROUTE_SSP],
                         i, irq);
@@ -309,12 +235,6 @@ static void aspeed_soc_ast27x0ssp_realize(DeviceState *dev_soc, Error **errp)
                              memory_region_size(mr));
     memory_region_add_subregion(s->memory, sc->memmap[s->uart_dev],
                                 &s->uart_alias);
-    /*
-     * Redirect the UART interrupt to the NVIC, replacing the default routing
-     * to the PSP's GIC.
-     */
-    sysbus_connect_irq(SYS_BUS_DEVICE(s->uart), 0,
-                       aspeed_soc_ast27x0ssp_get_irq(s, s->uart_dev));
 
     /* FMC */
     memory_region_init_alias(&a->fmc_alias, OBJECT(a), "fmc.alias",
@@ -358,7 +278,6 @@ static void aspeed_soc_ast27x0ssp_class_init(ObjectClass *klass,
     device_class_set_props(dc, aspeed_27x0_coprocessor_properties);
 
     sc->valid_cpu_types = valid_cpu_types;
-    sc->irqmap = aspeed_soc_ast27x0ssp_irqmap;
     sc->memmap = aspeed_soc_ast27x0ssp_memmap;
     sc->unimp_devs = aspeed_soc_ast27x0ssp_unimp_devs;
 }
