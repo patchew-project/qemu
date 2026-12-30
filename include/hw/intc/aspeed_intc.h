@@ -24,8 +24,8 @@
 
 OBJECT_DECLARE_TYPE(AspeedINTCState, AspeedINTCClass, ASPEED_INTC)
 
-#define ASPEED_INTC_MAX_INPINS 10
-#define ASPEED_INTC_MAX_OUTPINS 10
+#define ASPEED_INTC_MAX_INPIN_GROUPS 10
+#define ASPEED_INTC_MAX_OUTPIN_GROUPS 10
 
 enum {
     ASPEED_INTC_ROUTE_PSP,
@@ -35,9 +35,9 @@ enum {
 };
 
 typedef struct AspeedINTCIRQ {
-    int inpin_idx;
-    int outpin_idx;
-    int num_outpins;
+    int inpin_group_idx;
+    int outpin_group_idx;
+    int num_outpin_groups;
     uint32_t enable_reg;
     uint32_t status_reg;
     int route;
@@ -49,20 +49,21 @@ struct AspeedINTCState {
     MemoryRegion iomem;
 
     uint32_t *regs;
-    OrIRQState orgates[ASPEED_INTC_MAX_INPINS];
-    qemu_irq output_pins[ASPEED_INTC_ROUTE_NUM][ASPEED_INTC_MAX_OUTPINS];
+    OrIRQState orgates[ASPEED_INTC_MAX_INPIN_GROUPS];
+    qemu_irq outpin_groups[ASPEED_INTC_ROUTE_NUM]
+                          [ASPEED_INTC_MAX_OUTPIN_GROUPS];
 
-    uint32_t enable[ASPEED_INTC_MAX_INPINS];
-    uint32_t mask[ASPEED_INTC_MAX_INPINS];
-    uint32_t pending[ASPEED_INTC_MAX_INPINS];
+    uint32_t enable[ASPEED_INTC_MAX_INPIN_GROUPS];
+    uint32_t mask[ASPEED_INTC_MAX_INPIN_GROUPS];
+    uint32_t pending[ASPEED_INTC_MAX_INPIN_GROUPS];
 };
 
 struct AspeedINTCClass {
     SysBusDeviceClass parent_class;
 
     uint32_t num_lines;
-    uint32_t num_inpins;
-    uint32_t num_outpins;
+    uint32_t num_inpin_groups;
+    uint32_t num_outpin_groups;
     uint32_t num_routes;
     uint64_t nr_regs;
     const MemoryRegionOps *reg_ops;

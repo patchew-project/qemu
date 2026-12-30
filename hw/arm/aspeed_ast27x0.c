@@ -762,13 +762,13 @@ static void aspeed_soc_ast2700_realize(DeviceState *dev, Error **errp)
                     sc->memmap[ASPEED_DEV_IOEXP1_INTCIO]);
 
     /* irq sources -> orgates -> INTC */
-    for (i = 0; i < ic->num_inpins; i++) {
+    for (i = 0; i < ic->num_inpin_groups; i++) {
         qdev_connect_gpio_out(DEVICE(&a->intc[0].orgates[i]), 0,
                               qdev_get_gpio_in(DEVICE(&a->intc[0]), i));
     }
 
     /* INTC -> GIC192 - GIC201 */
-    for (i = 0; i < ic->num_outpins; i++) {
+    for (i = 0; i < ic->num_outpin_groups; i++) {
         irq = qdev_get_gpio_in(DEVICE(&a->gic), ast2700_gic_intcmap[i].irq);
         qdev_connect_gpio_out_named(DEVICE(&a->intc[0]),
                         ic->outpin_group_names[ASPEED_INTC_ROUTE_PSP],
@@ -776,13 +776,13 @@ static void aspeed_soc_ast2700_realize(DeviceState *dev, Error **errp)
     }
 
     /* irq source -> orgates -> INTCIO */
-    for (i = 0; i < icio->num_inpins; i++) {
+    for (i = 0; i < icio->num_inpin_groups; i++) {
         qdev_connect_gpio_out(DEVICE(&a->intc[1].orgates[i]), 0,
                               qdev_get_gpio_in(DEVICE(&a->intc[1]), i));
     }
 
     /* INTCIO -> INTC */
-    for (i = 0; i < icio->num_outpins; i++) {
+    for (i = 0; i < icio->num_outpin_groups; i++) {
         irq = qdev_get_gpio_in(DEVICE(&a->intc[0].orgates[0]), i);
         qdev_connect_gpio_out_named(DEVICE(&a->intc[1]),
                         icio->outpin_group_names[ASPEED_INTC_ROUTE_PSP],
@@ -1093,7 +1093,7 @@ static void aspeed_soc_ast2700_realize(DeviceState *dev, Error **errp)
 
         icio = ASPEED_INTC_GET_CLASS(&a->intcioexp[i]);
         /* INTC_IOEXP internal: orgate[i] -> input[i] */
-        for (int j = 0; j < icio->num_inpins; j++) {
+        for (int j = 0; j < icio->num_inpin_groups; j++) {
             irq = qdev_get_gpio_in(DEVICE(&a->intcioexp[i]), j);
             qdev_connect_gpio_out(DEVICE(&a->intcioexp[i].orgates[j]), 0,
                                   irq);
@@ -1101,7 +1101,7 @@ static void aspeed_soc_ast2700_realize(DeviceState *dev, Error **errp)
 
         /* INTC_IOEXP output[i] -> INTC0.orgate[0].input[i] */
         outpin_name = icio->outpin_group_names[ASPEED_INTC_ROUTE_PSP];
-        for (int j = 0; j < icio->num_outpins; j++) {
+        for (int j = 0; j < icio->num_outpin_groups; j++) {
             irq = qdev_get_gpio_in(DEVICE(&a->intc[0].orgates[0]), j);
             qdev_connect_gpio_out_named(DEVICE(&a->intcioexp[i]), outpin_name,
                                         j, irq);

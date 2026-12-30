@@ -107,14 +107,15 @@ static const AspeedINTCIRQ *aspeed_intc_get_irq(AspeedINTCClass *aic,
     g_assert_not_reached();
 }
 
-static uint32_t aspeed_intc_orgate_levels(AspeedINTCState *s, int inpin_idx)
+static uint32_t aspeed_intc_orgate_levels(AspeedINTCState *s,
+                                          int inpin_group_idx)
 {
     AspeedINTCClass *aic = ASPEED_INTC_GET_CLASS(s);
     uint32_t levels = 0;
     int i;
 
     for (i = 0; i < aic->num_lines && i < 32; i++) {
-        if (s->orgates[inpin_idx].levels[i]) {
+        if (s->orgates[inpin_group_idx].levels[i]) {
             levels |= BIT(i);
         }
     }
@@ -122,28 +123,34 @@ static uint32_t aspeed_intc_orgate_levels(AspeedINTCState *s, int inpin_idx)
     return levels;
 }
 
-static void aspeed_intc_drop_stale_pending(AspeedINTCState *s, int inpin_idx)
+static void aspeed_intc_drop_stale_pending(AspeedINTCState *s,
+                                           int inpin_group_idx)
 {
-    s->pending[inpin_idx] &= aspeed_intc_orgate_levels(s, inpin_idx) &
-                             s->enable[inpin_idx];
+    uint32_t levels = aspeed_intc_orgate_levels(s, inpin_group_idx);
+
+    s->pending[inpin_group_idx] &= levels & s->enable[inpin_group_idx];
 }
 
 /*
  * Update the state of an interrupt controller pin by setting
  * the specified output pin to the given level.
- * The input pin index should be between 0 and the number of input pins.
+ * The input pin group index should be between 0 and the number of input pin
+ * groups.
  * The output pin index should be between 0 and the number of output pins.
  */
-static void aspeed_intc_update(AspeedINTCState *s, int route, int inpin_idx,
-                               int outpin_idx, int level)
+static void aspeed_intc_update(AspeedINTCState *s, int route,
+                               int inpin_group_idx, int outpin_group_idx,
+                               int level)
 {
     AspeedINTCClass *aic = ASPEED_INTC_GET_CLASS(s);
     const char *name = object_get_typename(OBJECT(s));
 
-    assert((outpin_idx < aic->num_outpins) && (inpin_idx < aic->num_inpins));
+    assert((outpin_group_idx < aic->num_outpin_groups) &&
+           (inpin_group_idx < aic->num_inpin_groups));
 
-    trace_aspeed_intc_update_irq(name, inpin_idx, outpin_idx, level);
-    qemu_set_irq(s->output_pins[route][outpin_idx], level);
+    trace_aspeed_intc_update_irq(name, inpin_group_idx, outpin_group_idx,
+                                 level);
+    qemu_set_irq(s->outpin_groups[route][outpin_group_idx], level);
 }
 
 static void aspeed_intc_set_irq_handler(AspeedINTCState *s,
@@ -152,16 +159,16 @@ static void aspeed_intc_set_irq_handler(AspeedINTCState *s,
 {
     const char *name = object_get_typename(OBJECT(s));
     uint32_t status_reg;
-    int outpin_idx;
-    int inpin_idx;
+    int outpin_group_idx;
+    int inpin_group_idx;
     int route;
 
     status_reg = intc_irq->status_reg;
-    outpin_idx = intc_irq->outpin_idx;
-    inpin_idx = intc_irq->inpin_idx;
+    outpin_group_idx = intc_irq->outpin_group_idx;
+    inpin_group_idx = intc_irq->inpin_group_idx;
     route = intc_irq->route;
 
-    if ((s->mask[inpin_idx] & select) || (s->regs[status_reg] & select)) {
+    if ((s->mask[inpin_group_idx] & select) || (s->regs[status_reg] & select)) {
         /*
          * a. mask is not 0 means in ISR mode
          * sources interrupt routine are executing.
@@ -170,17 +177,18 @@ static void aspeed_intc_set_irq_handler(AspeedINTCState *s,
          *
          * save source interrupt to pending variable.
          */
-        s->pending[inpin_idx] |= select;
-        trace_aspeed_intc_pending_irq(name, inpin_idx, s->pending[inpin_idx]);
+        s->pending[inpin_group_idx] |= select;
+        trace_aspeed_intc_pending_irq(name, inpin_group_idx,
+                                      s->pending[inpin_group_idx]);
     } else {
         /*
          * notify firmware which source interrupt are coming
          * by setting status register
          */
         s->regs[status_reg] = select;
-        trace_aspeed_intc_trigger_irq(name, inpin_idx, outpin_idx,
+        trace_aspeed_intc_trigger_irq(name, inpin_group_idx, outpin_group_idx,
                                       s->regs[status_reg]);
-        aspeed_intc_update(s, route, inpin_idx, outpin_idx, 1);
+        aspeed_intc_update(s, route, inpin_group_idx, outpin_group_idx, 1);
     }
 }
 
@@ -189,21 +197,21 @@ static void aspeed_intc_set_irq_handler_multi_outpins(AspeedINTCState *s,
 {
     const char *name = object_get_typename(OBJECT(s));
     uint32_t status_reg;
-    int num_outpins;
-    int outpin_idx;
-    int inpin_idx;
+    int num_outpin_groups;
+    int outpin_group_idx;
+    int inpin_group_idx;
     int route;
     int i;
 
-    num_outpins = intc_irq->num_outpins;
+    num_outpin_groups = intc_irq->num_outpin_groups;
     status_reg = intc_irq->status_reg;
-    outpin_idx = intc_irq->outpin_idx;
-    inpin_idx = intc_irq->inpin_idx;
+    outpin_group_idx = intc_irq->outpin_group_idx;
+    inpin_group_idx = intc_irq->inpin_group_idx;
     route = intc_irq->route;
 
-    for (i = 0; i < num_outpins; i++) {
+    for (i = 0; i < num_outpin_groups; i++) {
         if (select & BIT(i)) {
-            if (s->mask[inpin_idx] & BIT(i) ||
+            if (s->mask[inpin_group_idx] & BIT(i) ||
                 s->regs[status_reg] & BIT(i)) {
                 /*
                  * a. mask bit is not 0 means in ISR mode sources interrupt
@@ -213,18 +221,20 @@ static void aspeed_intc_set_irq_handler_multi_outpins(AspeedINTCState *s,
                  *
                  * save source interrupt to pending bit.
                  */
-                 s->pending[inpin_idx] |= BIT(i);
-                 trace_aspeed_intc_pending_irq(name, inpin_idx,
-                                               s->pending[inpin_idx]);
+                 s->pending[inpin_group_idx] |= BIT(i);
+                 trace_aspeed_intc_pending_irq(name, inpin_group_idx,
+                                               s->pending[inpin_group_idx]);
             } else {
                 /*
                  * notify firmware which source interrupt are coming
                  * by setting status bit
                  */
                 s->regs[status_reg] |= BIT(i);
-                trace_aspeed_intc_trigger_irq(name, inpin_idx, outpin_idx + i,
+                trace_aspeed_intc_trigger_irq(name, inpin_group_idx,
+                                              outpin_group_idx + i,
                                               s->regs[status_reg]);
-                aspeed_intc_update(s, route, inpin_idx, outpin_idx + i, 1);
+                aspeed_intc_update(s, route, inpin_group_idx,
+                                   outpin_group_idx + i, 1);
             }
         }
     }
@@ -244,26 +254,26 @@ static void aspeed_intc_set_irq(void *opaque, int irq, int level)
     const AspeedINTCIRQ *intc_irq;
     uint32_t select = 0;
     uint32_t enable;
-    int num_outpins;
-    int inpin_idx;
+    int num_outpin_groups;
+    int inpin_group_idx;
     int i;
 
-    assert(irq < aic->num_inpins);
+    assert(irq < aic->num_inpin_groups);
 
     intc_irq = &aic->irq_table[irq];
-    num_outpins = intc_irq->num_outpins;
-    inpin_idx = intc_irq->inpin_idx;
-    trace_aspeed_intc_set_irq(name, inpin_idx, level);
-    enable = s->enable[inpin_idx];
+    num_outpin_groups = intc_irq->num_outpin_groups;
+    inpin_group_idx = intc_irq->inpin_group_idx;
+    trace_aspeed_intc_set_irq(name, inpin_group_idx, level);
+    enable = s->enable[inpin_group_idx];
 
-    aspeed_intc_drop_stale_pending(s, inpin_idx);
+    aspeed_intc_drop_stale_pending(s, inpin_group_idx);
 
     if (!level) {
         return;
     }
 
     for (i = 0; i < aic->num_lines; i++) {
-        if (s->orgates[inpin_idx].levels[i]) {
+        if (s->orgates[inpin_group_idx].levels[i]) {
             if (enable & BIT(i)) {
                 select |= BIT(i);
             }
@@ -275,7 +285,7 @@ static void aspeed_intc_set_irq(void *opaque, int irq, int level)
     }
 
     trace_aspeed_intc_select(name, select);
-    if (num_outpins > 1) {
+    if (num_outpin_groups > 1) {
         aspeed_intc_set_irq_handler_multi_outpins(s, intc_irq, select);
     } else {
         aspeed_intc_set_irq_handler(s, intc_irq, select);
@@ -291,12 +301,12 @@ static void aspeed_intc_enable_handler(AspeedINTCState *s, hwaddr offset,
     uint32_t reg = offset >> 2;
     uint32_t old_enable;
     uint32_t change;
-    int inpin_idx;
+    int inpin_group_idx;
 
     intc_irq = aspeed_intc_get_irq(aic, reg);
-    inpin_idx = intc_irq->inpin_idx;
+    inpin_group_idx = intc_irq->inpin_group_idx;
 
-    assert(inpin_idx < aic->num_inpins);
+    assert(inpin_group_idx < aic->num_inpin_groups);
 
     /*
      * The enable registers are used to enable source interrupts.
@@ -305,17 +315,17 @@ static void aspeed_intc_enable_handler(AspeedINTCState *s, hwaddr offset,
      */
 
     /* disable all source interrupt */
-    if (!data && !s->enable[inpin_idx]) {
+    if (!data && !s->enable[inpin_group_idx]) {
         s->regs[reg] = data;
         return;
     }
 
-    old_enable = s->enable[inpin_idx];
-    s->enable[inpin_idx] |= data;
+    old_enable = s->enable[inpin_group_idx];
+    s->enable[inpin_group_idx] |= data;
 
     /* enable new source interrupt */
-    if (old_enable != s->enable[inpin_idx]) {
-        trace_aspeed_intc_enable(name, s->enable[inpin_idx]);
+    if (old_enable != s->enable[inpin_group_idx]) {
+        trace_aspeed_intc_enable(name, s->enable[inpin_group_idx]);
         s->regs[reg] = data;
         return;
     }
@@ -323,11 +333,11 @@ static void aspeed_intc_enable_handler(AspeedINTCState *s, hwaddr offset,
     /* mask and unmask source interrupt */
     change = s->regs[reg] ^ data;
     if (change & data) {
-        s->mask[inpin_idx] &= ~change;
-        trace_aspeed_intc_unmask(name, change, s->mask[inpin_idx]);
+        s->mask[inpin_group_idx] &= ~change;
+        trace_aspeed_intc_unmask(name, change, s->mask[inpin_group_idx]);
     } else {
-        s->mask[inpin_idx] |= change;
-        trace_aspeed_intc_mask(name, change, s->mask[inpin_idx]);
+        s->mask[inpin_group_idx] |= change;
+        trace_aspeed_intc_mask(name, change, s->mask[inpin_group_idx]);
     }
 
     s->regs[reg] = data;
@@ -340,8 +350,8 @@ static void aspeed_intc_status_handler(AspeedINTCState *s, hwaddr offset,
     const char *name = object_get_typename(OBJECT(s));
     const AspeedINTCIRQ *intc_irq;
     uint32_t reg = offset >> 2;
-    int outpin_idx;
-    int inpin_idx;
+    int outpin_group_idx;
+    int inpin_group_idx;
     int route;
 
     if (!data) {
@@ -350,11 +360,11 @@ static void aspeed_intc_status_handler(AspeedINTCState *s, hwaddr offset,
     }
 
     intc_irq = aspeed_intc_get_irq(aic, reg);
-    outpin_idx = intc_irq->outpin_idx;
-    inpin_idx = intc_irq->inpin_idx;
+    outpin_group_idx = intc_irq->outpin_group_idx;
+    inpin_group_idx = intc_irq->inpin_group_idx;
     route = intc_irq->route;
 
-    assert(inpin_idx < aic->num_inpins);
+    assert(inpin_group_idx < aic->num_inpin_groups);
 
     /* clear status */
     s->regs[reg] &= ~data;
@@ -371,23 +381,24 @@ static void aspeed_intc_status_handler(AspeedINTCState *s, hwaddr offset,
 
     /* All source ISR execution are done */
     if (!s->regs[reg]) {
-        trace_aspeed_intc_all_isr_done(name, inpin_idx);
-        aspeed_intc_drop_stale_pending(s, inpin_idx);
-        if (s->pending[inpin_idx]) {
+        trace_aspeed_intc_all_isr_done(name, inpin_group_idx);
+        aspeed_intc_drop_stale_pending(s, inpin_group_idx);
+        if (s->pending[inpin_group_idx]) {
             /*
              * handle pending source interrupt
              * notify firmware which source interrupt are pending
              * by setting status register
              */
-            s->regs[reg] = s->pending[inpin_idx];
-            s->pending[inpin_idx] = 0;
-            trace_aspeed_intc_trigger_irq(name, inpin_idx, outpin_idx,
-                                          s->regs[reg]);
-            aspeed_intc_update(s, route, inpin_idx, outpin_idx, 1);
+            s->regs[reg] = s->pending[inpin_group_idx];
+            s->pending[inpin_group_idx] = 0;
+            trace_aspeed_intc_trigger_irq(name, inpin_group_idx,
+                                          outpin_group_idx, s->regs[reg]);
+            aspeed_intc_update(s, route, inpin_group_idx, outpin_group_idx, 1);
         } else {
             /* clear irq */
-            trace_aspeed_intc_clear_irq(name, inpin_idx, outpin_idx, 0);
-            aspeed_intc_update(s, route, inpin_idx, outpin_idx, 0);
+            trace_aspeed_intc_clear_irq(name, inpin_group_idx,
+                                        outpin_group_idx, 0);
+            aspeed_intc_update(s, route, inpin_group_idx, outpin_group_idx, 0);
         }
     }
 }
@@ -399,9 +410,9 @@ static void aspeed_intc_status_handler_multi_outpins(AspeedINTCState *s,
     AspeedINTCClass *aic = ASPEED_INTC_GET_CLASS(s);
     const AspeedINTCIRQ *intc_irq;
     uint32_t reg = offset >> 2;
-    int num_outpins;
-    int outpin_idx;
-    int inpin_idx;
+    int num_outpin_groups;
+    int outpin_group_idx;
+    int inpin_group_idx;
     int route;
     int i;
 
@@ -411,11 +422,11 @@ static void aspeed_intc_status_handler_multi_outpins(AspeedINTCState *s,
     }
 
     intc_irq = aspeed_intc_get_irq(aic, reg);
-    num_outpins = intc_irq->num_outpins;
-    outpin_idx = intc_irq->outpin_idx;
-    inpin_idx = intc_irq->inpin_idx;
+    num_outpin_groups = intc_irq->num_outpin_groups;
+    outpin_group_idx = intc_irq->outpin_group_idx;
+    inpin_group_idx = intc_irq->inpin_group_idx;
     route = intc_irq->route;
-    assert(inpin_idx < aic->num_inpins);
+    assert(inpin_group_idx < aic->num_inpin_groups);
 
     /* clear status */
     s->regs[reg] &= ~data;
@@ -430,26 +441,30 @@ static void aspeed_intc_status_handler_multi_outpins(AspeedINTCState *s,
         return;
     }
 
-    for (i = 0; i < num_outpins; i++) {
+    for (i = 0; i < num_outpin_groups; i++) {
         /* All source ISR executions are done from a specific bit */
         if (data & BIT(i)) {
-            trace_aspeed_intc_all_isr_done_bit(name, inpin_idx, i);
-            aspeed_intc_drop_stale_pending(s, inpin_idx);
-            if (s->pending[inpin_idx] & BIT(i)) {
+            trace_aspeed_intc_all_isr_done_bit(name, inpin_group_idx, i);
+            aspeed_intc_drop_stale_pending(s, inpin_group_idx);
+            if (s->pending[inpin_group_idx] & BIT(i)) {
                 /*
                  * Handle pending source interrupt.
                  * Notify firmware which source interrupt is pending
                  * by setting the status bit.
                  */
                 s->regs[reg] |= BIT(i);
-                s->pending[inpin_idx] &= ~BIT(i);
-                trace_aspeed_intc_trigger_irq(name, inpin_idx, outpin_idx + i,
+                s->pending[inpin_group_idx] &= ~BIT(i);
+                trace_aspeed_intc_trigger_irq(name, inpin_group_idx,
+                                              outpin_group_idx + i,
                                               s->regs[reg]);
-                aspeed_intc_update(s, route, inpin_idx, outpin_idx + i, 1);
+                aspeed_intc_update(s, route, inpin_group_idx,
+                                   outpin_group_idx + i, 1);
             } else {
                 /* clear irq for the specific bit */
-                trace_aspeed_intc_clear_irq(name, inpin_idx, outpin_idx + i, 0);
-                aspeed_intc_update(s, route, inpin_idx, outpin_idx + i, 0);
+                trace_aspeed_intc_clear_irq(name, inpin_group_idx,
+                                            outpin_group_idx + i, 0);
+                aspeed_intc_update(s, route, inpin_group_idx,
+                                   outpin_group_idx + i, 0);
             }
         }
     }
@@ -716,8 +731,8 @@ static void aspeed_intc_instance_init(Object *obj)
     AspeedINTCClass *aic = ASPEED_INTC_GET_CLASS(s);
     int i;
 
-    assert(aic->num_inpins <= ASPEED_INTC_MAX_INPINS);
-    for (i = 0; i < aic->num_inpins; i++) {
+    assert(aic->num_inpin_groups <= ASPEED_INTC_MAX_INPIN_GROUPS);
+    for (i = 0; i < aic->num_inpin_groups; i++) {
         object_initialize_child(obj, "intc-orgates[*]", &s->orgates[i],
                                 TYPE_OR_IRQ);
         object_property_set_int(OBJECT(&s->orgates[i]), "num-lines",
@@ -748,18 +763,18 @@ static void aspeed_intc_realize(DeviceState *dev, Error **errp)
                           TYPE_ASPEED_INTC ".regs", aic->nr_regs << 2);
     sysbus_init_mmio(sbd, &s->iomem);
 
-    qdev_init_gpio_in(dev, aspeed_intc_set_irq, aic->num_inpins);
+    qdev_init_gpio_in(dev, aspeed_intc_set_irq, aic->num_inpin_groups);
 
-    for (i = 0; i < aic->num_inpins; i++) {
+    for (i = 0; i < aic->num_inpin_groups; i++) {
         if (!qdev_realize(DEVICE(&s->orgates[i]), NULL, errp)) {
             return;
         }
     }
 
     for (i = 0; i < aic->num_routes; i++) {
-        qdev_init_gpio_out_named(dev, s->output_pins[i],
+        qdev_init_gpio_out_named(dev, s->outpin_groups[i],
                                  aic->outpin_group_names[i],
-                                 aic->num_outpins);
+                                 aic->num_outpin_groups);
     }
 }
 
@@ -788,7 +803,7 @@ static void aspeed_intc_class_init(ObjectClass *klass, const void *data)
     aic->num_routes = ARRAY_SIZE(aspeed_intc_outpin_group_names);
 }
 
-static AspeedINTCIRQ aspeed_2700_intc_irqs[ASPEED_INTC_MAX_INPINS] = {
+static AspeedINTCIRQ aspeed_2700_intc_irqs[ASPEED_INTC_MAX_INPIN_GROUPS] = {
     {0, 0, 10, R_GICINT192_201_EN, R_GICINT192_201_STATUS,
      ASPEED_INTC_ROUTE_PSP},
 };
@@ -800,14 +815,15 @@ static void aspeed_2700_intc_class_init(ObjectClass *klass, const void *data)
 
     dc->desc = "ASPEED 2700 INTC Controller";
     aic->num_lines = 32;
-    aic->num_inpins = 1;
-    aic->num_outpins = 10;
+    aic->num_inpin_groups = 1;
+    aic->num_outpin_groups = 10;
     aic->nr_regs = 0x1B08 >> 2;
     aic->irq_table = aspeed_2700_intc_irqs;
     aic->irq_table_count = ARRAY_SIZE(aspeed_2700_intc_irqs);
 }
 
-static AspeedINTCIRQ aspeed_2700_intcioexp2_irqs[ASPEED_INTC_MAX_INPINS] = {
+static AspeedINTCIRQ
+aspeed_2700_intcioexp2_irqs[ASPEED_INTC_MAX_INPIN_GROUPS] = {
     {0, 8, 1, R_GICINT192_EN, R_GICINT192_STATUS, ASPEED_INTC_ROUTE_PSP},
     {1, 9, 1, R_GICINT193_EN, R_GICINT193_STATUS, ASPEED_INTC_ROUTE_PSP},
 };
@@ -820,15 +836,16 @@ static void aspeed_2700_intcioexp2_class_init(ObjectClass *klass,
 
     dc->desc = "ASPEED 2700 IOEXP2 INTC Controller";
     aic->num_lines = 32;
-    aic->num_inpins = 2;
-    aic->num_outpins = 10;
+    aic->num_inpin_groups = 2;
+    aic->num_outpin_groups = 10;
     aic->nr_regs = 0x158 >> 2;
     aic->reg_ops = &aspeed_intcio_ops;
     aic->irq_table = aspeed_2700_intcioexp2_irqs;
     aic->irq_table_count = ARRAY_SIZE(aspeed_2700_intcioexp2_irqs);
 }
 
-static AspeedINTCIRQ aspeed_2700_intcioexp1_irqs[ASPEED_INTC_MAX_INPINS] = {
+static AspeedINTCIRQ
+aspeed_2700_intcioexp1_irqs[ASPEED_INTC_MAX_INPIN_GROUPS] = {
     {0, 6, 1, R_GICINT192_EN, R_GICINT192_STATUS, ASPEED_INTC_ROUTE_PSP},
     {1, 7, 1, R_GICINT193_EN, R_GICINT193_STATUS, ASPEED_INTC_ROUTE_PSP},
 };
@@ -841,15 +858,15 @@ static void aspeed_2700_intcioexp1_class_init(ObjectClass *klass,
 
     dc->desc = "ASPEED 2700 IOEXP1 INTC Controller";
     aic->num_lines = 32;
-    aic->num_inpins = 2;
-    aic->num_outpins = 10;
+    aic->num_inpin_groups = 2;
+    aic->num_outpin_groups = 10;
     aic->nr_regs = 0x158 >> 2;
     aic->reg_ops = &aspeed_intcio_ops;
     aic->irq_table = aspeed_2700_intcioexp1_irqs;
     aic->irq_table_count = ARRAY_SIZE(aspeed_2700_intcioexp1_irqs);
 }
 
-static AspeedINTCIRQ aspeed_2700_intcio_irqs[ASPEED_INTC_MAX_INPINS] = {
+static AspeedINTCIRQ aspeed_2700_intcio_irqs[ASPEED_INTC_MAX_INPIN_GROUPS] = {
     {0, 0, 1, R_GICINT192_EN, R_GICINT192_STATUS, ASPEED_INTC_ROUTE_PSP},
     {1, 1, 1, R_GICINT193_EN, R_GICINT193_STATUS, ASPEED_INTC_ROUTE_PSP},
     {2, 2, 1, R_GICINT194_EN, R_GICINT194_STATUS, ASPEED_INTC_ROUTE_PSP},
@@ -865,15 +882,15 @@ static void aspeed_2700_intcio_class_init(ObjectClass *klass, const void *data)
 
     dc->desc = "ASPEED 2700 INTC IO Controller";
     aic->num_lines = 32;
-    aic->num_inpins = 6;
-    aic->num_outpins = 6;
+    aic->num_inpin_groups = 6;
+    aic->num_outpin_groups = 6;
     aic->nr_regs = 0x158 >> 2;
     aic->reg_ops = &aspeed_intcio_ops;
     aic->irq_table = aspeed_2700_intcio_irqs;
     aic->irq_table_count = ARRAY_SIZE(aspeed_2700_intcio_irqs);
 }
 
-static AspeedINTCIRQ aspeed_2700ssp_intc_irqs[ASPEED_INTC_MAX_INPINS] = {
+static AspeedINTCIRQ aspeed_2700ssp_intc_irqs[ASPEED_INTC_MAX_INPIN_GROUPS] = {
     {0, 0, 10, R_SSPINT160_169_EN, R_SSPINT160_169_STATUS,
      ASPEED_INTC_ROUTE_SSP},
 };
@@ -885,15 +902,16 @@ static void aspeed_2700ssp_intc_class_init(ObjectClass *klass, const void *data)
 
     dc->desc = "ASPEED 2700 SSP INTC Controller";
     aic->num_lines = 32;
-    aic->num_inpins = 1;
-    aic->num_outpins = 10;
+    aic->num_inpin_groups = 1;
+    aic->num_outpin_groups = 10;
     aic->nr_regs = 0x2B08 >> 2;
     aic->reg_ops = &aspeed_ssp_intc_ops;
     aic->irq_table = aspeed_2700ssp_intc_irqs;
     aic->irq_table_count = ARRAY_SIZE(aspeed_2700ssp_intc_irqs);
 }
 
-static AspeedINTCIRQ aspeed_2700ssp_intcio_irqs[ASPEED_INTC_MAX_INPINS] = {
+static AspeedINTCIRQ
+aspeed_2700ssp_intcio_irqs[ASPEED_INTC_MAX_INPIN_GROUPS] = {
     {0, 0, 1, R_SSPINT160_EN, R_SSPINT160_STATUS, ASPEED_INTC_ROUTE_SSP},
     {1, 1, 1, R_SSPINT161_EN, R_SSPINT161_STATUS, ASPEED_INTC_ROUTE_SSP},
     {2, 2, 1, R_SSPINT162_EN, R_SSPINT162_STATUS, ASPEED_INTC_ROUTE_SSP},
@@ -910,15 +928,15 @@ static void aspeed_2700ssp_intcio_class_init(ObjectClass *klass,
 
     dc->desc = "ASPEED 2700 SSP INTC IO Controller";
     aic->num_lines = 32;
-    aic->num_inpins = 6;
-    aic->num_outpins = 6;
+    aic->num_inpin_groups = 6;
+    aic->num_outpin_groups = 6;
     aic->nr_regs = 0x1d8 >> 2;
     aic->reg_ops = &aspeed_ssp_intcio_ops;
     aic->irq_table = aspeed_2700ssp_intcio_irqs;
     aic->irq_table_count = ARRAY_SIZE(aspeed_2700ssp_intcio_irqs);
 }
 
-static AspeedINTCIRQ aspeed_2700tsp_intc_irqs[ASPEED_INTC_MAX_INPINS] = {
+static AspeedINTCIRQ aspeed_2700tsp_intc_irqs[ASPEED_INTC_MAX_INPIN_GROUPS] = {
     {0, 0, 10, R_TSPINT160_169_EN, R_TSPINT160_169_STATUS,
      ASPEED_INTC_ROUTE_TSP},
 };
@@ -930,15 +948,16 @@ static void aspeed_2700tsp_intc_class_init(ObjectClass *klass, const void *data)
 
     dc->desc = "ASPEED 2700 TSP INTC Controller";
     aic->num_lines = 32;
-    aic->num_inpins = 1;
-    aic->num_outpins = 10;
+    aic->num_inpin_groups = 1;
+    aic->num_outpin_groups = 10;
     aic->nr_regs = 0x3B08 >> 2;
     aic->reg_ops = &aspeed_tsp_intc_ops;
     aic->irq_table = aspeed_2700tsp_intc_irqs;
     aic->irq_table_count = ARRAY_SIZE(aspeed_2700tsp_intc_irqs);
 }
 
-static AspeedINTCIRQ aspeed_2700tsp_intcio_irqs[ASPEED_INTC_MAX_INPINS] = {
+static AspeedINTCIRQ
+aspeed_2700tsp_intcio_irqs[ASPEED_INTC_MAX_INPIN_GROUPS] = {
     {0, 0, 1, R_TSPINT160_EN, R_TSPINT160_STATUS, ASPEED_INTC_ROUTE_TSP},
     {1, 1, 1, R_TSPINT161_EN, R_TSPINT161_STATUS, ASPEED_INTC_ROUTE_TSP},
     {2, 2, 1, R_TSPINT162_EN, R_TSPINT162_STATUS, ASPEED_INTC_ROUTE_TSP},
@@ -955,8 +974,8 @@ static void aspeed_2700tsp_intcio_class_init(ObjectClass *klass,
 
     dc->desc = "ASPEED 2700 TSP INTC IO Controller";
     aic->num_lines = 32;
-    aic->num_inpins = 6;
-    aic->num_outpins = 6;
+    aic->num_inpin_groups = 6;
+    aic->num_outpin_groups = 6;
     aic->nr_regs = 0x258 >> 2;
     aic->reg_ops = &aspeed_tsp_intcio_ops;
     aic->irq_table = aspeed_2700tsp_intcio_irqs;
