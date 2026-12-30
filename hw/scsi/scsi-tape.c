@@ -43,6 +43,8 @@ OBJECT_DECLARE_SIMPLE_TYPE(SCSITapeState, SCSI_TAPE)
 #define SCSI_TAPE_MIN_BUFLEN            256
 /* Largest record advertised by READ BLOCK LIMITS and variable transfers. */
 #define SCSI_TAPE_MAX_BLOCK_LEN         (2 * MiB)
+/* Largest total transfer accepted for a fixed-mode READ(6)/WRITE(6). */
+#define SCSI_TAPE_MAX_FIXED_XFER        (16 * MiB)
 /* Largest transfer accepted for non-media commands. */
 #define SCSI_TAPE_MAX_OTHER_XFER        (64 * KiB)
 
@@ -70,10 +72,20 @@ struct SCSITapeState {
     /* Byte offset in the image of the next record header; 0 is BOP. */
     uint64_t pos;
 
+    /*
+     * Bytes of the record at @pos already returned by fixed-mode READ(6).
+     * With "join-records", fixed-mode blocks need not line up with
+     * records, so a read may stop in the middle of a record; 0 means "on
+     * a record boundary".
+     */
+    uint32_t rec_consumed;
+
     /* Block length used for fixed-mode transfers ("block-size"). */
     uint32_t block_size;
     /* Report EOM at every end of data ("eom-at-eod"). */
     bool eom_at_eod;
+    /* Fixed-mode reads cut blocks across records ("join-records"). */
+    bool join_records;
 
     /* Exact host-file byte length for raw and qcow2-over-file backends. */
     bool has_exact_len;
@@ -213,6 +225,25 @@ static void scsi_tape_skip_gap(SCSITapeState *s)
     s->pos += 4;
 }
 
+/*
+ * Commands that count whole records (SPACE, variable-mode READ) cannot
+ * start in the middle of a record.  If a fixed-mode READ with
+ * "join-records" stopped inside one, the part already returned counts
+ * as read and the record is passed.
+ */
+static void scsi_tape_sync_to_record_boundary(SCSITapeState *s)
+{
+    uint32_t len = 0;
+
+    if (s->rec_consumed == 0) {
+        return;
+    }
+    s->rec_consumed = 0;
+    if (scsi_tape_peek_record(s, &len) == TAP_REC_DATA) {
+        scsi_tape_skip_data(s, len);
+    }
+}
+
 /* Sense data */
 
 static const SCSISense scsi_tape_sense_filemark = {
@@ -265,7 +296,132 @@ static void scsi_tape_defer_check_condition_info(SCSITapeReq *r,
     r->deferred_check = true;
 }
 
+static void scsi_tape_defer_check_condition(SCSITapeReq *r, SCSISense sense)
+{
+    scsi_req_build_sense(&r->req, sense);
+    r->deferred_check = true;
+}
+
 /* Commands */
+
+/*
+ * Fixed-mode READ(6): @want bytes is the requested number of blocks times
+ * the block length.  Each record is one block.  A record of any other
+ * length is an incorrect-length block (SCSI-2 10.2.4): the read stops
+ * after it with ILI, none of its data is returned, and INFORMATION
+ * counts the blocks not read, that one included.
+ *
+ * With "join-records" the blocks are instead cut from the record stream
+ * irrespective of record boundaries, so one record may feed several
+ * blocks (and several commands) and one block may span several records.
+ */
+static int scsi_tape_read6_fixed(SCSITapeReq *r, uint32_t want)
+{
+    SCSITapeState *s = SCSI_TAPE(r->req.dev);
+    uint32_t blocks_req = want / s->block_size;
+    uint32_t got = 0;
+    bool stopped = false;
+    bool has_info = true;
+    SCSISense sense = SENSE_CODE(NO_SENSE);
+    uint8_t bits = 0;
+
+    while (got < want && !stopped) {
+        uint32_t len = 0;
+        uint32_t avail, n;
+
+        switch (scsi_tape_peek_record(s, &len)) {
+        case TAP_REC_DATA:
+            if (len > SCSI_TAPE_MAX_BLOCK_LEN) {
+                sense = SENSE_CODE(READ_ERROR);
+                has_info = false;
+                stopped = true;
+                break;
+            }
+            if (!s->join_records && len != s->block_size) {
+                scsi_tape_skip_data(s, len);
+                bits = SENSE_ILI;
+                stopped = true;
+                break;
+            }
+            if (s->rec_consumed >= len) {
+                /* Fully consumed (or empty) record: move on. */
+                scsi_tape_skip_data(s, len);
+                s->rec_consumed = 0;
+                break;
+            }
+            avail = len - s->rec_consumed;
+            n = MIN(avail, want - got);
+            if (blk_pread(s->qdev.conf.blk, s->pos + 4 + s->rec_consumed,
+                          n, r->buf + got, 0) < 0) {
+                sense = SENSE_CODE(IO_ERROR);
+                has_info = false;
+                stopped = true;
+                break;
+            }
+            got += n;
+            if (n == avail) {
+                scsi_tape_skip_data(s, len);
+                s->rec_consumed = 0;
+            } else {
+                s->rec_consumed += n;
+            }
+            break;
+        case TAP_REC_ERASE_GAP:
+            scsi_tape_skip_gap(s);
+            break;
+        case TAP_REC_FILEMARK:
+            /* Stop after the filemark; the records behind it stay. */
+            scsi_tape_skip_filemark(s);
+            sense = scsi_tape_sense_filemark;
+            bits = SENSE_FILEMARK;
+            stopped = true;
+            break;
+        case TAP_REC_END_MEDIUM:
+            sense = scsi_tape_sense_eod;
+            bits = scsi_tape_eod_bits(s);
+            stopped = true;
+            break;
+        case TAP_REC_IOERR:
+            sense = SENSE_CODE(IO_ERROR);
+            has_info = false;
+            stopped = true;
+            break;
+        }
+    }
+
+    r->buflen = got;
+    if (stopped) {
+        /*
+         * INFORMATION is the number of blocks not read.  An
+         * incorrect-length record, or with "join-records" a trailing
+         * partial block, is not counted as read and is flagged with ILI.
+         */
+        uint32_t information = blocks_req - got / s->block_size;
+        bool ili = (bits & SENSE_ILI) || (got % s->block_size) != 0;
+
+        trace_scsi_tape_read6(s->qdev.id, r->req.lun, r->req.tag, 1, 0,
+                              want, got, ili, information);
+        if (got == 0) {
+            if (has_info) {
+                scsi_tape_check_condition_info(r, sense, bits, information);
+            } else {
+                scsi_tape_check_condition(r, sense);
+            }
+            return 0;
+        }
+        if (!has_info) {
+            scsi_tape_defer_check_condition(r, sense);
+        } else {
+            scsi_tape_defer_check_condition_info(r, sense,
+                                                 bits | (ili ? SENSE_ILI : 0),
+                                                 information);
+        }
+        return got;
+    }
+    trace_scsi_tape_read6(s->qdev.id, r->req.lun, r->req.tag, 1, 0,
+                          want, got, 0, 0);
+    return got;
+}
 
 /* Variable-mode READ(6): one record per command. */
 static int scsi_tape_read6_variable(SCSITapeReq *r, uint32_t xfer, bool sili)
@@ -276,6 +432,8 @@ static int scsi_tape_read6_variable(SCSITapeReq *r, uint32_t xfer, bool sili)
     uint32_t n;
     bool over, under, ili = false;
     int32_t information = 0;
+
+    scsi_tape_sync_to_record_boundary(s);
 
     /* Erase gaps are neither data blocks nor tape marks (SCSI-2 10.1.4). */
     while ((kind = scsi_tape_peek_record(s, &len)) == TAP_REC_ERASE_GAP) {
@@ -339,19 +497,32 @@ static int scsi_tape_read6_variable(SCSITapeReq *r, uint32_t xfer, bool sili)
     return n;
 }
 
+/*
+ * A fixed-block transfer of one or more blocks while no block length is
+ * set (variable-block mode) has no defined size.
+ */
+static bool scsi_tape_fixed_without_length(SCSITapeState *s, uint8_t *cdb)
+{
+    return s->block_size == 0 && (ldl_be_p(&cdb[1]) & 0xffffff) != 0;
+}
+
 static int scsi_tape_read6(SCSITapeReq *r, uint8_t *cdb)
 {
+    SCSITapeState *s = SCSI_TAPE(r->req.dev);
     bool fixed = cdb[1] & 0x01;
     bool sili = cdb[1] & 0x02;
     uint32_t xfer = r->req.cmd.xfer;
 
-    if (fixed) {
+    if (fixed && (sili || scsi_tape_fixed_without_length(s, cdb))) {
         scsi_tape_check_condition(r, SENSE_CODE(INVALID_FIELD));
         return 0;
     }
     if (xfer == 0) {
         /* Not an error; nothing is transferred and the tape does not move */
         return 0;
+    }
+    if (fixed) {
+        return scsi_tape_read6_fixed(r, xfer);
     }
     return scsi_tape_read6_variable(r, xfer, sili);
 }
@@ -405,6 +576,9 @@ static bool scsi_tape_xfer_refused(const SCSIRequest *req, const uint8_t *buf)
 {
     switch (buf[0]) {
     case READ_6:
+        if (buf[1] & 0x01) {
+            return req->cmd.xfer > SCSI_TAPE_MAX_FIXED_XFER;
+        }
         return req->cmd.xfer > SCSI_TAPE_MAX_BLOCK_LEN;
     default:
         return req->cmd.xfer > SCSI_TAPE_MAX_OTHER_XFER;
@@ -558,6 +732,7 @@ static void scsi_tape_realize(SCSIDevice *dev, Error **errp)
     s->qdev.type = TYPE_TAPE;
     s->qdev.blocksize = s->block_size;
     s->pos = 0;
+    s->rec_consumed = 0;
     s->loaded = blk_is_inserted(s->qdev.conf.blk);
     if (s->loaded) {
         scsi_tape_refresh_exact_length(s);
@@ -572,6 +747,7 @@ static const Property scsi_tape_properties[] = {
     DEFINE_PROP_STRING("product", SCSITapeState, product),
     DEFINE_PROP_STRING("ver", SCSITapeState, ver),
     DEFINE_PROP_BOOL("eom-at-eod", SCSITapeState, eom_at_eod, false),
+    DEFINE_PROP_BOOL("join-records", SCSITapeState, join_records, false),
 };
 
 static void scsi_tape_class_init(ObjectClass *klass, const void *data)
