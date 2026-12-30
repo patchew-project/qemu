@@ -59,9 +59,9 @@ struct AspeedINTCState {
     qemu_irq outpin_groups[ASPEED_INTC_ROUTE_NUM]
                           [ASPEED_INTC_MAX_OUTPIN_GROUPS];
 
-    uint32_t enable[ASPEED_INTC_MAX_INPIN_GROUPS];
-    uint32_t mask[ASPEED_INTC_MAX_INPIN_GROUPS];
-    uint32_t pending[ASPEED_INTC_MAX_INPIN_GROUPS];
+    uint32_t enable[ASPEED_INTC_ROUTE_NUM][ASPEED_INTC_MAX_INPIN_GROUPS];
+    uint32_t mask[ASPEED_INTC_ROUTE_NUM][ASPEED_INTC_MAX_INPIN_GROUPS];
+    uint32_t pending[ASPEED_INTC_ROUTE_NUM][ASPEED_INTC_MAX_INPIN_GROUPS];
 };
 
 struct AspeedINTCClass {

@@ -116,10 +116,14 @@ static const AspeedINTCIRQ *aspeed_intc_get_irq(AspeedINTCClass *aic,
 }
 
 static void aspeed_intc_drop_stale_pending(AspeedINTCState *s,
-                                           int inpin_group_idx)
+                                           const AspeedINTCIRQ *intc_irq)
 {
-    s->pending[inpin_group_idx] &= s->inpin_groups[inpin_group_idx].levels &
-                                   s->enable[inpin_group_idx];
+    int inpin_group_idx = intc_irq->inpin_group_idx;
+    int route = intc_irq->route;
+    uint32_t levels = s->inpin_groups[inpin_group_idx].levels;
+
+    s->pending[route][inpin_group_idx] &= levels &
+                                          s->enable[route][inpin_group_idx];
 }
 
 /*
@@ -159,7 +163,8 @@ static void aspeed_intc_set_irq_handler(AspeedINTCState *s,
     inpin_group_idx = intc_irq->inpin_group_idx;
     route = intc_irq->route;
 
-    if ((s->mask[inpin_group_idx] & select) || (s->regs[status_reg] & select)) {
+    if ((s->mask[route][inpin_group_idx] & select) ||
+        (s->regs[status_reg] & select)) {
         /*
          * a. mask is not 0 means in ISR mode
          * sources interrupt routine are executing.
@@ -168,9 +173,9 @@ static void aspeed_intc_set_irq_handler(AspeedINTCState *s,
          *
          * save source interrupt to pending variable.
          */
-        s->pending[inpin_group_idx] |= select;
+        s->pending[route][inpin_group_idx] |= select;
         trace_aspeed_intc_pending_irq(name, inpin_group_idx,
-                                      s->pending[inpin_group_idx]);
+                                      s->pending[route][inpin_group_idx]);
     } else {
         /*
          * notify firmware which source interrupt are coming
@@ -202,7 +207,7 @@ static void aspeed_intc_set_irq_handler_multi_outpins(AspeedINTCState *s,
 
     for (i = 0; i < num_outpin_groups; i++) {
         if (select & BIT(i)) {
-            if (s->mask[inpin_group_idx] & BIT(i) ||
+            if (s->mask[route][inpin_group_idx] & BIT(i) ||
                 s->regs[status_reg] & BIT(i)) {
                 /*
                  * a. mask bit is not 0 means in ISR mode sources interrupt
@@ -212,9 +217,9 @@ static void aspeed_intc_set_irq_handler_multi_outpins(AspeedINTCState *s,
                  *
                  * save source interrupt to pending bit.
                  */
-                 s->pending[inpin_group_idx] |= BIT(i);
+                 s->pending[route][inpin_group_idx] |= BIT(i);
                  trace_aspeed_intc_pending_irq(name, inpin_group_idx,
-                                               s->pending[inpin_group_idx]);
+                     s->pending[route][inpin_group_idx]);
             } else {
                 /*
                  * notify firmware which source interrupt are coming
@@ -245,8 +250,10 @@ static void aspeed_intc_set_irq(void *opaque, int irq, int level)
     int line_idx = irq % aic->num_lines;
     const AspeedINTCIRQ *intc_irq;
     uint32_t select;
+    int route;
 
     intc_irq = &aic->irq_table[inpin_group_idx];
+    route = intc_irq->route;
     trace_aspeed_intc_set_irq(name, inpin_group_idx, level);
 
     if (level) {
@@ -255,9 +262,9 @@ static void aspeed_intc_set_irq(void *opaque, int irq, int level)
         inpin_group->levels &= ~BIT(line_idx);
     }
 
-    aspeed_intc_drop_stale_pending(s, inpin_group_idx);
+    aspeed_intc_drop_stale_pending(s, intc_irq);
 
-    select = inpin_group->levels & s->enable[inpin_group_idx];
+    select = inpin_group->levels & s->enable[route][inpin_group_idx];
     if (!select) {
         return;
     }
@@ -280,9 +287,11 @@ static void aspeed_intc_enable_handler(AspeedINTCState *s, hwaddr offset,
     uint32_t old_enable;
     uint32_t change;
     int inpin_group_idx;
+    int route;
 
     intc_irq = aspeed_intc_get_irq(aic, reg);
     inpin_group_idx = intc_irq->inpin_group_idx;
+    route = intc_irq->route;
 
     assert(inpin_group_idx < aic->num_inpin_groups);
 
@@ -293,17 +302,17 @@ static void aspeed_intc_enable_handler(AspeedINTCState *s, hwaddr offset,
      */
 
     /* disable all source interrupt */
-    if (!data && !s->enable[inpin_group_idx]) {
+    if (!data && !s->enable[route][inpin_group_idx]) {
         s->regs[reg] = data;
         return;
     }
 
-    old_enable = s->enable[inpin_group_idx];
-    s->enable[inpin_group_idx] |= data;
+    old_enable = s->enable[route][inpin_group_idx];
+    s->enable[route][inpin_group_idx] |= data;
 
     /* enable new source interrupt */
-    if (old_enable != s->enable[inpin_group_idx]) {
-        trace_aspeed_intc_enable(name, s->enable[inpin_group_idx]);
+    if (old_enable != s->enable[route][inpin_group_idx]) {
+        trace_aspeed_intc_enable(name, s->enable[route][inpin_group_idx]);
         s->regs[reg] = data;
         return;
     }
@@ -311,11 +320,11 @@ static void aspeed_intc_enable_handler(AspeedINTCState *s, hwaddr offset,
     /* mask and unmask source interrupt */
     change = s->regs[reg] ^ data;
     if (change & data) {
-        s->mask[inpin_group_idx] &= ~change;
-        trace_aspeed_intc_unmask(name, change, s->mask[inpin_group_idx]);
+        s->mask[route][inpin_group_idx] &= ~change;
+        trace_aspeed_intc_unmask(name, change, s->mask[route][inpin_group_idx]);
     } else {
-        s->mask[inpin_group_idx] |= change;
-        trace_aspeed_intc_mask(name, change, s->mask[inpin_group_idx]);
+        s->mask[route][inpin_group_idx] |= change;
+        trace_aspeed_intc_mask(name, change, s->mask[route][inpin_group_idx]);
     }
 
     s->regs[reg] = data;
@@ -360,15 +369,15 @@ static void aspeed_intc_status_handler(AspeedINTCState *s, hwaddr offset,
     /* All source ISR execution are done */
     if (!s->regs[reg]) {
         trace_aspeed_intc_all_isr_done(name, inpin_group_idx);
-        aspeed_intc_drop_stale_pending(s, inpin_group_idx);
-        if (s->pending[inpin_group_idx]) {
+        aspeed_intc_drop_stale_pending(s, intc_irq);
+        if (s->pending[route][inpin_group_idx]) {
             /*
              * handle pending source interrupt
              * notify firmware which source interrupt are pending
              * by setting status register
              */
-            s->regs[reg] = s->pending[inpin_group_idx];
-            s->pending[inpin_group_idx] = 0;
+            s->regs[reg] = s->pending[route][inpin_group_idx];
+            s->pending[route][inpin_group_idx] = 0;
             trace_aspeed_intc_trigger_irq(name, inpin_group_idx,
                                           outpin_group_idx, s->regs[reg]);
             aspeed_intc_update(s, route, inpin_group_idx, outpin_group_idx, 1);
@@ -423,15 +432,15 @@ static void aspeed_intc_status_handler_multi_outpins(AspeedINTCState *s,
         /* All source ISR executions are done from a specific bit */
         if (data & BIT(i)) {
             trace_aspeed_intc_all_isr_done_bit(name, inpin_group_idx, i);
-            aspeed_intc_drop_stale_pending(s, inpin_group_idx);
-            if (s->pending[inpin_group_idx] & BIT(i)) {
+            aspeed_intc_drop_stale_pending(s, intc_irq);
+            if (s->pending[route][inpin_group_idx] & BIT(i)) {
                 /*
                  * Handle pending source interrupt.
                  * Notify firmware which source interrupt is pending
                  * by setting the status bit.
                  */
                 s->regs[reg] |= BIT(i);
-                s->pending[inpin_group_idx] &= ~BIT(i);
+                s->pending[route][inpin_group_idx] &= ~BIT(i);
                 trace_aspeed_intc_trigger_irq(name, inpin_group_idx,
                                               outpin_group_idx + i,
                                               s->regs[reg]);
