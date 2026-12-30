@@ -143,6 +143,7 @@ static void gd_ungrab_pointer(GtkDisplayState *s);
 static void gd_grab_keyboard(VirtualConsole *vc, const char *reason);
 static void gd_ungrab_keyboard(GtkDisplayState *s);
 static void gd_rebuild_vc_menu(GtkDisplayState *s);
+static void gd_cursor_define(DisplayChangeListener *dcl, QEMUCursor *c);
 
 /** Utility Functions **/
 
@@ -218,7 +219,12 @@ static void gd_update_cursor(VirtualConsole *vc)
 
     window = gtk_widget_get_window(GTK_WIDGET(vc->gfx.drawing_area));
     if (s->full_screen || qemu_input_is_absolute(vc->gfx.dcl.con) || s->ptr_owner == vc) {
-        gdk_window_set_cursor(window, s->null_cursor);
+        QEMUCursor *c = qemu_console_get_cursor(vc->gfx.dcl.con);
+        if (c) {
+            gd_cursor_define(&vc->gfx.dcl, c);
+        } else {
+            gdk_window_set_cursor(window, s->null_cursor);
+        }
     } else {
         gdk_window_set_cursor(window, NULL);
     }
