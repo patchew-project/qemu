@@ -633,7 +633,7 @@ bool loongarch_cpu_tlb_fill(CPUState *cs, vaddr address, int size,
 {
     CPULoongArchState *env = cpu_env(cs);
     hwaddr physical;
-    int prot;
+    int prot, plv;
     MMUContext context;
     TLBRet ret;
 
@@ -641,8 +641,8 @@ bool loongarch_cpu_tlb_fill(CPUState *cs, vaddr address, int size,
     context.addr = address;
     context.tlb_index = -1;
     ret = get_physical_address(env, &context, access_type, mmu_idx, 0);
-    if (ret == TLBRET_MATCH && context.mmu_index != MMU_DA_IDX
-        && cpu_has_ptw(env)) {
+    plv = mmu_idx_to_plv(context.mmu_index);
+    if (ret == TLBRET_MATCH && plv != MMU_DA_IDX && cpu_has_ptw(env)) {
         bool need_update = true;
 
         if (access_type == MMU_DATA_STORE && pte_dirty(context.pte)) {
@@ -672,6 +672,7 @@ bool loongarch_cpu_tlb_fill(CPUState *cs, vaddr address, int size,
     if (ret == TLBRET_MATCH) {
         physical = context.physical;
         prot = context.prot;
+        plv = mmu_idx_to_plv(context.mmu_index);
 
         /*
          * Loads or instruction fetches must not cache write access to a
@@ -680,7 +681,7 @@ bool loongarch_cpu_tlb_fill(CPUState *cs, vaddr address, int size,
          * Store walks have already handled D, but context.pte may still
          * contain its old value. Direct mappings have no PTE to check.
          */
-        if (cpu_has_ptw(env) && context.mmu_index != MMU_DA_IDX &&
+        if (cpu_has_ptw(env) && plv != MMU_DA_IDX &&
             access_type != MMU_DATA_STORE && !pte_dirty(context.pte)) {
             prot &= ~PAGE_WRITE;
         }
