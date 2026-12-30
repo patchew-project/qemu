@@ -131,6 +131,9 @@ static const int aspeed_soc_ast2700a1_irqmap[] = {
     [ASPEED_DEV_SGPIOM0]   = 194,
     [ASPEED_DEV_SGPIOM1]   = 194,
     [ASPEED_DEV_FMC]       = 195,
+    [ASPEED_DEV_SPI0]      = 195,
+    [ASPEED_DEV_SPI1]      = 195,
+    [ASPEED_DEV_SPI2]      = 195,
     [ASPEED_DEV_WDT]       = 195,
     [ASPEED_DEV_PWM]       = 195,
     [ASPEED_DEV_I3C]       = 195,
@@ -183,6 +186,9 @@ static const int ast2700_gic195_intcmap[] = {
     [ASPEED_DEV_I3C]       = 0,
     [ASPEED_DEV_WDT]       = 16,
     [ASPEED_DEV_FMC]       = 25,
+    [ASPEED_DEV_SPI0]      = 26,
+    [ASPEED_DEV_SPI1]      = 27,
+    [ASPEED_DEV_SPI2]      = 28,
     [ASPEED_DEV_PWM]       = 29,
 };
 
