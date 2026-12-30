@@ -2247,7 +2247,7 @@ void riscv_cpu_do_interrupt(CPUState *cs)
             if (always_storeamo) {
                 cause = promote_load_fault(cause);
             }
-            write_gva = env->two_stage_lookup;
+            write_gva = env->two_stage_lookup || env->virt_enabled;
             tval = env->badaddr;
             if (env->two_stage_indirect_lookup) {
                 /*
@@ -2271,7 +2271,7 @@ void riscv_cpu_do_interrupt(CPUState *cs)
         case RISCV_EXCP_INST_ADDR_MIS:
         case RISCV_EXCP_INST_ACCESS_FAULT:
         case RISCV_EXCP_INST_PAGE_FAULT:
-            write_gva = env->two_stage_lookup;
+            write_gva = env->two_stage_lookup || env->virt_enabled;
             tval = env->badaddr;
             if (env->two_stage_indirect_lookup) {
                 /*

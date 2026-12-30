@@ -212,6 +212,12 @@ tests += {
     'qemu_args': ['-cpu', 'max', qemu_args],
   },
 
+  'test-mstatus-gva-vs-traps.S': {
+    'cflags': cflags + ['-march=rv64gcvh'],
+    'qemu_args': ['-cpu', 'rv64,h=true,c=false,zca=false,zcd=false,zicbom=true',
+                  qemu_args],
+  },
+
   'test-hs-csrs-vs-trap.S': {
     'cflags': cflags,
     'qemu_args': ['-cpu', 'max', qemu_args],
