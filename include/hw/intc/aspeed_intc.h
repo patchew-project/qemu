@@ -25,6 +25,9 @@ OBJECT_DECLARE_TYPE(AspeedINTCState, AspeedINTCClass, ASPEED_INTC)
 
 #define ASPEED_INTC_MAX_INPIN_GROUPS 10
 #define ASPEED_INTC_MAX_OUTPIN_GROUPS 10
+/* INT0 to INT127 */
+#define ASPEED_INTC_MAX_INPINS 128
+#define ASPEED_INTC_MAX_OUTPINS 128
 
 enum {
     ASPEED_INTC_ROUTE_PSP,
@@ -62,6 +65,9 @@ struct AspeedINTCState {
     uint32_t enable[ASPEED_INTC_ROUTE_NUM][ASPEED_INTC_MAX_INPIN_GROUPS];
     uint32_t mask[ASPEED_INTC_ROUTE_NUM][ASPEED_INTC_MAX_INPIN_GROUPS];
     uint32_t pending[ASPEED_INTC_ROUTE_NUM][ASPEED_INTC_MAX_INPIN_GROUPS];
+
+    uint32_t inpin_levels[BITS_TO_U32S(ASPEED_INTC_MAX_INPINS)];
+    qemu_irq output_pins[ASPEED_INTC_ROUTE_NUM][ASPEED_INTC_MAX_OUTPINS];
 };
 
 struct AspeedINTCClass {
@@ -71,12 +77,16 @@ struct AspeedINTCClass {
     uint32_t num_inpin_groups;
     uint32_t num_outpin_groups;
     uint32_t num_routes;
+    uint32_t num_inpins;
+    uint32_t num_outpins;
     uint64_t nr_regs;
     const MemoryRegionOps *reg_ops;
     const AspeedINTCIRQ *irq_table;
     int irq_table_count;
     const char * const *inpin_group_names;
     const char * const *outpin_group_names;
+    const char *inpin_name;
+    const char * const *outpin_names;
     bool has_group_route_regs;
 };
 

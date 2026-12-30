@@ -84,6 +84,7 @@ aspeed_intc_read(const char *s, uint64_t offset, unsigned size, uint32_t value) 
 aspeed_intc_write(const char *s, uint64_t offset, unsigned size, uint32_t data) "%s: To 0x%" PRIx64 " of size %u: 0x%" PRIx32
 aspeed_intc_set_irq(const char *s, int inpin_group_idx, int level) "%s: Set IRQ %d: %d"
 aspeed_intc_route_irq(const char *s, int inpin_group_idx, int line_idx, int route) "%s: Route IRQ %d-%d: %d"
+aspeed_intc_set_irq_no_group(const char *s, int irq, int level, int route) "%s: Set INT %d: %d: %d"
 aspeed_intc_clear_irq(const char *s, int inpin_group_idx, int outpin_group_idx, int level) "%s: Clear IRQ %d-%d: %d"
 aspeed_intc_update_irq(const char *s, int inpin_group_idx, int outpin_group_idx, int level) "%s: Update IRQ: %d-%d: %d"
 aspeed_intc_pending_irq(const char *s, int inpin_group_idx, uint32_t value) "%s: Pending IRQ: %d: 0x%x"

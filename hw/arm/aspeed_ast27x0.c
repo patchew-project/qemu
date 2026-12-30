@@ -287,7 +287,9 @@ static qemu_irq aspeed_soc_ast2700_get_irq(AspeedSoCState *s, int dev)
         }
     }
 
-    return qdev_get_gpio_in(DEVICE(&a->gic), sc->irqmap[dev]);
+    aic = ASPEED_INTC_GET_CLASS(&a->intc[0]);
+    return qdev_get_gpio_in_named(DEVICE(&a->intc[0]), aic->inpin_name,
+                                  sc->irqmap[dev]);
 }
 
 static qemu_irq aspeed_soc_ast2700_get_irq_index(AspeedSoCState *s, int dev,
@@ -762,6 +764,14 @@ static void aspeed_soc_ast2700_realize(DeviceState *dev, Error **errp)
 
     aspeed_mmio_map(s->memory, SYS_BUS_DEVICE(&a->intcioexp[1]), 0,
                     sc->memmap[ASPEED_DEV_IOEXP1_INTCIO]);
+
+    /* INTC -> GIC0 - GIC127 */
+    for (i = 0; i < ic->num_outpins; i++) {
+        irq = qdev_get_gpio_in(DEVICE(&a->gic), i);
+        qdev_connect_gpio_out_named(DEVICE(&a->intc[0]),
+                                    ic->outpin_names[ASPEED_INTC_ROUTE_PSP],
+                                    i, irq);
+    }
 
     /* INTC -> GIC192 - GIC201 */
     for (i = 0; i < ic->num_outpin_groups; i++) {
