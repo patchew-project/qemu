@@ -81,6 +81,14 @@ REG32(TSPINT164_STATUS,     0x244)
 REG32(TSPINT165_EN,         0x250)
 REG32(TSPINT165_STATUS,     0x254)
 
+static const char * const aspeed_intc_outpin_group_names[] = {
+    [ASPEED_INTC_ROUTE_PSP] = "psp-group-out",
+    [ASPEED_INTC_ROUTE_SSP] = "ssp-group-out",
+    [ASPEED_INTC_ROUTE_TSP] = "tsp-group-out",
+};
+QEMU_BUILD_BUG_ON(ARRAY_SIZE(aspeed_intc_outpin_group_names) !=
+                  ASPEED_INTC_ROUTE_NUM);
+
 static const AspeedINTCIRQ *aspeed_intc_get_irq(AspeedINTCClass *aic,
                                                 uint32_t reg)
 {
@@ -748,8 +756,10 @@ static void aspeed_intc_realize(DeviceState *dev, Error **errp)
         }
     }
 
-    for (i = 0; i < aic->num_outpins; i++) {
-        sysbus_init_irq(sbd, &s->output_pins[aic->irq_table[0].route][i]);
+    for (i = 0; i < aic->num_routes; i++) {
+        qdev_init_gpio_out_named(dev, s->output_pins[i],
+                                 aic->outpin_group_names[i],
+                                 aic->num_outpins);
     }
 }
 
@@ -774,6 +784,8 @@ static void aspeed_intc_class_init(ObjectClass *klass, const void *data)
     dc->vmsd = NULL;
 
     aic->reg_ops = &aspeed_intc_ops;
+    aic->outpin_group_names = aspeed_intc_outpin_group_names;
+    aic->num_routes = ARRAY_SIZE(aspeed_intc_outpin_group_names);
 }
 
 static AspeedINTCIRQ aspeed_2700_intc_irqs[ASPEED_INTC_MAX_INPINS] = {

@@ -153,9 +153,12 @@ static void aspeed_soc_ast27x0ssp_realize(DeviceState *dev_soc, Error **errp)
     Aspeed27x0CoprocessorState *a = ASPEED27X0SSP_COPROCESSOR(dev_soc);
     AspeedCoprocessorState *s = ASPEED_COPROCESSOR(dev_soc);
     AspeedCoprocessorClass *sc = ASPEED_COPROCESSOR_GET_CLASS(s);
+    AspeedINTCClass *intc = ASPEED_INTC_GET_CLASS(&a->intc[0]);
+    AspeedINTCClass *intcio = ASPEED_INTC_GET_CLASS(&a->intc[1]);
     DeviceState *armv7m;
     MemoryRegion *mr;
     g_autofree char *sdram_name = NULL;
+    qemu_irq irq;
     int i;
 
     if (!clock_has_source(s->sysclk)) {
@@ -274,9 +277,10 @@ static void aspeed_soc_ast27x0ssp_realize(DeviceState *dev_soc, Error **errp)
     }
     for (i = 0; i < ASPEED_INTC_GET_CLASS(&a->intc[0])->num_outpins; i++) {
         assert(i < ARRAY_SIZE(ast2700_ssp_intcmap));
-        sysbus_connect_irq(SYS_BUS_DEVICE(&a->intc[0]), i,
-                           qdev_get_gpio_in(DEVICE(&a->armv7m),
-                                            ast2700_ssp_intcmap[i].irq));
+        irq = qdev_get_gpio_in(DEVICE(&a->armv7m), ast2700_ssp_intcmap[i].irq);
+        qdev_connect_gpio_out_named(DEVICE(&a->intc[0]),
+                        intc->outpin_group_names[ASPEED_INTC_ROUTE_SSP],
+                        i, irq);
     }
     /* irq source orgates -> INTCIO */
     for (i = 0; i < ASPEED_INTC_GET_CLASS(&a->intc[1])->num_inpins; i++) {
@@ -285,8 +289,10 @@ static void aspeed_soc_ast27x0ssp_realize(DeviceState *dev_soc, Error **errp)
     }
     /* INTCIO -> INTC */
     for (i = 0; i < ASPEED_INTC_GET_CLASS(&a->intc[1])->num_outpins; i++) {
-        sysbus_connect_irq(SYS_BUS_DEVICE(&a->intc[1]), i,
-                        qdev_get_gpio_in(DEVICE(&a->intc[0].orgates[0]), i));
+        irq = qdev_get_gpio_in(DEVICE(&a->intc[0].orgates[0]), i);
+        qdev_connect_gpio_out_named(DEVICE(&a->intc[1]),
+                        intcio->outpin_group_names[ASPEED_INTC_ROUTE_SSP],
+                        i, irq);
     }
 
     /* UART */

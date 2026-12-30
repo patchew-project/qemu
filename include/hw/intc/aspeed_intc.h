@@ -63,10 +63,12 @@ struct AspeedINTCClass {
     uint32_t num_lines;
     uint32_t num_inpins;
     uint32_t num_outpins;
+    uint32_t num_routes;
     uint64_t nr_regs;
     const MemoryRegionOps *reg_ops;
     const AspeedINTCIRQ *irq_table;
     int irq_table_count;
+    const char * const *outpin_group_names;
 };
 
 #endif /* ASPEED_INTC_H */

@@ -695,6 +695,7 @@ static void aspeed_soc_ast2700_realize(DeviceState *dev, Error **errp)
     AspeedINTCClass *ic = ASPEED_INTC_GET_CLASS(&a->intc[0]);
     AspeedINTCClass *icio = ASPEED_INTC_GET_CLASS(&a->intc[1]);
     g_autofree char *name = NULL;
+    const char *outpin_name;
     qemu_irq irq;
     int uart;
 
@@ -768,9 +769,10 @@ static void aspeed_soc_ast2700_realize(DeviceState *dev, Error **errp)
 
     /* INTC -> GIC192 - GIC201 */
     for (i = 0; i < ic->num_outpins; i++) {
-        sysbus_connect_irq(SYS_BUS_DEVICE(&a->intc[0]), i,
-                           qdev_get_gpio_in(DEVICE(&a->gic),
-                                            ast2700_gic_intcmap[i].irq));
+        irq = qdev_get_gpio_in(DEVICE(&a->gic), ast2700_gic_intcmap[i].irq);
+        qdev_connect_gpio_out_named(DEVICE(&a->intc[0]),
+                        ic->outpin_group_names[ASPEED_INTC_ROUTE_PSP],
+                        i, irq);
     }
 
     /* irq source -> orgates -> INTCIO */
@@ -781,8 +783,10 @@ static void aspeed_soc_ast2700_realize(DeviceState *dev, Error **errp)
 
     /* INTCIO -> INTC */
     for (i = 0; i < icio->num_outpins; i++) {
-        sysbus_connect_irq(SYS_BUS_DEVICE(&a->intc[1]), i,
-                           qdev_get_gpio_in(DEVICE(&a->intc[0].orgates[0]), i));
+        irq = qdev_get_gpio_in(DEVICE(&a->intc[0].orgates[0]), i);
+        qdev_connect_gpio_out_named(DEVICE(&a->intc[1]),
+                        icio->outpin_group_names[ASPEED_INTC_ROUTE_PSP],
+                        i, irq);
     }
 
     /* SRAM */
@@ -1096,10 +1100,11 @@ static void aspeed_soc_ast2700_realize(DeviceState *dev, Error **errp)
         }
 
         /* INTC_IOEXP output[i] -> INTC0.orgate[0].input[i] */
+        outpin_name = icio->outpin_group_names[ASPEED_INTC_ROUTE_PSP];
         for (int j = 0; j < icio->num_outpins; j++) {
             irq = qdev_get_gpio_in(DEVICE(&a->intc[0].orgates[0]), j);
-            sysbus_connect_irq(SYS_BUS_DEVICE(&a->intcioexp[i]), j,
-                               irq);
+            qdev_connect_gpio_out_named(DEVICE(&a->intcioexp[i]), outpin_name,
+                                        j, irq);
         }
 
         /* ADC */
