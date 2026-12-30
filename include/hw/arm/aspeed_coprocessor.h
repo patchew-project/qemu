@@ -37,7 +37,6 @@ struct AspeedCoprocessorClass {
     const char * const *valid_cpu_types;
     const hwaddr *memmap;
     const UnimplementedDeviceConfig *unimp_devs;
-    const int *irqmap;
 };
 
 struct Aspeed27x0CoprocessorState {
