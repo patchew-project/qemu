@@ -75,6 +75,13 @@ tests += {
 }
 
 tests += {
+  'test-zcmp-uxl32.S': {
+    'cflags': cflags,
+    'qemu_args': ['-cpu', 'rv64,zcmp=true,d=false,zcd=false', qemu_args],
+  }
+}
+
+tests += {
   'test-sdext-sigill.S': {
     'cflags': cflags + ['-march=rv64gcv'],
     'qemu_args': ['-cpu', 'rv64,sdtrig=true,sdext=true', qemu_args],
