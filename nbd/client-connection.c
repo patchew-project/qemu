@@ -62,6 +62,12 @@ struct NBDClientConnection {
      */
     Error *err;
 
+    /*
+     * Count of context detaches whose old context has not yet run what was
+     * pending in it. Accessed with atomic ops.
+     */
+    unsigned int detaches_in_flight;
+
     /* All further fields are accessed only under mutex */
     bool running; /* thread is running now */
     bool detached; /* thread is detached and should cleanup the state */
@@ -313,6 +319,10 @@ void nbd_client_connection_release(NBDClientConnection *conn)
         return;
     }
 
+    /* Stop callbacks and wait for those still pending in any context */
+    nbd_client_connection_detach_aio_context(conn);
+    AIO_WAIT_WHILE_UNLOCKED(NULL, qatomic_read(&conn->detaches_in_flight) > 0);
+
     WITH_QEMU_LOCK_GUARD(&conn->mutex) {
         assert(!conn->detached);
         if (conn->running) {
@@ -339,9 +349,22 @@ void nbd_client_connection_attach_aio_context(NBDClientConnection *conn,
     }
 }
 
+static void dec_and_kick_bh(void *opaque)
+{
+    unsigned int *v = opaque;
+
+    qatomic_dec(v);
+    aio_wait_kick();
+}
+
 void nbd_client_connection_detach_aio_context(NBDClientConnection *conn)
 {
     WITH_QEMU_LOCK_GUARD(&conn->mutex) {
+        /* Complete the detach in the old context, after pending callbacks */
+        qatomic_inc(&conn->detaches_in_flight);
+        aio_bh_schedule_oneshot(conn->ctx, dec_and_kick_bh,
+                                &conn->detaches_in_flight);
+
         conn->ctx = NULL;
     }
 }
