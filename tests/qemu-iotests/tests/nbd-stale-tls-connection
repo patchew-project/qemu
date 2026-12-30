@@ -1,0 +1,208 @@
+#!/usr/bin/env python3
+# group: rw quick
+#
+# Test the NBD client stale TLS-backed channel discard
+#
+# Copyright (C) 2026 OVHcloud
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+import atexit
+import os
+import shutil
+import socket
+import ssl
+import struct
+import subprocess
+import threading
+import time
+
+import iotests
+
+
+iotests.script_initialize(supported_fmts=['qcow2'])
+if shutil.which('openssl') is None:
+    iotests.notrun('openssl not found')
+nbd_sock = iotests.file_path('nbd-sock', base_dir=iotests.sock_dir)
+disk = iotests.file_path('disk')
+iotests.qemu_img_create('-f', iotests.imgfmt, disk, '1M')
+volume_size = 1 * 1024 * 1024
+
+tls_dir = os.path.join(iotests.test_dir, 'tls')
+os.mkdir(tls_dir)
+# fixed key with certificates generated at each run
+KEY = """-----BEGIN PRIVATE KEY-----
+MC4CAQAwBQYDK2VwBCIEIJCvGQw5KXFRjE0qzvZMKv0lpCatSL392cvg7JrmoQRO
+-----END PRIVATE KEY-----
+"""
+with open(os.path.join(tls_dir, 'server-key.pem'), 'w', encoding='ascii') as f:
+    f.write(KEY)
+atexit.register(shutil.rmtree, tls_dir, True)
+
+
+def openssl_req(*args):
+    common = ['openssl',
+              'req', '-x509',
+              '-key', 'server-key.pem',
+              '-days', '1']
+    cmd = common + list(args)
+    subprocess.run(cmd, check=True, cwd=tls_dir,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+openssl_req('-subj', '/CN=ca',
+            '-out', 'ca-cert.pem')
+openssl_req('-CA', 'ca-cert.pem',
+            '-CAkey', 'server-key.pem',
+            '-subj', '/CN=localhost',
+            '-addext', 'basicConstraints=CA:FALSE',
+            '-out', 'server-cert.pem')
+tls_object = (
+    f'tls-creds-x509,id=tls0,endpoint=server,dir={tls_dir},verify-peer=off'
+)
+
+
+def recv_exact(conn, length):
+    buff = b''
+    while len(buff) < length:
+        chunk = conn.recv(length - len(buff))
+        if not chunk:
+            raise ConnectionError("Failed to read")
+        buff += chunk
+    return buff
+
+
+class MockTLSNBDServer:
+    NBD_INIT_MAGIC = 0x4e42444d41474943  # "NBDMAGIC"
+    NBD_OPTS_MAGIC = 0x49484156454f5054  # "IHAVEOPT"
+    NBD_REP_MAGIC = 0x0003e889045565a9
+    NBD_FLAG_FIXED_NEWSTYLE = 1
+    NBD_FLAG_NO_ZEROES = 2
+    NBD_OPT_STARTTLS = 5
+    NBD_OPT_GO = 7
+    NBD_REP_ACK = 1
+    NBD_REP_INFO = 3
+    NBD_REP_ERR_UNSUP = 0x80000001  # (1 << 31) | 1
+    NBD_INFO_EXPORT = 0
+    NBD_FLAG_HAS_FLAGS = 1
+
+    def __init__(self):
+        self._thread = threading.Thread(target=self.run)
+        self._close = threading.Event()
+        self._sock = socket.socket(socket.AF_UNIX)
+        self._ssl_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        self._ssl_ctx.load_cert_chain(os.path.join(tls_dir, 'server-cert.pem'),
+                                      os.path.join(tls_dir, 'server-key.pem'))
+
+    def __enter__(self):
+        if os.path.exists(nbd_sock):
+            os.remove(nbd_sock)
+        self._sock.bind(nbd_sock)
+        self._sock.listen(1)
+        self._thread.start()
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        self._close.set()
+        self._thread.join()
+        os.remove(nbd_sock)
+
+    @staticmethod
+    def send_reply(conn, opt, resp, data=b''):
+        conn.sendall(struct.pack(
+            '>QIII', MockTLSNBDServer.NBD_REP_MAGIC,
+            opt, resp, len(data)) + data)
+
+    def run(self):
+        conn, _ = self._sock.accept()
+        conn.sendall(struct.pack(
+            '>QQH', self.NBD_INIT_MAGIC, self.NBD_OPTS_MAGIC,
+            self.NBD_FLAG_FIXED_NEWSTYLE | self.NBD_FLAG_NO_ZEROES))
+        recv_exact(conn, 4)
+        while True:
+            _, opt, length = struct.unpack('>QII', recv_exact(conn, 16))
+            recv_exact(conn, length)
+
+            if opt == self.NBD_OPT_STARTTLS:
+                self.send_reply(conn, opt, self.NBD_REP_ACK)
+                conn = self._ssl_ctx.wrap_socket(conn, server_side=True)
+            elif opt == self.NBD_OPT_GO:
+                data = struct.pack(
+                    '>HQH', self.NBD_INFO_EXPORT,
+                    volume_size, self.NBD_FLAG_HAS_FLAGS)
+                self.send_reply(conn, opt, self.NBD_REP_INFO, data)
+                self.send_reply(conn, opt, self.NBD_REP_ACK)
+                break
+            else:
+                self.send_reply(conn, opt, self.NBD_REP_ERR_UNSUP)
+
+        conn.setblocking(False)  # don't wait for the peer's close_notify
+        self._close.wait()
+        try:
+            conn.unwrap()
+        except ssl.SSLWantReadError:
+            # a parked channel does not reply
+            pass
+        conn.close()
+        self._sock.close()
+
+
+def wait_for_connector_state(virtm, node_name, state):
+    with iotests.Timeout(30, f"connect-thread did not reach '{state}' state"):
+        while True:
+            client = virtm.qmp('x-debug-query-nbd-client', node_name=node_name)
+            if client['return'].get('connector', {}).get('state') == state:
+                return
+            time.sleep(0.1)
+
+
+with iotests.VM() as vm:
+    vm.add_object(f"tls-creds-x509,id=tls0,endpoint=client,dir={tls_dir}")
+    vm.launch()
+
+    with iotests.qemu_nbd_popen('-k', nbd_sock,
+                                '-f', iotests.imgfmt,
+                                '--object', tls_object,
+                                '--tls-creds', 'tls0',
+                                disk):
+        vm.cmd('blockdev-add', {
+            'driver': 'nbd',
+            'node-name': 'nbd0',
+            'server': {'type': 'unix', 'path': nbd_sock},
+            'tls-creds': 'tls0',
+            'tls-hostname': 'localhost',
+        })
+        iotests.log('=== NBD Device connected ===')
+        iotests.log(
+            vm.qmp('x-qemu-io', device='nbd0', command='write -P 0x5a 0 64k'))
+
+    iotests.log('=== NBD server down. Detect the break and start the connect '
+                'thread ===')
+    # client was in CONNECTED state a new operation updates to CONNECTING
+    iotests.log(
+        vm.qmp('x-qemu-io', device='nbd0', command='write -P 0x5a 0 64k'))
+
+    with MockTLSNBDServer():
+        iotests.log('=== Mock NBD server up ===')
+        # in CONNECTING, the operation starts the connect thread
+        iotests.log(
+            vm.qmp('x-qemu-io', device='nbd0', command='write -P 0x5a 0 64k'))
+        # wait for the connect thread to get a new channel and stop
+        wait_for_connector_state(vm, 'nbd0', 'parked')
+
+    iotests.log('=== Mock NBD server down. `close_notify` sent ===')
+    wait_for_connector_state(vm, 'nbd0', 'idle')
+
+    # reconnect qemu nbd
+    with iotests.qemu_nbd_popen('-k', nbd_sock,
+                                '-f', iotests.imgfmt,
+                                '--object', tls_object,
+                                '--tls-creds', 'tls0',
+                                disk):
+        iotests.log('=== NBD server up ===')
+        iotests.log(
+            vm.qmp('x-qemu-io', device='nbd0', command='write -P 0x5a 0 64k'))
+        wait_for_connector_state(vm, 'nbd0', 'parked')
+        # next operation succeeds
+        iotests.log(
+            vm.qmp('x-qemu-io', device='nbd0', command='write -P 0x5a 0 64k'))
