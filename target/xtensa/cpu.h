@@ -410,6 +410,11 @@ enum {
 
 typedef struct XtensaOpcodeOps {
     const void *name;
+    /*
+     * How opcode operands are used by the translator:
+     * 'i', 'o', 'm' or '_' if unused
+     */
+    const char *prototype;
     XtensaOpcodeOp translate;
     XtensaOpcodeUintTest test_exceptions;
     XtensaOpcodeUintTest test_overflow;
@@ -426,6 +431,7 @@ typedef struct XtensaOpcodeTranslators {
 extern const XtensaOpcodeTranslators xtensa_core_opcodes;
 extern const XtensaOpcodeTranslators xtensa_fpu2000_opcodes;
 extern const XtensaOpcodeTranslators xtensa_fpu_opcodes;
+extern const XtensaOpcodeOps xtensa_ill_args;
 
 typedef struct XtensaConfig {
     const char *name;

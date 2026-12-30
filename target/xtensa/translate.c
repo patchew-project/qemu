@@ -2700,6 +2700,20 @@ gen_translate_xsr(windowstart)
 
 #undef gen_translate_xsr
 
+static uint32_t test_exceptions_args_mismatch(DisasContext *dc,
+                                              const OpcodeArg arg[],
+                                              const uint32_t par[])
+{
+    qemu_log_mask(LOG_GUEST_ERROR,
+                  "Opcode register operands don't match translator expectations (pc = %08x)\n",
+                  dc->pc);
+    return XTENSA_OP_ILL;
+}
+
+const XtensaOpcodeOps xtensa_ill_args = {
+    .test_exceptions = test_exceptions_args_mismatch,
+};
+
 static const XtensaOpcodeOps core_ops[] = {
     {
         .name = "abs",
@@ -3650,6 +3664,7 @@ static const XtensaOpcodeOps core_ops[] = {
         .op_flags = XTENSA_OP_DIVIDE_BY_ZERO,
     }, {
         .name = "rer",
+        .prototype = "oi",
         .translate = translate_rer,
         .op_flags = XTENSA_OP_PRIVILEGED,
     }, {
@@ -4622,6 +4637,7 @@ static const XtensaOpcodeOps core_ops[] = {
         .op_flags = XTENSA_OP_PRIVILEGED | XTENSA_OP_EXIT_TB_M1,
     }, {
         .name = "wer",
+        .prototype = "ii",
         .translate = translate_wer,
         .op_flags = XTENSA_OP_PRIVILEGED,
     }, {
