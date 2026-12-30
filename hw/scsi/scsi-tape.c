@@ -100,6 +100,13 @@ struct SCSITapeState {
     /* A medium is present and the drive is loaded. */
     bool loaded;
 
+    /* Mode parameters that MODE SELECT can change. */
+    uint8_t dev_cfg_flags;      /* device configuration page, byte 8 */
+    uint8_t dev_cfg_eod_flags;  /* device configuration page, byte 10 */
+    uint8_t dev_cfg_sel_comp;   /* device configuration page, byte 14 */
+    bool compression;           /* DCE, data compression pages */
+    bool buffered_mode;         /* BUF, mode parameter header */
+
     char *vendor;
     char *product;
     char *ver;
@@ -991,6 +998,135 @@ static void scsi_tape_erase(SCSITapeReq *r, uint8_t *cdb)
     }
 }
 
+/* Mode pages */
+
+#define TAPE_MODE_PAGE_DISCONNECT               0x02
+#define TAPE_MODE_PAGE_DATA_COMPRESSION         0x0f
+#define TAPE_MODE_PAGE_DEVICE_CONFIG            0x10
+/* The C1537A reports a second data compression page at 0x11. */
+#define TAPE_MODE_PAGE_DATA_COMPRESSION_ALT     0x11
+
+#define TAPE_DENSITY_DDS3               0x25
+#define TAPE_COMPRESSION_DCLZ           0x00000020
+#define TAPE_WRITE_BUFFER_FULL_RATIO    0x50    /* 80 % */
+#define TAPE_READ_BUFFER_EMPTY_RATIO    0x14    /* 20 % */
+#define TAPE_MODE_HDR_BUF               0x10    /* device-specific byte */
+#define TAPE_MODE_HDR_WP                0x80    /* device-specific byte */
+
+static const uint8_t scsi_tape_mode_pages[] = {
+    TAPE_MODE_PAGE_DISCONNECT,
+    TAPE_MODE_PAGE_DATA_COMPRESSION,
+    TAPE_MODE_PAGE_DEVICE_CONFIG,
+    TAPE_MODE_PAGE_DATA_COMPRESSION_ALT,
+    MODE_PAGE_FAULT_FAIL,
+};
+
+/* Build one mode page at @p; returns its length, 0 if not supported. */
+static int scsi_tape_mode_page(SCSITapeState *s, uint8_t page, uint8_t *p)
+{
+    switch (page) {
+    case TAPE_MODE_PAGE_DISCONNECT:
+        memset(p, 0, 16);
+        p[0] = page;
+        p[1] = 14;
+        p[2] = TAPE_WRITE_BUFFER_FULL_RATIO;
+        p[3] = TAPE_READ_BUFFER_EMPTY_RATIO;
+        return 16;
+    case TAPE_MODE_PAGE_DATA_COMPRESSION:
+    case TAPE_MODE_PAGE_DATA_COMPRESSION_ALT:
+        memset(p, 0, 16);
+        p[0] = page;
+        p[1] = 14;
+        p[2] = (s->compression ? 0x80 : 0) | 0x40;  /* DCE, DCC */
+        p[3] = 0x80;                                /* DDE */
+        stl_be_p(&p[4], TAPE_COMPRESSION_DCLZ);     /* compression alg. */
+        return 16;
+    case TAPE_MODE_PAGE_DEVICE_CONFIG:
+        memset(p, 0, 16);
+        p[0] = page;
+        p[1] = 14;
+        p[4] = TAPE_WRITE_BUFFER_FULL_RATIO;
+        p[5] = TAPE_READ_BUFFER_EMPTY_RATIO;
+        stw_be_p(&p[6], 1);                         /* write delay time */
+        p[8] = s->dev_cfg_flags;
+        p[10] = s->dev_cfg_eod_flags;
+        p[14] = s->dev_cfg_sel_comp;
+        return 16;
+    case MODE_PAGE_FAULT_FAIL:
+        /* Informational exceptions control: EWASC, LOGERR, MRIE 5 */
+        memset(p, 0, 12);
+        p[0] = page;
+        p[1] = 10;
+        p[2] = 0x21;
+        p[3] = 0x05;
+        return 12;
+    default:
+        return 0;
+    }
+}
+
+/*
+ * MODE SENSE(6) and (10).  Current values are returned for any page
+ * control value.  Page code 0 returns the header and block descriptor
+ * only.
+ */
+static int scsi_tape_emulate_mode_sense(SCSITapeReq *r, uint8_t *outbuf,
+                                        bool ten)
+{
+    SCSITapeState *s = SCSI_TAPE(r->req.dev);
+    uint8_t *cdb = r->req.cmd.buf;
+    bool dbd = cdb[1] & 0x08;
+    uint8_t page = cdb[2] & 0x3f;
+    int len = ten ? 8 : 4;
+    int bd_len = 0;
+    uint8_t dsp;
+    int i, n;
+
+    if (!dbd) {
+        uint8_t *bd = &outbuf[len];
+
+        memset(bd, 0, 8);
+        bd[0] = TAPE_DENSITY_DDS3;
+        bd[5] = s->block_size >> 16;
+        bd[6] = s->block_size >> 8;
+        bd[7] = s->block_size;
+        bd_len = 8;
+        len += 8;
+    }
+
+    if (page == MODE_PAGE_ALLS) {
+        for (i = 0; i < ARRAY_SIZE(scsi_tape_mode_pages); i++) {
+            len += scsi_tape_mode_page(s, scsi_tape_mode_pages[i],
+                                       &outbuf[len]);
+        }
+    } else if (page != 0) {
+        n = scsi_tape_mode_page(s, page, &outbuf[len]);
+        if (!n) {
+            scsi_tape_check_condition(r, SENSE_CODE(INVALID_FIELD));
+            return -1;
+        }
+        len += n;
+    }
+
+    dsp = (blk_is_writable(s->qdev.conf.blk) ? 0 : TAPE_MODE_HDR_WP) |
+          (s->buffered_mode ? TAPE_MODE_HDR_BUF : 0);
+    if (ten) {
+        stw_be_p(&outbuf[0], len - 2);
+        outbuf[2] = 0;              /* medium type */
+        outbuf[3] = dsp;
+        outbuf[4] = 0;
+        outbuf[5] = 0;
+        stw_be_p(&outbuf[6], bd_len);
+    } else {
+        outbuf[0] = len - 1;
+        outbuf[1] = 0;              /* medium type */
+        outbuf[2] = dsp;
+        outbuf[3] = bd_len;
+    }
+    trace_scsi_tape_mode_sense(s->qdev.id, ten, page, dbd, len);
+    return len;
+}
+
 static int scsi_tape_emulate_inquiry(SCSITapeReq *r, uint8_t *outbuf)
 {
     SCSITapeState *s = SCSI_TAPE(r->req.dev);
@@ -1056,6 +1192,8 @@ static bool scsi_tape_cmd_needs_no_medium(uint8_t opcode)
     switch (opcode) {
     case INQUIRY:
     case REQUEST_SENSE:
+    case MODE_SENSE:
+    case MODE_SENSE_10:
         return true;
     default:
         return false;
@@ -1137,6 +1275,12 @@ static int32_t scsi_tape_send_command(SCSIRequest *req, uint8_t *buf)
 
     case ERASE:
         scsi_tape_erase(r, buf);
+        break;
+
+    case MODE_SENSE:
+    case MODE_SENSE_10:
+        buflen = scsi_tape_emulate_mode_sense(r, outbuf,
+                                              buf[0] == MODE_SENSE_10);
         break;
 
     default:
@@ -1262,6 +1406,16 @@ static void scsi_tape_realize(SCSIDevice *dev, Error **errp)
     if (s->loaded) {
         scsi_tape_refresh_exact_length(s);
     }
+
+    /*
+     * Power-on mode parameters: REW set; EOD defined 001, EEG and SEW
+     * set; DCLZ selected but compression (DCE) off; buffered mode.
+     */
+    s->dev_cfg_flags = 0x01;
+    s->dev_cfg_eod_flags = 0x38;
+    s->dev_cfg_sel_comp = 0x01;
+    s->compression = false;
+    s->buffered_mode = true;
 }
 
 static const Property scsi_tape_properties[] = {
