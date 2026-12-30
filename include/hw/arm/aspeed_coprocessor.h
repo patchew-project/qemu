@@ -19,11 +19,7 @@ struct AspeedCoprocessorState {
     MemoryRegion sdram;
     MemoryRegion *sram;
     MemoryRegion sram_alias;
-    MemoryRegion uart_alias;
     Clock *sysclk;
-
-    SerialMM *uart;
-    int uart_dev;
 };
 
 #define TYPE_ASPEED_COPROCESSOR "aspeed-coprocessor"
