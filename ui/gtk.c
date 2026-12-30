@@ -2511,7 +2511,18 @@ add_gfx_console(GtkDisplayState *s, QemuConsole *con)
     gtk_widget_set_can_focus(vc->gfx.drawing_area, TRUE);
 
     vc->type = GD_VC_GFX;
-    vc->tab_item = vc->gfx.drawing_area;
+    if (!gtk_widget_get_has_window(vc->gfx.drawing_area)) {
+        /*
+         * Widgets without their own GdkWindow (such as GtkGLArea) share the
+         * parent window, so setting the cursor on them would affect the whole
+         * toplevel window. Wrap them in a GtkEventBox to give them a dedicated
+         * GdkWindow.
+         */
+        vc->tab_item = gtk_event_box_new();
+        gtk_container_add(GTK_CONTAINER(vc->tab_item), vc->gfx.drawing_area);
+    } else {
+        vc->tab_item = vc->gfx.drawing_area;
+    }
     vc->focus = vc->gfx.drawing_area;
     gtk_notebook_append_page(GTK_NOTEBOOK(s->notebook),
                              vc->tab_item, gtk_label_new(vc->label));
