@@ -55,6 +55,7 @@ static const hwaddr aspeed_ast1700_io_memmap[] = {
 /* INTCIO input pin number of each device */
 static const int aspeed_ast1700_irqmap[] = {
     [ASPEED_AST1700_DEV_I2C]       =  0,  /* 0 - 15 */
+    [ASPEED_AST1700_DEV_ADC]       =  24,
     [ASPEED_AST1700_DEV_I3C]       =  32, /* 32 - 47 */
 };
 
@@ -62,6 +63,11 @@ static const UnimplementedDeviceConfig aspeed_ast1700_unimp_devs[] = {
     { "ioexp-i3c", "ioexp-i3c", 0x00C20000, 0x00010000, -1000 },
     { }
 };
+
+static qemu_irq aspeed_ast1700_get_irq(AspeedAST1700SoCState *s, int dev)
+{
+    return qdev_get_gpio_in(DEVICE(&s->intcio), aspeed_ast1700_irqmap[dev]);
+}
 
 static void aspeed_ast1700_realize(DeviceState *dev, Error **errp)
 {
@@ -129,6 +135,8 @@ static void aspeed_ast1700_realize(DeviceState *dev, Error **errp)
     memory_region_add_subregion(&s->iomem,
                         aspeed_ast1700_io_memmap[ASPEED_AST1700_DEV_ADC],
                         sysbus_mmio_get_region(SYS_BUS_DEVICE(&s->adc), 0));
+    sysbus_connect_irq(SYS_BUS_DEVICE(&s->adc), 0,
+                       aspeed_ast1700_get_irq(s, ASPEED_AST1700_DEV_ADC));
 
     /* SCUIO */
     qdev_prop_set_uint32(DEVICE(&s->scuio), "silicon-rev",
