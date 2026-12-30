@@ -61,7 +61,7 @@ static uint64_t qvirtio_scsi_alloc(QVirtioSCSIQueues *vs, size_t alloc_size,
 
 static uint8_t virtio_scsi_do_command(QVirtioSCSIQueues *vs,
                                       const uint8_t *cdb,
-                                      const uint8_t *data_in,
+                                      uint8_t *data_in,
                                       size_t data_in_len,
                                       uint8_t *data_out, size_t data_out_len,
                                       struct virtio_scsi_cmd_resp *resp_out)
@@ -110,6 +110,9 @@ static uint8_t virtio_scsi_do_command(QVirtioSCSIQueues *vs,
     if (resp_out) {
         memread(resp_addr, resp_out, sizeof(*resp_out));
     }
+    if (data_in_len) {
+        memread(data_in_addr, data_in, data_in_len);
+    }
 
     guest_free(alloc, req_addr);
     guest_free(alloc, resp_addr);
@@ -118,11 +121,9 @@ static uint8_t virtio_scsi_do_command(QVirtioSCSIQueues *vs,
     return response;
 }
 
-static QVirtioSCSIQueues *qvirtio_scsi_init(QVirtioDevice *dev)
+static QVirtioSCSIQueues *qvirtio_scsi_init_queues(QVirtioDevice *dev)
 {
     QVirtioSCSIQueues *vs;
-    const uint8_t test_unit_ready_cdb[VIRTIO_SCSI_CDB_SIZE] = {};
-    struct virtio_scsi_cmd_resp resp;
     uint64_t features;
     int i;
 
@@ -142,6 +143,14 @@ static QVirtioSCSIQueues *qvirtio_scsi_init(QVirtioDevice *dev)
     }
 
     qvirtio_set_driver_ok(dev);
+    return vs;
+}
+
+static QVirtioSCSIQueues *qvirtio_scsi_init(QVirtioDevice *dev)
+{
+    QVirtioSCSIQueues *vs = qvirtio_scsi_init_queues(dev);
+    const uint8_t test_unit_ready_cdb[VIRTIO_SCSI_CDB_SIZE] = {};
+    struct virtio_scsi_cmd_resp resp;
 
     /* Clear the POWER ON OCCURRED unit attention */
     g_assert_cmpint(virtio_scsi_do_command(vs, test_unit_ready_cdb,
