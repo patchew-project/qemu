@@ -10,7 +10,6 @@
 
 #include "hw/core/sysbus.h"
 #include "qom/object.h"
-#include "hw/core/or-irq.h"
 
 #define TYPE_ASPEED_INTC "aspeed.intc"
 #define TYPE_ASPEED_2700_INTC TYPE_ASPEED_INTC "-ast2700"
@@ -43,13 +42,20 @@ typedef struct AspeedINTCIRQ {
     int route;
 } AspeedINTCIRQ;
 
+/* A group of input pins. Each interrupt has its own pin. */
+typedef struct AspeedINTCInpinGroup {
+    AspeedINTCState *intc;
+    int inpin_group_idx;
+    uint32_t levels;
+} AspeedINTCInpinGroup;
+
 struct AspeedINTCState {
     SysBusDevice parent_obj;
 
     MemoryRegion iomem;
 
     uint32_t *regs;
-    OrIRQState orgates[ASPEED_INTC_MAX_INPIN_GROUPS];
+    AspeedINTCInpinGroup inpin_groups[ASPEED_INTC_MAX_INPIN_GROUPS];
     qemu_irq outpin_groups[ASPEED_INTC_ROUTE_NUM]
                           [ASPEED_INTC_MAX_OUTPIN_GROUPS];
 
@@ -69,6 +75,7 @@ struct AspeedINTCClass {
     const MemoryRegionOps *reg_ops;
     const AspeedINTCIRQ *irq_table;
     int irq_table_count;
+    const char * const *inpin_group_names;
     const char * const *outpin_group_names;
 };
 

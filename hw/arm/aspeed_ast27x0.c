@@ -242,7 +242,7 @@ static const int ast2700_gic201_intcmap[] = {
 struct gic_intc_irq_info {
     int irq;
     int intc_idx;
-    int orgate_idx;
+    int inpin_group_idx;
     const int *ptr;
 };
 
@@ -271,17 +271,19 @@ static qemu_irq aspeed_soc_ast2700_get_irq(AspeedSoCState *s, int dev)
 {
     Aspeed27x0SoCState *a = ASPEED27X0_SOC(s);
     AspeedSoCClass *sc = ASPEED_SOC_GET_CLASS(s);
-    int or_idx;
+    AspeedINTCClass *aic;
+    int inpin_idx;
     int idx;
     int i;
 
     for (i = 0; i < ARRAY_SIZE(ast2700_gic_intcmap); i++) {
         if (sc->irqmap[dev] == ast2700_gic_intcmap[i].irq) {
             assert(ast2700_gic_intcmap[i].ptr);
-            or_idx = ast2700_gic_intcmap[i].orgate_idx;
             idx = ast2700_gic_intcmap[i].intc_idx;
-            return qdev_get_gpio_in(DEVICE(&a->intc[idx].orgates[or_idx]),
-                                    ast2700_gic_intcmap[i].ptr[dev]);
+            aic = ASPEED_INTC_GET_CLASS(&a->intc[idx]);
+            inpin_idx = ast2700_gic_intcmap[i].inpin_group_idx * aic->num_lines;
+            inpin_idx += ast2700_gic_intcmap[i].ptr[dev];
+            return qdev_get_gpio_in(DEVICE(&a->intc[idx]), inpin_idx);
         }
     }
 
@@ -293,31 +295,31 @@ static qemu_irq aspeed_soc_ast2700_get_irq_index(AspeedSoCState *s, int dev,
 {
     Aspeed27x0SoCState *a = ASPEED27X0_SOC(s);
     AspeedSoCClass *sc = ASPEED_SOC_GET_CLASS(s);
-    int or_idx;
+    AspeedINTCClass *aic;
+    AspeedINTCState *intc;
+    int inpin_idx;
     int idx;
     int i;
-    OrIRQState *porgates;
 
     for (i = 0; i < ARRAY_SIZE(ast2700_gic_intcmap); i++) {
         if (sc->irqmap[dev] == ast2700_gic_intcmap[i].irq) {
             assert(ast2700_gic_intcmap[i].ptr);
-            or_idx = ast2700_gic_intcmap[i].orgate_idx;
             idx = ast2700_gic_intcmap[i].intc_idx;
             if (idx < ASPEED_INTC_NUM) {
-                porgates = &a->intc[idx].orgates[or_idx];
-                return qdev_get_gpio_in(DEVICE(porgates),
-                                    ast2700_gic_intcmap[i].ptr[dev] + index);
+                intc = &a->intc[idx];
             } else {
                 idx -= ASPEED_INTC_NUM;
-                porgates = &a->intcioexp[idx].orgates[or_idx];
-                return qdev_get_gpio_in(DEVICE(porgates),
-                                    ast2700_gic_intcmap[i].ptr[dev] + index);
+                intc = &a->intcioexp[idx];
             }
+            aic = ASPEED_INTC_GET_CLASS(intc);
+            inpin_idx = ast2700_gic_intcmap[i].inpin_group_idx * aic->num_lines;
+            inpin_idx += ast2700_gic_intcmap[i].ptr[dev] + index;
+            return qdev_get_gpio_in(DEVICE(intc), inpin_idx);
         }
     }
 
     /*
-     * Invalid OR gate index, device IRQ should be between 192 to 201.
+     * Invalid input pin index, device IRQ should be between 192 to 201.
      */
     g_assert_not_reached();
 }
@@ -761,12 +763,6 @@ static void aspeed_soc_ast2700_realize(DeviceState *dev, Error **errp)
     aspeed_mmio_map(s->memory, SYS_BUS_DEVICE(&a->intcioexp[1]), 0,
                     sc->memmap[ASPEED_DEV_IOEXP1_INTCIO]);
 
-    /* irq sources -> orgates -> INTC */
-    for (i = 0; i < ic->num_inpin_groups; i++) {
-        qdev_connect_gpio_out(DEVICE(&a->intc[0].orgates[i]), 0,
-                              qdev_get_gpio_in(DEVICE(&a->intc[0]), i));
-    }
-
     /* INTC -> GIC192 - GIC201 */
     for (i = 0; i < ic->num_outpin_groups; i++) {
         irq = qdev_get_gpio_in(DEVICE(&a->gic), ast2700_gic_intcmap[i].irq);
@@ -775,15 +771,10 @@ static void aspeed_soc_ast2700_realize(DeviceState *dev, Error **errp)
                         i, irq);
     }
 
-    /* irq source -> orgates -> INTCIO */
-    for (i = 0; i < icio->num_inpin_groups; i++) {
-        qdev_connect_gpio_out(DEVICE(&a->intc[1].orgates[i]), 0,
-                              qdev_get_gpio_in(DEVICE(&a->intc[1]), i));
-    }
-
     /* INTCIO -> INTC */
     for (i = 0; i < icio->num_outpin_groups; i++) {
-        irq = qdev_get_gpio_in(DEVICE(&a->intc[0].orgates[0]), i);
+        irq = qdev_get_gpio_in_named(DEVICE(&a->intc[0]),
+                        ic->inpin_group_names[ASPEED_INTC_ROUTE_PSP], i);
         qdev_connect_gpio_out_named(DEVICE(&a->intc[1]),
                         icio->outpin_group_names[ASPEED_INTC_ROUTE_PSP],
                         i, irq);
@@ -975,14 +966,13 @@ static void aspeed_soc_ast2700_realize(DeviceState *dev, Error **errp)
         /*
          * The AST2700 I2C controller has one source INTC per bus.
          *
-         * I2C bus interrupts are connected to the OR gate from bit 0 to bit
-         * 15, and the OR gate output pin is connected to the input pin of
-         * GICINT194 of INTCIO (IO Die). Then, the output pin is connected
-         * to the INTC (CPU Die) input pin, and its output pin is connected
-         * to the GIC.
+         * I2C bus interrupts are connected to the input pins of GICINT194 of
+         * INTCIO (IO Die), from bit 0 to bit 15. Then, the output pin is
+         * connected to the INTC (CPU Die) input pin, and its output pin is
+         * connected to the GIC.
          *
-         * I2C bus 0 is connected to the OR gate at bit 0.
-         * I2C bus 15 is connected to the OR gate at bit 15.
+         * I2C bus 0 is connected to the input pin at bit 0.
+         * I2C bus 15 is connected to the input pin at bit 15.
          */
         irq = aspeed_soc_ast2700_get_irq_index(s, ASPEED_DEV_I2C, i);
         sysbus_connect_irq(SYS_BUS_DEVICE(&s->i2c.busses[i]), 0, irq);
@@ -1092,17 +1082,11 @@ static void aspeed_soc_ast2700_realize(DeviceState *dev, Error **errp)
                         sc->memmap[ASPEED_DEV_LTPI_IO0 + i]);
 
         icio = ASPEED_INTC_GET_CLASS(&a->intcioexp[i]);
-        /* INTC_IOEXP internal: orgate[i] -> input[i] */
-        for (int j = 0; j < icio->num_inpin_groups; j++) {
-            irq = qdev_get_gpio_in(DEVICE(&a->intcioexp[i]), j);
-            qdev_connect_gpio_out(DEVICE(&a->intcioexp[i].orgates[j]), 0,
-                                  irq);
-        }
-
-        /* INTC_IOEXP output[i] -> INTC0.orgate[0].input[i] */
+        /* INTC_IOEXP output[i] -> INTC0.input[i] */
         outpin_name = icio->outpin_group_names[ASPEED_INTC_ROUTE_PSP];
         for (int j = 0; j < icio->num_outpin_groups; j++) {
-            irq = qdev_get_gpio_in(DEVICE(&a->intc[0].orgates[0]), j);
+            irq = qdev_get_gpio_in_named(DEVICE(&a->intc[0]),
+                            ic->inpin_group_names[ASPEED_INTC_ROUTE_PSP], j);
             qdev_connect_gpio_out_named(DEVICE(&a->intcioexp[i]), outpin_name,
                                         j, irq);
         }
@@ -1120,14 +1104,13 @@ static void aspeed_soc_ast2700_realize(DeviceState *dev, Error **errp)
         for (int j = 0; j < i2c_ctl->num_busses; j++) {
             /*
              * For I2C on AST1700:
-             * I2C bus interrupts are connected to the OR gate from bit 0 to bit
-             * 15, and the OR gate output pin is connected to the input pin of
-             * GICINT192 of IO expander Interrupt controller (INTC2/3). Then,
-             * the output pin is connected to the INTC (CPU Die) input pin, and
-             * its output pin is connected to the GIC.
+             * I2C bus interrupts are connected to the input pins of GICINT192
+             * of IO expander Interrupt controller (INTC2/3), from bit 0 to bit
+             * 15. Then, the output pin is connected to the INTC (CPU Die) input
+             * pin, and its output pin is connected to the GIC.
              *
-             * I2C bus 0 is connected to the OR gate at bit 0.
-             * I2C bus 15 is connected to the OR gate at bit 15.
+             * I2C bus 0 is connected to the input pin at bit 0.
+             * I2C bus 15 is connected to the input pin at bit 15.
              */
             irq = aspeed_soc_ast2700_get_irq_index(s,
                                                    ASPEED_DEV_IOEXP0_I2C + i,

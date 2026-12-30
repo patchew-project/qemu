@@ -84,7 +84,7 @@ static const int ast2700_tsp164_intcmap[] = {
 struct nvic_intc_irq_info {
     int irq;
     int intc_idx;
-    int orgate_idx;
+    int inpin_group_idx;
     const int *ptr;
 };
 
@@ -116,18 +116,20 @@ static qemu_irq aspeed_soc_ast27x0tsp_get_irq(AspeedCoprocessorState *s,
 {
     Aspeed27x0CoprocessorState *a = ASPEED27X0TSP_COPROCESSOR(s);
     AspeedCoprocessorClass *sc = ASPEED_COPROCESSOR_GET_CLASS(s);
+    AspeedINTCClass *aic;
 
-    int or_idx;
+    int inpin_idx;
     int idx;
     int i;
 
     for (i = 0; i < ARRAY_SIZE(ast2700_tsp_intcmap); i++) {
         if (sc->irqmap[dev] == ast2700_tsp_intcmap[i].irq) {
             assert(ast2700_tsp_intcmap[i].ptr);
-            or_idx = ast2700_tsp_intcmap[i].orgate_idx;
             idx = ast2700_tsp_intcmap[i].intc_idx;
-            return qdev_get_gpio_in(DEVICE(&a->intc[idx].orgates[or_idx]),
-                                    ast2700_tsp_intcmap[i].ptr[dev]);
+            aic = ASPEED_INTC_GET_CLASS(&a->intc[idx]);
+            inpin_idx = ast2700_tsp_intcmap[i].inpin_group_idx * aic->num_lines;
+            inpin_idx += ast2700_tsp_intcmap[i].ptr[dev];
+            return qdev_get_gpio_in(DEVICE(&a->intc[idx]), inpin_idx);
         }
     }
 
@@ -263,11 +265,7 @@ static void aspeed_soc_ast27x0tsp_realize(DeviceState *dev_soc, Error **errp)
     aspeed_mmio_map(s->memory, SYS_BUS_DEVICE(&a->intc[1]), 0,
                     sc->memmap[ASPEED_DEV_INTCIO]);
 
-    /* irq source orgates -> INTC */
-    for (i = 0; i < ASPEED_INTC_GET_CLASS(&a->intc[0])->num_inpin_groups; i++) {
-        qdev_connect_gpio_out(DEVICE(&a->intc[0].orgates[i]), 0,
-                              qdev_get_gpio_in(DEVICE(&a->intc[0]), i));
-    }
+    /* INTC -> NVIC160 - NVIC169 */
     for (i = 0; i < ASPEED_INTC_GET_CLASS(&a->intc[0])->num_outpin_groups;
          i++) {
         assert(i < ARRAY_SIZE(ast2700_tsp_intcmap));
@@ -276,15 +274,11 @@ static void aspeed_soc_ast27x0tsp_realize(DeviceState *dev_soc, Error **errp)
                         intc->outpin_group_names[ASPEED_INTC_ROUTE_TSP],
                         i, irq);
     }
-    /* irq source orgates -> INTC */
-    for (i = 0; i < ASPEED_INTC_GET_CLASS(&a->intc[1])->num_inpin_groups; i++) {
-        qdev_connect_gpio_out(DEVICE(&a->intc[1].orgates[i]), 0,
-                              qdev_get_gpio_in(DEVICE(&a->intc[1]), i));
-    }
     /* INTCIO -> INTC */
     for (i = 0; i < ASPEED_INTC_GET_CLASS(&a->intc[1])->num_outpin_groups;
          i++) {
-        irq = qdev_get_gpio_in(DEVICE(&a->intc[0].orgates[0]), i);
+        irq = qdev_get_gpio_in_named(DEVICE(&a->intc[0]),
+                        intc->inpin_group_names[ASPEED_INTC_ROUTE_TSP], i);
         qdev_connect_gpio_out_named(DEVICE(&a->intc[1]),
                         intcio->outpin_group_names[ASPEED_INTC_ROUTE_TSP],
                         i, irq);
