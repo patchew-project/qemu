@@ -85,8 +85,8 @@ struct ima_setup_data {
 struct kho_data {
 	uint64_t fdt_addr;
 	uint64_t fdt_size;
-	uint64_t scratch_addr;
-	uint64_t scratch_size;
+	uint64_t bootmem_addr;
+	uint64_t bootmem_size;
 } QEMU_PACKED;
 
 #endif /* __ASSEMBLER__ */
