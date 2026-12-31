@@ -19,6 +19,7 @@ void hmp_info_tpm(MonitorHMP *hmp, const QDict *qdict)
     unsigned int c = 0;
     TPMPassthroughOptions *tpo;
     TPMEmulatorOptions *teo;
+    TPMMssimOptions *tmo;
 
     info_list = qmp_query_tpm(&err);
     if (err) {
@@ -51,6 +52,14 @@ void hmp_info_tpm(MonitorHMP *hmp, const QDict *qdict)
         case TPM_TYPE_EMULATOR:
             teo = ti->options->u.emulator.data;
             monitor_hmp_printf(hmp, ",chardev=%s", teo->chardev);
+            break;
+        case TPM_TYPE_MSSIM:
+            tmo = ti->options->u.mssim.data;
+            monitor_hmp_printf(hmp, "%s%s%s%s",
+                               tmo->host ? ",host=" : "",
+                               tmo->host ?: "",
+                               tmo->port ? ",port=" : "",
+                               tmo->port ?: "");
             break;
         case TPM_TYPE__MAX:
             break;
