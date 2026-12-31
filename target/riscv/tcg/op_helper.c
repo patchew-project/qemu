@@ -814,6 +814,18 @@ void HELPER(hyp_hsv_d)(CPURISCVState *env, target_ulong addr, target_ulong val)
 }
 
 /*
+ * HLVX does not go through adjust_addr_virt(), but the address is
+ * still 32 bits on rv32.
+ */
+static target_ulong hlvx_addr(CPURISCVState *env, target_ulong addr)
+{
+    if (riscv_cpu_mxl(env) == MXL_RV32) {
+        return (uint32_t)addr;
+    }
+    return addr;
+}
+
+/*
  * TODO: These implementations are not quite correct.  They perform the
  * access using execute permission just fine, but the final PMP check
  * is supposed to have read permission as well.  Without replicating
@@ -826,7 +838,7 @@ target_ulong HELPER(hyp_hlvx_hu)(CPURISCVState *env, target_ulong addr)
     int mmu_idx = check_access_hlsv(env, true, ra);
     MemOpIdx oi = make_memop_idx(mo_endian_env(env) | MO_UW, mmu_idx);
 
-    return cpu_ldw_code_mmu(env, addr, oi, GETPC());
+    return cpu_ldw_code_mmu(env, hlvx_addr(env, addr), oi, GETPC());
 }
 
 target_ulong HELPER(hyp_hlvx_wu)(CPURISCVState *env, target_ulong addr)
@@ -835,7 +847,7 @@ target_ulong HELPER(hyp_hlvx_wu)(CPURISCVState *env, target_ulong addr)
     int mmu_idx = check_access_hlsv(env, true, ra);
     MemOpIdx oi = make_memop_idx(mo_endian_env(env) | MO_UL, mmu_idx);
 
-    return cpu_ldl_code_mmu(env, addr, oi, ra);
+    return cpu_ldl_code_mmu(env, hlvx_addr(env, addr), oi, ra);
 }
 
 void HELPER(ssamoswap_disabled)(CPURISCVState *env)
