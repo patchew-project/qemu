@@ -1637,6 +1637,7 @@ static bool trans_XXSPLTW(DisasContext *ctx, arg_XX2_uim *a)
 {
     int tofs, bofs;
 
+    REQUIRE_INSNS_FLAGS2(ctx, VSX);
     REQUIRE_VSX(ctx);
 
     tofs = vsr_full_offset(a->xt);
@@ -1654,6 +1655,8 @@ static bool trans_XXSPLTW(DisasContext *ctx, arg_XX2_uim *a)
 
 static bool trans_XXSPLTIB(DisasContext *ctx, arg_X_imm8 *a)
 {
+    REQUIRE_INSNS_FLAGS2(ctx, ISA300);
+
     if (a->xt < 32) {
         REQUIRE_VSX(ctx);
     } else {
