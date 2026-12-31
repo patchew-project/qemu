@@ -6308,7 +6308,7 @@ void sve_cont_ldst_mte_check(SVEContLdSt *info, CPUARMState *env,
             uint64_t pg = vg[reg_off >> 6];
             do {
                 if ((pg >> (reg_off & 63)) & 1) {
-                    mte_check(env, mtedesc, addr, ra);
+                    mte_check(env, mtedesc, addr + mem_off, ra);
                 }
                 reg_off += esize;
                 mem_off += msize;
@@ -6325,7 +6325,7 @@ void sve_cont_ldst_mte_check(SVEContLdSt *info, CPUARMState *env,
             uint64_t pg = vg[reg_off >> 6];
             do {
                 if ((pg >> (reg_off & 63)) & 1) {
-                    mte_check(env, mtedesc, addr, ra);
+                    mte_check(env, mtedesc, addr + mem_off, ra);
                 }
                 reg_off += esize;
                 mem_off += msize;
