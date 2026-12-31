@@ -131,6 +131,11 @@ static uint64_t kvm_riscv_vector_reg_id(RISCVCPU *cpu,
                            KVM_REG_RISCV_SBI_STA | \
                            KVM_REG_RISCV_SBI_STA_REG(name))
 
+#define RISCV_SBI_FWFT_REG(name) \
+    KVM_RISCV_REG_ID_ULONG(KVM_REG_RISCV_SBI_STATE, \
+                           KVM_REG_RISCV_SBI_FWFT | \
+                           KVM_REG_RISCV_SBI_FWFT_REG(name))
+
 #define KVM_RISCV_GET_TIMER(cs, name, reg) \
     do { \
         int ret = kvm_get_one_reg(cs, RISCV_TIMER_REG(name), &reg); \
@@ -486,6 +491,52 @@ static KVMCPUConfig kvm_sbi_sta = {
     .kvm_reg_id = KVM_REG_RISCV | KVM_REG_SIZE_U64 |
                   KVM_REG_RISCV_SBI_EXT | KVM_RISCV_SBI_EXT_STA
 };
+
+static KVMCPUConfig kvm_sbi_fwft = {
+    .name = "sbi_fwft",
+    .kvm_reg_id = KVM_REG_RISCV | KVM_REG_SIZE_U64 |
+                  KVM_REG_RISCV_SBI_EXT | KVM_RISCV_SBI_EXT_FWFT
+};
+
+typedef enum KVMCPUSbiFwftFeature {
+    KVM_SBI_FWFT_MISALIGNED_DELEG,
+    KVM_SBI_FWFT_POINTER_MASKING,
+    KVM_SBI_FWFT_PTE_AD_HW_UPDATING,
+    KVM_SBI_FWFT_LANDING_PAD,
+    KVM_SBI_FWFT_SHADOW_STACK,
+    KVM_SBI_FWFT_MAX
+} KVMCPUSbiFwftFeature;
+
+typedef struct KVMCPUSbiFwftFeatureInfo {
+    uint64_t enable_reg_id;
+    size_t offset;
+} KVMCPUSbiFwftFeatureInfo;
+
+static const KVMCPUSbiFwftFeatureInfo
+kvm_sbi_fwft_features[KVM_SBI_FWFT_MAX] = {
+    [KVM_SBI_FWFT_MISALIGNED_DELEG] = {
+        .enable_reg_id = RISCV_SBI_FWFT_REG(misaligned_deleg.enable),
+        .offset = offsetof(struct kvm_riscv_sbi_fwft, misaligned_deleg),
+    },
+    [KVM_SBI_FWFT_POINTER_MASKING] = {
+        .enable_reg_id = RISCV_SBI_FWFT_REG(pointer_masking.enable),
+        .offset = offsetof(struct kvm_riscv_sbi_fwft, pointer_masking),
+    },
+    [KVM_SBI_FWFT_PTE_AD_HW_UPDATING] = {
+        .enable_reg_id = RISCV_SBI_FWFT_REG(pte_ad_hw_updating.enable),
+        .offset = offsetof(struct kvm_riscv_sbi_fwft, pte_ad_hw_updating),
+    },
+    [KVM_SBI_FWFT_LANDING_PAD] = {
+        .enable_reg_id = RISCV_SBI_FWFT_REG(landing_pad.enable),
+        .offset = offsetof(struct kvm_riscv_sbi_fwft, landing_pad),
+    },
+    [KVM_SBI_FWFT_SHADOW_STACK] = {
+        .enable_reg_id = RISCV_SBI_FWFT_REG(shadow_stack.enable),
+        .offset = offsetof(struct kvm_riscv_sbi_fwft, shadow_stack),
+    },
+};
+
+static bool kvm_sbi_fwft_features_supported[KVM_SBI_FWFT_MAX];
 
 static void kvm_riscv_update_cpu_cfg_isa_ext(RISCVCPU *cpu, CPUState *cs)
 {
@@ -1347,6 +1398,31 @@ static void kvm_riscv_check_sbi_sta_support(RISCVCPU *cpu,
     }
 }
 
+static void kvm_riscv_check_sbi_fwft_support(RISCVCPU *cpu,
+                                             struct kvm_reg_list *reglist)
+{
+    struct kvm_reg_list *reg_search;
+    int i;
+
+    reg_search = bsearch(&kvm_sbi_fwft.kvm_reg_id, reglist->reg, reglist->n,
+                         sizeof(uint64_t), uint64_cmp);
+    if (!reg_search) {
+        return;
+    }
+
+    kvm_sbi_fwft.supported = true;
+
+    for (i = 0; i < KVM_SBI_FWFT_MAX; i++) {
+        uint64_t reg_id = kvm_sbi_fwft_features[i].enable_reg_id;
+
+        reg_search = bsearch(&reg_id, reglist->reg, reglist->n,
+                             sizeof(uint64_t), uint64_cmp);
+        if (reg_search) {
+            kvm_sbi_fwft_features_supported[i] = true;
+        }
+    }
+}
+
 static void kvm_riscv_read_vlenb(RISCVCPU *cpu, KVMScratchCPU *kvmcpu,
                                  struct kvm_reg_list *reglist)
 {
@@ -1480,6 +1556,7 @@ static void kvm_riscv_init_cfg(RISCVCPU *cpu, KVMScratchCPU *kvmcpu)
 
     kvm_riscv_check_sbi_dbcn_support(cpu, reglist);
     kvm_riscv_check_sbi_sta_support(cpu, reglist);
+    kvm_riscv_check_sbi_fwft_support(cpu, reglist);
     kvm_riscv_read_csr_cfg(reglist);
 }
 
