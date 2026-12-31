@@ -41,7 +41,9 @@
 #include "qemu/audio.h"
 #include "hw/arm/smmuv3.h"
 
-GlobalProperty hw_compat_11_2[] = {};
+GlobalProperty hw_compat_11_2[] = {
+    { "base-xhci", "auto-hub", "on" },
+};
 const size_t hw_compat_11_2_len = G_N_ELEMENTS(hw_compat_11_2);
 
 GlobalProperty hw_compat_11_1[] = {
