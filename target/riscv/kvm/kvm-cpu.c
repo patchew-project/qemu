@@ -1074,6 +1074,11 @@ bool kvm_riscv_has_sbi_sta_state(void)
      return kvm_sbi_sta.supported;
 }
 
+bool kvm_riscv_has_sbi_fwft_state(void)
+{
+    return kvm_sbi_fwft.supported;
+}
+
 static int kvm_riscv_get_regs_sbi_sta(CPUState *cs)
 {
     RISCVCPU *cpu = RISCV_CPU(cs);

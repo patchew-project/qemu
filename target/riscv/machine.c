@@ -321,17 +321,42 @@ static const VMStateDescription vmstate_kvm_mp_state = {
 
 static bool kvm_sbi_state_needed(void *opaque)
 {
-    return kvm_enabled() && kvm_riscv_has_sbi_sta_state();
+    return kvm_enabled() &&
+           (kvm_riscv_has_sbi_sta_state() || kvm_riscv_has_sbi_fwft_state());
 }
 
 static const VMStateDescription vmstate_kvm_sbi_state = {
     .name = "cpu/kvm-sbi-state",
-    .version_id = 1,
+    .version_id = 2,
     .minimum_version_id = 1,
     .needed = kvm_sbi_state_needed,
     .fields = (const VMStateField[]) {
         VMSTATE_UINT64(env.kvm_sbi_sta.shmem_lo, RISCVCPU),
         VMSTATE_UINT64(env.kvm_sbi_sta.shmem_hi, RISCVCPU),
+        VMSTATE_UINT64_V(env.kvm_sbi_fwft.misaligned_deleg.enable,
+                         RISCVCPU, 2),
+        VMSTATE_UINT64_V(env.kvm_sbi_fwft.misaligned_deleg.flags,
+                         RISCVCPU, 2),
+        VMSTATE_UINT64_V(env.kvm_sbi_fwft.misaligned_deleg.value,
+                         RISCVCPU, 2),
+        VMSTATE_UINT64_V(env.kvm_sbi_fwft.pointer_masking.enable,
+                         RISCVCPU, 2),
+        VMSTATE_UINT64_V(env.kvm_sbi_fwft.pointer_masking.flags,
+                         RISCVCPU, 2),
+        VMSTATE_UINT64_V(env.kvm_sbi_fwft.pointer_masking.value,
+                         RISCVCPU, 2),
+        VMSTATE_UINT64_V(env.kvm_sbi_fwft.pte_ad_hw_updating.enable,
+                         RISCVCPU, 2),
+        VMSTATE_UINT64_V(env.kvm_sbi_fwft.pte_ad_hw_updating.flags,
+                         RISCVCPU, 2),
+        VMSTATE_UINT64_V(env.kvm_sbi_fwft.pte_ad_hw_updating.value,
+                         RISCVCPU, 2),
+        VMSTATE_UINT64_V(env.kvm_sbi_fwft.landing_pad.enable, RISCVCPU, 2),
+        VMSTATE_UINT64_V(env.kvm_sbi_fwft.landing_pad.flags, RISCVCPU, 2),
+        VMSTATE_UINT64_V(env.kvm_sbi_fwft.landing_pad.value, RISCVCPU, 2),
+        VMSTATE_UINT64_V(env.kvm_sbi_fwft.shadow_stack.enable, RISCVCPU, 2),
+        VMSTATE_UINT64_V(env.kvm_sbi_fwft.shadow_stack.flags, RISCVCPU, 2),
+        VMSTATE_UINT64_V(env.kvm_sbi_fwft.shadow_stack.value, RISCVCPU, 2),
         VMSTATE_END_OF_LIST()
     }
 };
