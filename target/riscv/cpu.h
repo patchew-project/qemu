@@ -556,6 +556,7 @@ struct CPUArchState {
 
     /* kvm sbi state */
     struct kvm_riscv_sbi_sta kvm_sbi_sta;
+    struct kvm_riscv_sbi_fwft kvm_sbi_fwft;
 #endif /* CONFIG_KVM */
 };
 

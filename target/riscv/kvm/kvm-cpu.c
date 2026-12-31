@@ -1100,11 +1100,69 @@ static int kvm_riscv_get_regs_sbi_sta(CPUState *cs)
     return ret;
 }
 
+static struct kvm_riscv_sbi_fwft_feature *
+kvm_riscv_sbi_fwft_state(CPURISCVState *env,
+                         const KVMCPUSbiFwftFeatureInfo *info)
+{
+    return (struct kvm_riscv_sbi_fwft_feature *)
+           ((char *)&env->kvm_sbi_fwft + info->offset);
+}
+
+static int kvm_riscv_get_regs_sbi_fwft(CPUState *cs)
+{
+    RISCVCPU *cpu = RISCV_CPU(cs);
+    CPURISCVState *env = &cpu->env;
+    int i, ret;
+
+    if (!kvm_sbi_fwft.supported) {
+        return 0;
+    }
+
+    for (i = 0; i < KVM_SBI_FWFT_MAX; i++) {
+        const KVMCPUSbiFwftFeatureInfo *info = &kvm_sbi_fwft_features[i];
+        struct kvm_riscv_sbi_fwft_feature *state;
+        target_ulong reg;
+
+        if (!kvm_sbi_fwft_features_supported[i]) {
+            continue;
+        }
+
+        state = kvm_riscv_sbi_fwft_state(env, info);
+
+        ret = kvm_get_one_reg(cs, info->enable_reg_id, &reg);
+        if (ret == -ENOENT) {
+            continue;
+        } else if (ret) {
+            return ret;
+        }
+        state->enable = reg;
+
+        ret = kvm_get_one_reg(cs, info->enable_reg_id + 1, &reg);
+        if (ret) {
+            return ret;
+        }
+        state->flags = reg;
+
+        ret = kvm_get_one_reg(cs, info->enable_reg_id + 2, &reg);
+        if (ret) {
+            return ret;
+        }
+        state->value = reg;
+    }
+
+    return 0;
+}
+
 static int kvm_riscv_get_regs_sbi_state(CPUState *cs)
 {
-    int ret = 0;
+    int ret;
 
     ret = kvm_riscv_get_regs_sbi_sta(cs);
+    if (ret) {
+        return ret;
+    }
+
+    ret = kvm_riscv_get_regs_sbi_fwft(cs);
     if (ret) {
         return ret;
     }
@@ -1138,12 +1196,57 @@ static int kvm_riscv_put_regs_sbi_sta(CPUState *cs)
     return ret;
 }
 
+static int kvm_riscv_put_regs_sbi_fwft(CPUState *cs)
+{
+    RISCVCPU *cpu = RISCV_CPU(cs);
+    CPURISCVState *env = &cpu->env;
+    int i, ret;
+
+    if (!kvm_sbi_fwft.supported) {
+        return 0;
+    }
+
+    for (i = 0; i < KVM_SBI_FWFT_MAX; i++) {
+        const KVMCPUSbiFwftFeatureInfo *info = &kvm_sbi_fwft_features[i];
+        struct kvm_riscv_sbi_fwft_feature *state;
+        target_ulong reg;
+
+        if (!kvm_sbi_fwft_features_supported[i]) {
+            continue;
+        }
+
+        state = kvm_riscv_sbi_fwft_state(env, info);
+
+        reg = state->enable;
+        ret = kvm_set_one_reg(cs, info->enable_reg_id, &reg);
+        if (ret == -ENOENT) {
+            continue;
+        } else if (ret) {
+            return ret;
+        }
+
+        reg = state->flags;
+        ret = kvm_set_one_reg(cs, info->enable_reg_id + 1, &reg);
+        if (ret) {
+            return ret;
+        }
+
+        reg = state->value;
+        ret = kvm_set_one_reg(cs, info->enable_reg_id + 2, &reg);
+        if (ret) {
+            return ret;
+        }
+    }
+
+    return 0;
+}
+
 static int kvm_riscv_put_regs_sbi_state(CPUState *cs, KvmPutState level)
 {
-    int ret = 0;
+    int ret;
 
     /*
-     * The shmem address of SBI STA is configured by the guest. During reset,
+     * The state of SBI STA and FWFT is configured by the guest. During reset,
      * QEMU does not need to perform put reg operations.
      */
     if (level != KVM_PUT_RESET_STATE) {
@@ -1151,9 +1254,14 @@ static int kvm_riscv_put_regs_sbi_state(CPUState *cs, KvmPutState level)
         if (ret) {
             return ret;
         }
+
+        ret = kvm_riscv_put_regs_sbi_fwft(cs);
+        if (ret) {
+            return ret;
+        }
     }
 
-    return ret;
+    return 0;
 }
 
 typedef struct KVMScratchCPU {
@@ -1877,6 +1985,12 @@ int kvm_arch_init_vcpu(CPUState *cs, Error **errp)
 
     kvm_riscv_update_cpu_misa_ext(cpu, cs);
     kvm_riscv_update_cpu_cfg_isa_ext(cpu, cs);
+
+    ret = kvm_riscv_get_regs_sbi_fwft(cs);
+    if (ret) {
+        error_setg_errno(errp, -ret, "failed to get SBI FWFT state");
+        return ret;
+    }
 
     ret = kvm_vcpu_enable_sbi_dbcn(cpu, cs);
     if (ret < 0) {
