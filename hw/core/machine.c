@@ -43,6 +43,8 @@
 
 GlobalProperty hw_compat_11_2[] = {
     { "base-xhci", "auto-hub", "on" },
+    { "sysbus-ehci-usb", "auto-hub", "on" },
+    { "pci-ehci-usb", "auto-hub", "on" },
 };
 const size_t hw_compat_11_2_len = G_N_ELEMENTS(hw_compat_11_2);
 
