@@ -162,6 +162,11 @@ tests += {
     'qemu_args': ['-cpu', 'max,smpmpmt=false,smdbltrp=true,ssdbltrp=true,smrnmi=true', qemu_args],
   },
 
+  'test-mstatus-mpp-monly.S': {
+    'cflags': cflags,
+    'qemu_args': ['-cpu', 'rv64i,zicsr=true,pmp=true', qemu_args],
+  },
+
   'test-misa-G.S': {
     'cflags': cflags,
     'qemu_args': ['-cpu', 'max', qemu_args],
