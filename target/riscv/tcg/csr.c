@@ -2117,14 +2117,14 @@ static RISCVException write_mstatus(CPURISCVState *env, int csrno,
         tlb_flush(env_cpu(env));
     }
     mask = MSTATUS_SIE | MSTATUS_SPIE | MSTATUS_MIE | MSTATUS_MPIE |
-        MSTATUS_SPP | MSTATUS_SUM | MSTATUS_MPP | MSTATUS_MXR | MSTATUS_TW;
+        MSTATUS_SPP | MSTATUS_SUM | MSTATUS_MPP | MSTATUS_MXR;
 
     if (riscv_has_ext(env, RVF)) {
         mask |= MSTATUS_FS;
     }
 
     if (riscv_has_ext(env, RVS) || riscv_has_ext(env, RVU)) {
-        mask |= MSTATUS_MPRV;
+        mask |= MSTATUS_MPRV | MSTATUS_TW;
     }
 
     if (riscv_cpu_cfg(env)->ext_zve32x) {

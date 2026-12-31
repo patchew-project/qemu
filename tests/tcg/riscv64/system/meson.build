@@ -122,6 +122,11 @@ tests += {
     'qemu_args': ['-cpu', 'max', qemu_args],
   },
 
+  'test-mstatus-tw-monly.S': {
+    'cflags': cflags,
+    'qemu_args': ['-cpu', 'rv64i,zicsr=true,pmp=true', qemu_args],
+  },
+
   'test-amocas-x0.S': {
     'cflags': cflags + ['-march=rv64gc'],
     'qemu_args': ['-cpu', 'max', qemu_args],
