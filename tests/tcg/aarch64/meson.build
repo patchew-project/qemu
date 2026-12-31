@@ -51,6 +51,7 @@ tests += {
   'mte-8.c': {'cc_feat': 'mte'},
   'mte-9.c': {'cc_feat': 'mte'},
   'mte-10.c': {'cc_feat': 'mte'},
+  'mte-11.c': {'cc_feat': 'mte'},
 }
 tests += {
   'mte-8.c': {
