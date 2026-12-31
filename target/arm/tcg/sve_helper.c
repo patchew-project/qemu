@@ -6054,8 +6054,13 @@ bool sve_probe_page(SVEHostPage *info, bool nofault, CPUARMState *env,
 
 #ifdef CONFIG_USER_ONLY
     memset(&info->attrs, 0, sizeof(info->attrs));
-    /* Require both ANON and MTE; see allocation_tag_mem(). */
-    info->tagged = (flags & PAGE_ANON) && (flags & PAGE_MTE);
+    info->tagged = false;
+    /* Tags are only checked if TCF0 is not 0. */
+    if (env->cp15.sctlr_el[1] & SCTLR_TCF0) {
+        /* Require both ANON and MTE; see allocation_tag_mem(). */
+        flags = page_get_flags(addr);
+        info->tagged = (flags & PAGE_ANON) && (flags & PAGE_MTE);
+    }
 #else
     info->attrs = full->attrs;
     info->tagged = full->extra.arm.pte_attrs == 0xf0;
