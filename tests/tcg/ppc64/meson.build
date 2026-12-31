@@ -52,7 +52,13 @@ if 'qemu-ppc64' in emulators
       'folder': 'ppc64',
       'gdb_arch': 'ppc64',
       'qemu': emulators['qemu-ppc64'],
-      'tests': tests,
+      # Little-endian CPUs always have VSX, so this test is big-endian only.
+      'tests': tests + [{
+        'vsx-splat-illegal.c': {
+          'cflags': ['-nostdlib', '-mcpu=970'],
+          'qemu_args': ['-cpu', '970'],
+        },
+      }],
     }
   }
 endif
