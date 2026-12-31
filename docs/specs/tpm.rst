@@ -429,6 +429,37 @@ available as a module:
   /sys/devices/LNXSYSTEM:00/LNXSYBUS:00/MSFT0101:00/tpm/tpm0/pcr-sha256/9
   ...
 
+The QEMU TPM mssim device
+-------------------------
+
+The TPM mssim device connects to a TPM 2.0 simulator that implements the
+TCG "mssim" TCP protocol, such as the `TCG TPM 2.0 reference
+implementation`_. TPM commands are sent over a TCP connection to the
+simulator's command port. Platform signals such as power on and power
+off are sent over a second TCP connection to the command port plus one.
+
+Unlike the TPM emulator device, the mssim protocol needs neither
+UNIX-domain sockets nor file-descriptor passing, so the mssim device is
+also available on Windows hosts.
+
+The simulator must be running before QEMU starts. QEMU power-cycles the
+simulator when the guest starts or resets the TPM, so the guest firmware
+must send TPM2_Startup, as it would for a hardware TPM.
+
+QEMU files related to the TPM mssim device:
+ - ``backends/tpm/tpm_mssim.c``
+ - ``backends/tpm/tpm_util.c``
+ - ``include/system/tpm_util.h``
+
+Command line to start QEMU with the TPM mssim device communicating with
+a simulator listening on the default port 2321 (x86):
+
+.. code-block:: console
+
+  qemu-system-x86_64 -m 1024 \
+    -tpmdev mssim,id=tpm0,host=127.0.0.1,port=2321 \
+    -device tpm-crb,tpmdev=tpm0 test.img
+
 Migration with the TPM emulator
 ===============================
 
@@ -570,6 +601,9 @@ the following:
 
 .. _PPI specification:
    https://trustedcomputinggroup.org/resource/tcg-physical-presence-interface-specification/
+
+.. _TCG TPM 2.0 reference implementation:
+   https://github.com/TrustedComputingGroup/TPM
 
 .. _SWTPM protocol:
    https://github.com/stefanberger/swtpm/blob/master/man/man3/swtpm_ioctls.pod

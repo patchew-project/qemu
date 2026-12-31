@@ -4484,7 +4484,9 @@ DEF("tpmdev", HAS_ARG, QEMU_OPTION_tpmdev, \
     "                use cancel-path to provide path to TPM's cancel sysfs entry; if\n"
     "                not provided it will be searched for in /sys/class/misc/tpm?/device\n"
     "-tpmdev emulator,id=id,chardev=dev\n"
-    "                configure the TPM device using chardev backend\n",
+    "                configure the TPM device using chardev backend\n"
+    "-tpmdev mssim,id=id[,host=host][,port=port]\n"
+    "                connect to a TPM 2.0 simulator using the mssim TCP protocol\n",
     QEMU_ARCH_ALL)
 SRST
 The general form of a TPM device option is:
@@ -4548,6 +4550,22 @@ The available backends are:
     ::
 
         -chardev socket,id=chrtpm,path=/tmp/swtpm-sock -tpmdev emulator,id=tpm0,chardev=chrtpm -device tpm-tis,tpmdev=tpm0
+
+``-tpmdev mssim,id=id[,host=host][,port=port]``
+    Enable access to a TPM 2.0 simulator that implements the TCG
+    "mssim" TCP protocol, such as the TCG TPM 2.0 reference
+    implementation. This backend is also available on Windows hosts.
+
+    ``host`` specifies the host name or IP address of the simulator and
+    defaults to ``127.0.0.1``. ``port`` specifies the simulator's
+    command port and defaults to ``2321``. The platform port is always
+    the command port plus one.
+
+    To create a TPM backend device connected to a local simulator:
+
+    ::
+
+        -tpmdev mssim,id=tpm0 -device tpm-tis,tpmdev=tpm0
 ERST
 
 DEFHEADING()
