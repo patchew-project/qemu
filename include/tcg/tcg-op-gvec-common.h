@@ -550,6 +550,14 @@ void tcg_gen_gvec_bitsel(unsigned vece, uint32_t dofs, uint32_t aofs,
                          uint32_t oprsz, uint32_t maxsz);
 
 /*
+ * Perform an arbitrary three-input bitwise function, with the same encoding
+ * of @imm as tcg_gen_ternlog_i64.  @oprsz must be a multiple of 8.
+ */
+void tcg_gen_gvec_ternlog(uint32_t dofs, uint32_t aofs, uint32_t bofs,
+                          uint32_t cofs, uint32_t oprsz, uint32_t maxsz,
+                          uint8_t imm);
+
+/*
  * 64-bit vector operations.  Use these when the register has been allocated
  * with tcg_global_mem_new_i64, and so we cannot also address it via pointer.
  * OPRSZ = MAXSZ = 8.

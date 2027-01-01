@@ -162,6 +162,14 @@ void tcg_gen_revbit32_i32(TCGv_i32 ret, TCGv_i32 arg);
 
 /* 64 bit ops */
 
+/*
+ * Compute an arbitrary three-input bitwise function.  Bit (A << 2 | B << 1 | C)
+ * of @imm is the result for the inputs @a, @b, @c.  This is the same encoding
+ * as the immediate of the x86 VPTERNLOG instructions.
+ */
+QEMU_ARG_NONNULL
+void tcg_gen_ternlog_i64(TCGv_i64 d, TCGv_i64 a, TCGv_i64 b, TCGv_i64 c,
+                         uint8_t imm);
 QEMU_ARG_NONNULL
 void tcg_gen_addN_i64(int n, TCGv_i64 *r, TCGv_i64 *a, TCGv_i64 *b);
 QEMU_ARG_NONNULL
@@ -340,6 +348,9 @@ void tcg_gen_cmp_vec(TCGCond cond, unsigned vece, TCGv_vec r,
 QEMU_ARG_NONNULL
 void tcg_gen_bitsel_vec(unsigned vece, TCGv_vec r, TCGv_vec a,
                         TCGv_vec b, TCGv_vec c);
+QEMU_ARG_NONNULL
+void tcg_gen_ternlog_vec(unsigned vece, TCGv_vec d, TCGv_vec a, TCGv_vec b,
+                         TCGv_vec c, uint8_t imm);
 QEMU_ARG_NONNULL
 void tcg_gen_cmpsel_vec(TCGCond cond, unsigned vece, TCGv_vec r,
                         TCGv_vec a, TCGv_vec b, TCGv_vec c, TCGv_vec d);
