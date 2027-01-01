@@ -78,6 +78,7 @@ bool tcg_can_emit_vecop_list(const TCGOpcode *list,
         case INDEX_op_ld_vec:
         case INDEX_op_st_vec:
         case INDEX_op_bitsel_vec:
+        case INDEX_op_ternlog_vec:
             /* These opcodes are mandatory and should not be listed.  */
             g_assert_not_reached();
         case INDEX_op_not_vec:
@@ -170,6 +171,19 @@ void vec_gen_4(TCGOpcode opc, TCGType type, unsigned vece,
     op->args[1] = a;
     op->args[2] = b;
     op->args[3] = c;
+}
+
+void vec_gen_5(TCGOpcode opc, TCGType type, unsigned vece, TCGArg r,
+               TCGArg a, TCGArg b, TCGArg c, TCGArg d)
+{
+    TCGOp *op = tcg_emit_op(opc, 5);
+    TCGOP_TYPE(op) = type;
+    TCGOP_VECE(op) = vece;
+    op->args[0] = r;
+    op->args[1] = a;
+    op->args[2] = b;
+    op->args[3] = c;
+    op->args[4] = d;
 }
 
 void vec_gen_6(TCGOpcode opc, TCGType type, unsigned vece, TCGArg r,

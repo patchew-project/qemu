@@ -922,6 +922,12 @@ specifies the length of the element (if applicable) in log2 8-bit units.
 
      - | Bitwise select, *v0* = (*v2* & *v1*) | (*v3* & ~\ *v1*), across the entire vector.
 
+   * - ternlog_vec *v0*, *v1*, *v2*, *v3*, *imm*
+
+     - | Bitwise three-input function, across the entire vector.  Bit
+         (*A* << 2 | *B* << 1 | *C*) of *imm* is the result for bits *A*,
+         *B*, *C* of *v1*, *v2*, *v3*.  Only emitted if the host supports it.
+
    * - cmpsel_vec *v0*, *c1*, *c2*, *v3*, *v4*, *cond*
 
      - | Select elements based on comparison results:
