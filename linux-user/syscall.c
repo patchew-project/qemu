@@ -4234,20 +4234,33 @@ static inline abi_long do_semtimedop(int semid,
 }
 #endif
 
-/*
- * On a 32-bit target the kernel's msqid64_ds stores each timestamp as
- * a pair of unsigned longs, so it is aligned like abi_ulong, not like
- * abi_ullong.
- */
-typedef uint64_t target_time64_t __attribute__((aligned(ABI_LONG_ALIGNMENT)));
-#define target_swap_time64(x)   tswap64(x)
-
-struct target_msqid_ds
+struct target_msqid64_ds
 {
     struct target_ipc_perm msg_perm;
-    target_time64_t msg_stime;
-    target_time64_t msg_rtime;
-    target_time64_t msg_ctime;
+#if (TARGET_ABI_BITS == 64) || defined(TARGET_X86_64) || \
+    (defined(TARGET_MIPS) && defined(TARGET_ABI_MIPSN32))
+    #define MSG_TIME_64BITS
+    uint64_t msg_stime;
+    uint64_t msg_rtime;
+    uint64_t msg_ctime;
+#elif (defined(TARGET_MIPS)   && defined(TARGET_BIG_ENDIAN)) || \
+      (defined(TARGET_XTENSA) && defined(TARGET_BIG_ENDIAN)) || \
+      defined(TARGET_SPARC)   || defined(TARGET_HPPA)        || \
+      defined(TARGET_PPC)
+    abi_ulong msg_stime_high;
+    abi_ulong msg_stime;
+    abi_ulong msg_rtime_high;
+    abi_ulong msg_rtime;
+    abi_ulong msg_ctime_high;
+    abi_ulong msg_ctime;
+#else
+    abi_ulong msg_stime;
+    abi_ulong msg_stime_high;
+    abi_ulong msg_rtime;
+    abi_ulong msg_rtime_high;
+    abi_ulong msg_ctime;
+    abi_ulong msg_ctime_high;
+#endif
     abi_ulong __msg_cbytes;
     abi_ulong msg_qnum;
     abi_ulong msg_qbytes;
@@ -4260,15 +4273,20 @@ struct target_msqid_ds
 static inline abi_long target_to_host_msqid_ds(struct msqid_ds *host_md,
                                                abi_ulong target_addr)
 {
-    struct target_msqid_ds *target_md;
+    struct target_msqid64_ds *target_md;
 
     if (!lock_user_struct(VERIFY_READ, target_md, target_addr, 1))
         return -TARGET_EFAULT;
     if (target_to_host_ipc_perm(&(host_md->msg_perm),target_addr))
         return -TARGET_EFAULT;
-    host_md->msg_stime = target_swap_time64(target_md->msg_stime);
-    host_md->msg_rtime = target_swap_time64(target_md->msg_rtime);
-    host_md->msg_ctime = target_swap_time64(target_md->msg_ctime);
+    __get_user(host_md->msg_stime, &target_md->msg_stime);
+    __get_user(host_md->msg_rtime, &target_md->msg_rtime);
+    __get_user(host_md->msg_ctime, &target_md->msg_ctime);
+#if !defined(MSG_TIME_64BITS)
+    host_md->msg_stime |= ((uint64_t) tswapal(target_md->msg_stime_high)) << 32;
+    host_md->msg_rtime |= ((uint64_t) tswapal(target_md->msg_rtime_high)) << 32;
+    host_md->msg_ctime |= ((uint64_t) tswapal(target_md->msg_ctime_high)) << 32;
+#endif
     host_md->__msg_cbytes = tswapal(target_md->__msg_cbytes);
     host_md->msg_qnum = tswapal(target_md->msg_qnum);
     host_md->msg_qbytes = tswapal(target_md->msg_qbytes);
@@ -4281,15 +4299,20 @@ static inline abi_long target_to_host_msqid_ds(struct msqid_ds *host_md,
 static inline abi_long host_to_target_msqid_ds(abi_ulong target_addr,
                                                struct msqid_ds *host_md)
 {
-    struct target_msqid_ds *target_md;
+    struct target_msqid64_ds *target_md;
 
     if (!lock_user_struct(VERIFY_WRITE, target_md, target_addr, 0))
         return -TARGET_EFAULT;
     if (host_to_target_ipc_perm(target_addr,&(host_md->msg_perm)))
         return -TARGET_EFAULT;
-    target_md->msg_stime = target_swap_time64(host_md->msg_stime);
-    target_md->msg_rtime = target_swap_time64(host_md->msg_rtime);
-    target_md->msg_ctime = target_swap_time64(host_md->msg_ctime);
+    __put_user(host_md->msg_stime, &target_md->msg_stime);
+    __put_user(host_md->msg_rtime, &target_md->msg_rtime);
+    __put_user(host_md->msg_ctime, &target_md->msg_ctime);
+#if !defined(MSG_TIME_64BITS)
+    __put_user(host_md->msg_stime >> 32, &target_md->msg_stime_high);
+    __put_user(host_md->msg_rtime >> 32, &target_md->msg_rtime_high);
+    __put_user(host_md->msg_ctime >> 32, &target_md->msg_ctime_high);
+#endif
     target_md->__msg_cbytes = tswapal(host_md->__msg_cbytes);
     target_md->msg_qnum = tswapal(host_md->msg_qnum);
     target_md->msg_qbytes = tswapal(host_md->msg_qbytes);
