@@ -35,6 +35,7 @@
 #define tunlinkat(...) v9fs_tunlinkat((TunlinkatOpt) __VA_ARGS__)
 #define tread(...) v9fs_tread((TReadOpt) __VA_ARGS__)
 #define tclunk(...) v9fs_tclunk((TClunkOpt) __VA_ARGS__)
+#define txattrwalk(...) v9fs_txattrwalk((TXattrWalkOpt) __VA_ARGS__)
 #define txattrcreate(...) v9fs_txattrcreate((TXattrCreateOpt) __VA_ARGS__)
 
 /*
@@ -641,6 +642,59 @@ static void fs_fid_type_open_create(void *obj, void *data,
     }
 
     /* the FID must be clunkable */
+    tclunk({ .client = v9p, .fid = 1 });
+}
+
+/* atomic FID type assignment: Txattrwalk, then Tlopen on same FID */
+static void fs_fid_type_xattrwalk_lopen(void *obj, void *data,
+                                       QGuestAllocator *t_alloc)
+{
+    QVirtio9P *v9p = obj;
+    v9fs_set_allocator(t_alloc);
+    P9Req *reqs[2];
+    P9Hdr hdr[2] = { };
+    uint64_t xattr_size;
+    uint32_t err, nread;
+
+    tattach({ .client = v9p });
+
+    /* clone the root FID */
+    twalk({ .client = v9p, .fid = 0, .newfid = 1, .nwname = 0 });
+
+    /* .noSend = true : transmit requests simultaneously to 9p server */
+    reqs[0] = txattrwalk({
+        .client = v9p, .fid = 1, .newfid = 2, .name = "", .tag = 0,
+        .noSend = true
+    }).req;
+    /* NOTE: race is on the NEW FID (2), not on the original FID (1) ! */
+    reqs[1] = tlopen({
+        .client = v9p, .fid = 2, .flags = O_RDONLY, .tag = 1,
+        .requestOnly = true
+    }).req;
+
+    /* collect all responses, whatever order they arrive in */
+    for (int i = 0; i < 2; i++) {
+        P9Hdr h = v9fs_resp_pop_next_hdr(v9p);
+        g_assert(h.tag < 2);
+        g_assert(hdr[h.tag].size == 0); /* no duplicate tag */
+        hdr[h.tag] = h;
+    }
+
+    /* 1st request must succeed */
+    g_assert_cmpint(hdr[0].id, ==, P9_RXATTRWALK);
+    v9fs_rxattrwalk(reqs[0], &xattr_size);
+    /* 2nd request must fail */
+    g_assert_cmpint(hdr[1].id, ==, P9_RLERROR);
+    v9fs_rlerror(reqs[1], &err);
+    g_assert_cmpint(err, ==, EINVAL);
+
+    /* FID (2) is a readable xattr FID holding the xattr name list */
+    tread({ .client = v9p, .fid = 2, .offset = 0, .count = 16,
+            .rread = { .count = &nread } });
+    g_assert_cmpint(nread, ==, xattr_size < 16 ? xattr_size : 16);
+
+    /* both FIDs must be clunkable */
+    tclunk({ .client = v9p, .fid = 2 });
     tclunk({ .client = v9p, .fid = 1 });
 }
 
@@ -1499,6 +1553,8 @@ static void register_virtio_9p_test(void)
                  fs_fid_type_lopen_lcreate, &opts);
     qos_add_test("local/fid_type/open_create", "virtio-9p",
                  fs_fid_type_open_create, &opts);
+    qos_add_test("local/fid_type/xattrwalk_lopen", "virtio-9p",
+                 fs_fid_type_xattrwalk_lopen, &opts);
     qos_add_test("local/deep_absolute_path", "virtio-9p",
                  fs_deep_absolute_path, &opts);
     qos_add_test("local/xattr_limit/default", "virtio-9p",
