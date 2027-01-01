@@ -2406,6 +2406,11 @@ static bool trans_MRRC(DisasContext *s, arg_MRRC *a)
     if (!valid_cp(s, a->cp)) {
         return false;
     }
+    /* Rt or Rt2 == PC is UNPREDICTABLE; we UNDEF. */
+    if (a->rt == 15 || a->rt2 == 15) {
+        unallocated_encoding(s);
+        return true;
+    }
     do_coproc_insn(s, a->cp, true, a->opc1, 0, a->crm, 0,
                    true, a->rt, a->rt2);
     return true;
