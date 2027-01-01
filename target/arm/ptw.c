@@ -622,11 +622,14 @@ bool arm_granule_protection_check(ARMGranuleProtectionConfig config,
         break;
     case 0b1101: /* non-secure only */
         /* aa64_rme_gpc2 was checked in gpccr_write */
-        if (FIELD_EX64(gpccr, GPCCR, NSO)) {
-            return (pspace == ARMSS_NonSecure &&
-                    (ss == ARMSS_NonSecure || ss == ARMSS_Root));
+        if (!FIELD_EX64(gpccr, GPCCR, NSO)) {
+            goto fault_walk;
         }
-        goto fault_walk;
+        if (pspace == ARMSS_NonSecure &&
+            (ss == ARMSS_NonSecure || ss == ARMSS_Root)) {
+            return true;
+        }
+        break;
     default:
         goto fault_walk; /* reserved */
     }
