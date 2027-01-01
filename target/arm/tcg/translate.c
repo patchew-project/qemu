@@ -3888,7 +3888,8 @@ static bool trans_LDRD_rr(DisasContext *s, arg_ldst_rr *a)
     if (!ENABLE_ARCH_5TE) {
         return false;
     }
-    if (a->rt & 1) {
+    /* Rt == 14 is UNPREDICTABLE, because Rt2 would be the PC; we UNDEF. */
+    if ((a->rt & 1) || a->rt == 14) {
         unallocated_encoding(s);
         return true;
     }
