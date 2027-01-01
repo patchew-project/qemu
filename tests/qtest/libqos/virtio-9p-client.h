@@ -303,6 +303,41 @@ typedef struct TLOpenRes {
     P9Req *req;
 } TLOpenRes;
 
+/* options for 'Topen' 9p request (legacy 9P2000.u) */
+typedef struct TOpenOpt {
+    /* 9P client being used (mandatory) */
+    QVirtio9P *client;
+    /* user supplied tag number being returned with response (optional) */
+    uint16_t tag;
+    /* file ID of file or directory to be opened (required) */
+    uint32_t fid;
+    /*
+     * Open mode byte: OREAD (0), OWRITE (1), ORDWR (2), OEXEC (3),
+     * plus OTRUNC (0x10) and ORCLOSE (0x40) (optional)
+     */
+    uint8_t mode;
+    /* data being received from 9p server as 'Ropen' response (optional) */
+    struct {
+        v9fs_qid *qid;
+        uint32_t *iounit;
+    } ropen;
+    /*
+     * only enqueue Topen request, but do not notify 9p server yet
+     * (optional)
+     */
+    bool noSend;
+    /* only send Topen request but not wait for a reply? (optional) */
+    bool requestOnly;
+    /* do we expect an Rerror response, if yes which error code? (optional) */
+    uint32_t expectErr;
+} TOpenOpt;
+
+/* result of 'Topen' 9p request */
+typedef struct TOpenRes {
+    /* if requestOnly was set: request object for further processing */
+    P9Req *req;
+} TOpenRes;
+
 /* options for 'Twrite' 9p request */
 typedef struct TWriteOpt {
     /* 9P client being used (mandatory) */
@@ -741,6 +776,8 @@ void v9fs_rreaddir(P9Req *req, uint32_t *count, uint32_t *nentries,
 void v9fs_free_dirents(struct V9fsDirent *e);
 TLOpenRes v9fs_tlopen(TLOpenOpt);
 void v9fs_rlopen(P9Req *req, v9fs_qid *qid, uint32_t *iounit);
+TOpenRes v9fs_topen(TOpenOpt);
+void v9fs_ropen(P9Req *req, v9fs_qid *qid, uint32_t *iounit);
 TWriteRes v9fs_twrite(TWriteOpt);
 void v9fs_rwrite(P9Req *req, uint32_t *count);
 TFlushRes v9fs_tflush(TFlushOpt);

@@ -859,6 +859,55 @@ void v9fs_rlopen(P9Req *req, v9fs_qid *qid, uint32_t *iounit)
     v9fs_req_free(req);
 }
 
+/* size[4] Topen tag[2] fid[4] mode[1] */
+TOpenRes v9fs_topen(TOpenOpt opt)
+{
+    P9Req *req;
+    uint32_t err;
+    bool wait_for_reply = !opt.requestOnly && !opt.noSend;
+
+    g_assert(opt.client);
+    /* expecting either Ropen or Rerror, but obviously not both */
+    g_assert(!opt.expectErr || !(opt.ropen.qid || opt.ropen.iounit));
+
+    req = v9fs_req_init(opt.client, 4 + 1, P9_TOPEN, opt.tag);
+    v9fs_uint32_write(req, opt.fid);
+    v9fs_memwrite(req, &opt.mode, 1);
+    if (opt.noSend) {
+        v9fs_req_enqueue(req);
+    } else {
+        v9fs_req_send(req);
+    }
+
+    if (wait_for_reply) {
+        v9fs_req_wait_for_reply(req, NULL);
+        if (opt.expectErr) {
+            v9fs_rerror(req, &err);
+            g_assert_cmpint(err, ==, opt.expectErr);
+        } else {
+            v9fs_ropen(req, opt.ropen.qid, opt.ropen.iounit);
+        }
+        req = NULL; /* request was freed */
+    }
+
+    return (TOpenRes) { .req = req };
+}
+
+/* size[4] Ropen tag[2] qid[13] iounit[4] */
+void v9fs_ropen(P9Req *req, v9fs_qid *qid, uint32_t *iounit)
+{
+    v9fs_req_recv(req, P9_ROPEN);
+    if (qid) {
+        v9fs_memread(req, qid, 13);
+    } else {
+        v9fs_memskip(req, 13);
+    }
+    if (iounit) {
+        v9fs_uint32_read(req, iounit);
+    }
+    v9fs_req_free(req);
+}
+
 /* size[4] Twrite tag[2] fid[4] offset[8] count[4] data[count] */
 TWriteRes v9fs_twrite(TWriteOpt opt)
 {
