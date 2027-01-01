@@ -815,7 +815,17 @@ static inline bool cpu_handle_interrupt(CPUState *cpu,
             bql_unlock();
             return true;
         }
-        if (replay_mode == REPLAY_MODE_PLAY && !replay_has_interrupt()) {
+        /*
+         * Only skip the interrupt block in PLAY when the pending interrupt
+         * requests are ones the log records.  A request that
+         * need_replay_interrupt() reports as not recorded (e.g. the x86
+         * virtual CPU_INTERRUPT_POLL event) must still be serviced here,
+         * otherwise it stays latched and is later delivered ahead of a
+         * recorded interrupt, swallowing that event.
+         */
+        if (replay_mode == REPLAY_MODE_PLAY && !replay_has_interrupt() &&
+            (!cpu->cc->tcg_ops->need_replay_interrupt ||
+             cpu->cc->tcg_ops->need_replay_interrupt(cpu->interrupt_request))) {
             /* Do nothing */
         } else if (cpu_test_interrupt(cpu, CPU_INTERRUPT_HALT)) {
             replay_interrupt();

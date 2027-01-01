@@ -634,10 +634,18 @@ void do_cpu_init(X86CPU *cpu)
     CPUX86State *env = &cpu->env;
     CPUX86State *save = g_new(CPUX86State, 1);
     int sipi = cs->interrupt_request & CPU_INTERRUPT_SIPI;
+    uint32_t icount_decr = cs->neg.icount_decr.u32;
+    int64_t icount_extra = cs->icount_extra;
 
     *save = *env;
 
     cpu_reset(cs);
+    /*
+     * cpu_reset() wipes the icount decrementer; keep the unused slice
+     * budget so icount accounting does not count it as executed.
+     */
+    cs->neg.icount_decr.u32 = icount_decr;
+    cs->icount_extra = icount_extra;
     cs->interrupt_request = sipi;
     memcpy(&env->start_init_save, &save->start_init_save,
            offsetof(CPUX86State, end_init_save) -

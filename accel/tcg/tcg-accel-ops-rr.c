@@ -27,6 +27,7 @@
 #include "qemu/lockable.h"
 #include "system/tcg.h"
 #include "system/replay.h"
+#include "system/reset.h"
 #include "exec/icount.h"
 #include "qemu/main-loop.h"
 #include "qemu/notify.h"
@@ -62,6 +63,19 @@ void rr_kick_vcpu_thread(CPUState *unused)
 
 static QEMUTimer *rr_kick_vcpu_timer;
 static CPUState *rr_current_cpu;
+static CPUState *rr_next_cpu;
+static CPUState *rr_last_cpu;
+
+static void record_replay_reset(void *param)
+{
+    if (rr_kick_vcpu_timer) {
+        timer_del(rr_kick_vcpu_timer);
+    }
+    g_assert(!rr_current_cpu);
+    rr_next_cpu = NULL;
+    rr_last_cpu = first_cpu;
+    current_cpu = NULL;
+}
 
 static inline int64_t rr_next_kick_time(void)
 {
@@ -111,7 +125,9 @@ static void rr_wait_io_event(void)
     CPUState *cpu;
 
     while (all_cpu_threads_idle()) {
-        rr_stop_kick_timer();
+        if (!icount_enabled()) {
+            rr_stop_kick_timer();
+        }
         qemu_cond_wait_bql(first_cpu->halt_cond);
     }
 
@@ -183,6 +199,8 @@ static void *rr_cpu_thread_fn(void *arg)
     Notifier force_rcu;
     CPUState *cpu = arg;
 
+    qemu_register_reset(record_replay_reset, NULL);
+
     assert(tcg_enabled());
     rcu_register_thread();
     force_rcu.notify = rr_force_rcu;
@@ -240,6 +258,32 @@ static void *rr_cpu_thread_fn(void *arg)
         replay_mutex_lock();
         bql_lock();
 
+        if (!rr_next_cpu) {
+            qatomic_set_mb(&rr_next_cpu, first_cpu);
+        }
+        cpu = rr_next_cpu;
+
+        if (replay_mode == REPLAY_MODE_PLAY) {
+            /*
+             * Consume every recorded CPU switch before doing anything else.
+             * A switch event may become visible after the loop body was
+             * skipped (exit_request set by an icount kick) or after a
+             * checkpoint event, when cpu already equals rr_last_cpu.
+             */
+            while (replay_has_switch_cpu()) {
+                replay_switch_cpu();
+                cpu = CPU_NEXT(cpu);
+                if (!cpu) {
+                    cpu = first_cpu;
+                }
+                qatomic_set_mb(&rr_last_cpu, cpu);
+                qatomic_set_mb(&rr_next_cpu, cpu);
+            }
+        } else if (cpu != rr_last_cpu) {
+            replay_switch_cpu();
+            qatomic_set_mb(&rr_last_cpu, cpu);
+        }
+
         if (icount_enabled()) {
             int cpu_count = rr_cpu_count();
 
@@ -255,10 +299,6 @@ static void *rr_cpu_thread_fn(void *arg)
         }
 
         replay_mutex_unlock();
-
-        if (!cpu) {
-            cpu = first_cpu;
-        }
 
         while (cpu && cpu_work_list_empty(cpu)) {
             /*
@@ -305,8 +345,39 @@ static void *rr_cpu_thread_fn(void *arg)
                 break;
             }
 
-            cpu = CPU_NEXT(cpu);
+            if (replay_mode == REPLAY_MODE_NONE) {
+                cpu = CPU_NEXT(cpu);
+            } else if (replay_mode == REPLAY_MODE_RECORD) {
+                cpu = CPU_NEXT(cpu);
+                break;
+            } else if (replay_mode == REPLAY_MODE_PLAY) {
+                static uint64_t last_ic;
+                static int spins;
+                uint64_t cur_ic;
+
+                bql_unlock();
+                replay_mutex_lock();
+                bql_lock();
+
+                cur_ic = replay_get_current_icount();
+                if (cur_ic == last_ic) {
+                    if (++spins > 200000) {
+                        fprintf(stderr,
+                                "REPLAY DIVERGED: no icount progress at %llu\n",
+                                (unsigned long long)cur_ic);
+                        exit(1);
+                    }
+                } else {
+                    spins = 0;
+                    last_ic = cur_ic;
+                }
+                replay_has_switch_cpu();
+                replay_mutex_unlock();
+                break;
+            }
         } /* while (cpu && !cpu->exit_request).. */
+
+        qatomic_set(&rr_next_cpu, cpu);
 
         /* Does not need a memory barrier because a spurious wakeup is okay.  */
         qatomic_set(&rr_current_cpu, NULL);
