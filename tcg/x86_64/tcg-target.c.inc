@@ -3582,6 +3582,28 @@ static void tcg_out_cmpsel_vec(TCGContext *s, TCGType type, unsigned vece,
     }
 }
 
+/*
+ * Compute the immediate for IMM(FA(A,B,C), FB(A,B,C), FC(A,B,C)), where FA, FB
+ * and FC are VPTERNLOGQ immediates too.
+ */
+#define TERNLOG_A 0xF0
+#define TERNLOG_B 0xCC
+#define TERNLOG_C 0xAA
+
+static uint8_t ternlog_remap(uint8_t imm, uint8_t fa, uint8_t fb, uint8_t fc)
+{
+    uint8_t r = 0;
+    int idx;
+
+    for (idx = 0; idx < 8; idx++) {
+        int a = (fa >> idx) & 1;
+        int b = (fb >> idx) & 1;
+        int c = (fc >> idx) & 1;
+        r |= ((imm >> (a << 2 | b << 1 | c)) & 1) << idx;
+    }
+    return r;
+}
+
 static void tcg_out_vec_op(TCGContext *s, TCGOpcode opc,
                            unsigned vecl, unsigned vece,
                            const TCGArg args[TCG_MAX_OP_ARGS],
@@ -3876,20 +3898,27 @@ static void tcg_out_vec_op(TCGContext *s, TCGOpcode opc,
         goto gen_simd_imm8;
 
     case INDEX_op_bitsel_vec:
+        sub = (TERNLOG_A & TERNLOG_B) | ((TERNLOG_A ^ 0xFF) & TERNLOG_C);
+        goto gen_ternlog;
+
+    case INDEX_op_ternlog_vec:
+        sub = args[4];
+    gen_ternlog:
         insn = OPC_VPTERNLOGQ;
         a3 = args[3];
-        if (a0 == a1) {
-            a1 = a2;
-            a2 = a3;
-            sub = 0xca; /* A?B:C */
-        } else if (a0 == a2) {
-            a2 = a3;
-            sub = 0xe2; /* B?A:C */
+        /* The destination is also the first input of VPTERNLOG.  */
+        if (a0 == a2) {
+            sub = ternlog_remap(sub, TERNLOG_B, TERNLOG_A, TERNLOG_C);
+            tcg_out_vex_modrm_type(s, insn, a2, a1, a3, type);
+        } else if (a0 == a3) {
+            sub = ternlog_remap(sub, TERNLOG_C, TERNLOG_B, TERNLOG_A);
+            tcg_out_vex_modrm_type(s, insn, a3, a2, a1, type);
         } else {
-            tcg_out_mov(s, type, a0, a3);
-            sub = 0xb8; /* B?C:A */
+            tcg_out_mov(s, type, a0, a1);
+            tcg_out_vex_modrm_type(s, insn, a0, a2, a3, type);
         }
-        goto gen_simd_imm8;
+        tcg_out8(s, sub);
+        break;
 
     gen_simd_imm8:
         tcg_debug_assert(insn != OPC_UD2);
@@ -3974,6 +4003,7 @@ tcg_target_op_def(TCGOpcode op, TCGType type, unsigned flags)
         return C_O1_I3(x, 0, x, x);
 
     case INDEX_op_bitsel_vec:
+    case INDEX_op_ternlog_vec:
         return C_O1_I3(x, x, x, x);
     case INDEX_op_cmpsel_vec:
         return C_O1_I4(x, x, x, xO, x);
