@@ -672,6 +672,47 @@ static void coroutine_fn virtfs_reset(V9fsPDU *pdu)
     s->ctx.xattr_fid_count = 0;
 }
 
+/*
+ * Claim a FID type change for a yet untyped FID.
+ *
+ * This function must be called on main thread only. It sets the FID type as
+ * "pending", to prevent further concurrent mutations of the FID type dependent
+ * union payload, until that union payload was fully defined by the request
+ * handler, which may span several thread hops.
+ *
+ * Returns true if the FID type change was claimed successfully, false if a
+ * FID type change has already been claimed or a real FID type assigned.
+ *
+ * Since "pending" is just a transitional state: If the claim succeeded, the
+ * request must then eventually either change to the real FID type once the
+ * overall operation completed successfully, or call v9fs_fid_type_unclaim()
+ * if the overall FID type assignment operation failed for some reason.
+ *
+ * If the claim failed, the request must not call v9fs_fid_type_unclaim(), as
+ * the "pending" state then belongs to a different, concurrent request.
+ */
+static bool v9fs_fid_type_claim(V9fsFidState *fidp)
+{
+    if (fidp->fid_type != P9_FID_NONE) {
+        return false;
+    }
+    fidp->fid_type = P9_FID_PENDING;
+    return true;
+}
+
+/*
+ * Drop the previously claimed FID type change. This must be called by the
+ * request handler on error case, i.e. if it failed to assign the final real
+ * FID type.
+ */
+static void v9fs_fid_type_unclaim(V9fsFidState *fidp)
+{
+    /* intentionally inert on real FID types: simplifies error-case handling */
+    if (fidp->fid_type == P9_FID_PENDING) {
+        fidp->fid_type = P9_FID_NONE;
+    }
+}
+
 #define P9_QID_TYPE_DIR         0x80
 #define P9_QID_TYPE_SYMLINK     0x02
 
@@ -2129,6 +2170,7 @@ static void coroutine_fn v9fs_open(void *opaque)
     V9fsPDU *pdu = opaque;
     V9fsState *s = pdu->s;
     g_autofree char *trace_oflags = NULL;
+    bool claimed = false;
 
     if (s->proto_version == V9FS_PROTO_2000L) {
         err = pdu_unmarshal(pdu, offset, "dd", &fid, &mode);
@@ -2153,7 +2195,8 @@ static void coroutine_fn v9fs_open(void *opaque)
         err = -ENOENT;
         goto out_nofid;
     }
-    if (fidp->fid_type != P9_FID_NONE) {
+    claimed = v9fs_fid_type_claim(fidp);
+    if (!claimed) {
         err = -EINVAL;
         goto out;
     }
@@ -2213,6 +2256,9 @@ static void coroutine_fn v9fs_open(void *opaque)
     trace_v9fs_open_return(pdu->tag, pdu->id,
                            qid.type, qid.version, qid.path, iounit);
 out:
+    if (claimed) {
+        v9fs_fid_type_unclaim(fidp);
+    }
     put_fid(pdu, fidp);
 out_nofid:
     pdu_complete(pdu, err);
@@ -2230,6 +2276,7 @@ static void coroutine_fn v9fs_lcreate(void *opaque)
     V9fsQID qid;
     int32_t iounit;
     V9fsPDU *pdu = opaque;
+    bool claimed = false;
 
     v9fs_string_init(&name);
     err = pdu_unmarshal(pdu, offset, "dsddd", &dfid,
@@ -2249,7 +2296,8 @@ static void coroutine_fn v9fs_lcreate(void *opaque)
         err = -ENOENT;
         goto out_nofid;
     }
-    if (fidp->fid_type != P9_FID_NONE) {
+    claimed = v9fs_fid_type_claim(fidp);
+    if (!claimed) {
         err = -EINVAL;
         goto out;
     }
@@ -2282,6 +2330,9 @@ static void coroutine_fn v9fs_lcreate(void *opaque)
     trace_v9fs_lcreate_return(pdu->tag, pdu->id,
                               qid.type, qid.version, qid.path, iounit);
 out:
+    if (claimed) {
+        v9fs_fid_type_unclaim(fidp);
+    }
     put_fid(pdu, fidp);
 out_nofid:
     pdu_complete(pdu, err);
@@ -2944,6 +2995,7 @@ static void coroutine_fn v9fs_create(void *opaque)
     int iounit;
     V9fsPDU *pdu = opaque;
     V9fsState *s = pdu->s;
+    bool claimed = false;
 
     v9fs_path_init(&path);
     v9fs_string_init(&name);
@@ -2965,7 +3017,8 @@ static void coroutine_fn v9fs_create(void *opaque)
         err = -EINVAL;
         goto out_nofid;
     }
-    if (fidp->fid_type != P9_FID_NONE) {
+    claimed = v9fs_fid_type_claim(fidp);
+    if (!claimed) {
         err = -EINVAL;
         goto out;
     }
@@ -3115,6 +3168,9 @@ static void coroutine_fn v9fs_create(void *opaque)
     trace_v9fs_create_return(pdu->tag, pdu->id,
                              qid.type, qid.version, qid.path, iounit);
 out:
+    if (claimed) {
+        v9fs_fid_type_unclaim(fidp);
+    }
     put_fid(pdu, fidp);
 out_nofid:
    pdu_complete(pdu, err);
@@ -4057,6 +4113,7 @@ static void coroutine_fn v9fs_xattrwalk(void *opaque)
     V9fsFidState *xattr_fidp = NULL;
     V9fsPDU *pdu = opaque;
     V9fsState *s = pdu->s;
+    bool claimed = false;
 
     v9fs_string_init(&name);
     err = pdu_unmarshal(pdu, offset, "dds", &fid, &newfid, &name);
@@ -4075,6 +4132,13 @@ static void coroutine_fn v9fs_xattrwalk(void *opaque)
         err = -EINVAL;
         goto out;
     }
+    /*
+     * This freshly allocated FID is visible to other requests from now on, but
+     * gets its final real type assigned below only after fs background worker
+     * yields. So claim a FID type change right away (nobody else could have
+     * claimed a FID type change at this point yet, so result can be ignored).
+     */
+    claimed = v9fs_fid_type_claim(xattr_fidp);
     v9fs_path_copy(&xattr_fidp->path, &file_fidp->path);
     if (!v9fs_string_size(&name)) {
         /*
@@ -4163,6 +4227,9 @@ static void coroutine_fn v9fs_xattrwalk(void *opaque)
 out:
     put_fid(pdu, file_fidp);
     if (xattr_fidp) {
+        if (claimed) {
+            v9fs_fid_type_unclaim(xattr_fidp);
+        }
         put_fid(pdu, xattr_fidp);
     }
 out_nofid:
