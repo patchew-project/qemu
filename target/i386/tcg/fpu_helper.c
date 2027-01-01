@@ -2841,13 +2841,25 @@ static void do_xsave(CPUX86State *env, target_ulong ptr, uint64_t rfbm,
 
 void HELPER(xsave)(CPUX86State *env, target_ulong ptr, uint64_t rfbm)
 {
-    do_xsave(env, ptr, rfbm, get_xinuse(env), rfbm, GETPC());
+    uintptr_t ra = GETPC();
+
+    if ((env->cr[4] & CR4_OSXSAVE_MASK) && (env->hflags & HF_TS_MASK)) {
+        raise_exception_ra(env, EXCP07_PREX, ra);
+    }
+
+    do_xsave(env, ptr, rfbm, get_xinuse(env), rfbm, ra);
 }
 
 void HELPER(xsaveopt)(CPUX86State *env, target_ulong ptr, uint64_t rfbm)
 {
+    uintptr_t ra = GETPC();
     uint64_t inuse = get_xinuse(env);
-    do_xsave(env, ptr, rfbm, inuse, inuse, GETPC());
+
+    if ((env->cr[4] & CR4_OSXSAVE_MASK) && (env->hflags & HF_TS_MASK)) {
+        raise_exception_ra(env, EXCP07_PREX, ra);
+    }
+
+    do_xsave(env, ptr, rfbm, inuse, inuse, ra);
 }
 
 static void do_xrstor_fpu(X86Access *ac, target_ulong ptr)
@@ -3135,6 +3147,10 @@ void HELPER(xrstor)(CPUX86State *env, target_ulong ptr, uint64_t rfbm)
     X86Access ac;
     uint64_t xstate_bv;
     unsigned size, size_ext;
+
+    if ((env->cr[4] & CR4_OSXSAVE_MASK) && (env->hflags & HF_TS_MASK)) {
+        raise_exception_ra(env, EXCP07_PREX, ra);
+    }
 
     do_xsave_chk(env, ptr, ra);
 
