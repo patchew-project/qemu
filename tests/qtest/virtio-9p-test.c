@@ -24,10 +24,12 @@
 #define tsetattr(...) v9fs_tsetattr((TSetAttrOpt) __VA_ARGS__)
 #define treaddir(...) v9fs_treaddir((TReadDirOpt) __VA_ARGS__)
 #define tlopen(...) v9fs_tlopen((TLOpenOpt) __VA_ARGS__)
+#define topen(...) v9fs_topen((TOpenOpt) __VA_ARGS__)
 #define twrite(...) v9fs_twrite((TWriteOpt) __VA_ARGS__)
 #define tflush(...) v9fs_tflush((TFlushOpt) __VA_ARGS__)
 #define tmkdir(...) v9fs_tmkdir((TMkdirOpt) __VA_ARGS__)
 #define tlcreate(...) v9fs_tlcreate((TlcreateOpt) __VA_ARGS__)
+#define tcreate(...) v9fs_tcreate((TCreateOpt) __VA_ARGS__)
 #define tsymlink(...) v9fs_tsymlink((TsymlinkOpt) __VA_ARGS__)
 #define tlink(...) v9fs_tlink((TlinkOpt) __VA_ARGS__)
 #define tunlinkat(...) v9fs_tunlinkat((TunlinkatOpt) __VA_ARGS__)
@@ -418,6 +420,117 @@ static void fs_fid_type_3x_lopen(void *obj, void *data,
                       .entries = &entries }
     });
     v9fs_free_dirents(entries);
+
+    /* the FID must be clunkable */
+    tclunk({ .client = v9p, .fid = 1 });
+}
+
+/* atomic FID type assignment: Tlcreate a file, then two Tlopen on same FID */
+static void fs_fid_type_lcreate_lopen(void *obj, void *data,
+                                      QGuestAllocator *t_alloc)
+{
+    QVirtio9P *v9p = obj;
+    v9fs_set_allocator(t_alloc);
+    P9Req *reqs[3];
+    P9Hdr hdr[3] = { };
+    uint32_t nread, err;
+
+    tattach({ .client = v9p });
+
+    /* clone the root FID */
+    twalk({ .client = v9p, .fid = 0, .newfid = 1, .nwname = 0 });
+
+    /* .noSend = true : transmit requests simultaneously to 9p server */
+    reqs[0] = tlcreate({
+        .client = v9p, .fid = 1, .name = "atomic_file", .flags = 0,
+        .mode = 0750, .gid = 0, .tag = 0, .noSend = true
+    }).req;
+    reqs[1] = tlopen({
+        .client = v9p, .fid = 1, .flags = O_RDONLY, .tag = 1, .noSend = true
+    }).req;
+    reqs[2] = tlopen({
+        .client = v9p, .fid = 1, .flags = O_RDONLY, .tag = 2,
+        .requestOnly = true
+    }).req;
+
+    /* collect all responses, whatever order they arrive in */
+    for (int i = 0; i < 3; i++) {
+        P9Hdr h = v9fs_resp_pop_next_hdr(v9p);
+        g_assert(h.tag < 3);
+        g_assert(hdr[h.tag].size == 0); /* no duplicate tag */
+        hdr[h.tag] = h;
+    }
+
+    /* only 1st request must succeed, all others must fail */
+    g_assert_cmpint(hdr[0].id, ==, P9_RLCREATE);
+    v9fs_rlcreate(reqs[0], NULL, NULL);
+    for (int i = 1; i < 3; i++) {
+        g_assert_cmpint(hdr[i].id, ==, P9_RLERROR);
+        v9fs_rlerror(reqs[i], &err);
+        g_assert_cmpint(err, ==, EINVAL);
+    }
+
+    /* FID is a regular (empty) file, not a directory */
+    tread({ .client = v9p, .fid = 1, .offset = 0, .count = 16,
+            .rread = { .count = &nread } });
+    g_assert_cmpint(nread, ==, 0);
+    treaddir({ .client = v9p, .fid = 1, .offset = 0, .count = 16,
+               .expectErr = ENOTDIR });
+
+    /* the FID must be clunkable */
+    tclunk({ .client = v9p, .fid = 1 });
+}
+
+/* legacy 9p2000.u version of fs_fid_type_lcreate_lopen() above */
+static void fs_fid_type_create_open(void *obj, void *data,
+                                    QGuestAllocator *t_alloc)
+{
+    QVirtio9P *v9p = obj;
+    v9fs_set_allocator(t_alloc);
+    P9Req *reqs[3];
+    P9Hdr hdr[3] = { };
+    uint32_t nread, err;
+
+    /* this test case uses legacy 9p2000.u requests */
+    tversion({ .client = v9p, .version = "9P2000.u" });
+    tattach({ .client = v9p });
+
+    /* clone the root FID */
+    twalk({ .client = v9p, .fid = 0, .newfid = 1, .nwname = 0 });
+
+    /* .noSend = true : transmit requests simultaneously to 9p server */
+    reqs[0] = tcreate({
+        .client = v9p, .fid = 1, .name = "atomic_file", .perm = 0644,
+        .mode = 0, .extension = "", .tag = 0, .noSend = true
+    }).req;
+    reqs[1] = topen({
+        .client = v9p, .fid = 1, .mode = 0, .tag = 1, .noSend = true
+    }).req;
+    reqs[2] = topen({
+        .client = v9p, .fid = 1, .mode = 0, .tag = 2, .requestOnly = true
+    }).req;
+
+    /* collect all responses, whatever order they arrive in */
+    for (int i = 0; i < 3; i++) {
+        P9Hdr h = v9fs_resp_pop_next_hdr(v9p);
+        g_assert(h.tag < 3);
+        g_assert(hdr[h.tag].size == 0); /* no duplicate tag */
+        hdr[h.tag] = h;
+    }
+
+    /* only 1st request must succeed, all others must fail */
+    g_assert_cmpint(hdr[0].id, ==, P9_RCREATE);
+    v9fs_rcreate(reqs[0], NULL, NULL);
+    for (int i = 1; i < 3; i++) {
+        g_assert_cmpint(hdr[i].id, ==, P9_RERROR);
+        v9fs_rerror(reqs[i], &err);
+        g_assert_cmpint(err, ==, EINVAL);
+    }
+
+    /* FID is a regular (empty) file, not a directory */
+    tread({ .client = v9p, .fid = 1, .offset = 0, .count = 16,
+            .rread = { .count = &nread } });
+    g_assert_cmpint(nread, ==, 0);
 
     /* the FID must be clunkable */
     tclunk({ .client = v9p, .fid = 1 });
@@ -1270,6 +1383,10 @@ static void register_virtio_9p_test(void)
                  fs_fid_type_lopen_xattrcreate, &opts);
     qos_add_test("local/fid_type/3x_lopen", "virtio-9p",
                  fs_fid_type_3x_lopen, &opts);
+    qos_add_test("local/fid_type/lcreate_lopen", "virtio-9p",
+                 fs_fid_type_lcreate_lopen, &opts);
+    qos_add_test("local/fid_type/create_open", "virtio-9p",
+                 fs_fid_type_create_open, &opts);
     qos_add_test("local/deep_absolute_path", "virtio-9p",
                  fs_deep_absolute_path, &opts);
     qos_add_test("local/xattr_limit/default", "virtio-9p",
