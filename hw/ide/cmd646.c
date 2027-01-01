@@ -198,12 +198,14 @@ static void cmd646_set_irq(void *opaque, int channel, int level)
 {
     PCIIDEState *d = opaque;
     PCIDevice *pd = PCI_DEVICE(d);
-    int irq_mask;
+    int irq_mask, blk_mask;
 
     irq_mask = MRDMODE_INTR_CH0 << channel;
+    blk_mask = MRDMODE_BLK_CH0 << channel;
     if (level) {
         pd->config[MRDMODE] |= irq_mask;
-    } else {
+    } else if (!(pd->config[MRDMODE] & blk_mask)) {
+        /* while the channel is blocked only the guest clears the status */
         pd->config[MRDMODE] &= ~irq_mask;
     }
     cmd646_update_dma_interrupts(pd);
