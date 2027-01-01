@@ -34,6 +34,7 @@ tests += {
     'cflags': ['-lm', '-march=armv8.2-a+fp16', '-mfpu=neon-fp-armv8'],
     'expected_output': 'fcvt.ref',
   },
+  'load-pc-pair.c': {'cflags': ['-marm'], 'qemu_args': ['-cpu', 'max']},
   'pcalign-a32.c': {'cflags': ['-marm']},
   'issue4448.c': {},
   'test-arm-opt-ror.c': {'cflags': ['-marm']},
