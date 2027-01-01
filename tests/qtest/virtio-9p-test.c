@@ -536,6 +536,114 @@ static void fs_fid_type_create_open(void *obj, void *data,
     tclunk({ .client = v9p, .fid = 1 });
 }
 
+/* atomic FID type assignment: Tlopen, then Tlcreate on same FID */
+static void fs_fid_type_lopen_lcreate(void *obj, void *data,
+                                      QGuestAllocator *t_alloc)
+{
+    QVirtio9P *v9p = obj;
+    v9fs_set_allocator(t_alloc);
+    P9Req *reqs[3];
+    P9Hdr hdr[3] = { };
+    struct V9fsDirent *entries = NULL;
+    uint32_t count, nentries, err;
+
+    tattach({ .client = v9p });
+
+    /* clone the root FID */
+    twalk({ .client = v9p, .fid = 0, .newfid = 1, .nwname = 0 });
+
+    /* .noSend = true : transmit requests simultaneously to 9p server */
+    reqs[0] = tlopen({
+        .client = v9p, .fid = 1, .flags = O_RDONLY, .tag = 0, .noSend = true
+    }).req;
+    reqs[1] = tlcreate({
+        .client = v9p, .fid = 1, .name = "atomic_file", .flags = 0,
+        .mode = 0750, .gid = 0, .tag = 1, .noSend = true
+    }).req;
+    reqs[2] = tlopen({
+        .client = v9p, .fid = 1, .flags = O_RDONLY, .tag = 2,
+        .requestOnly = true
+    }).req;
+
+    /* collect all responses, whatever order they arrive in */
+    for (int i = 0; i < 3; i++) {
+        P9Hdr h = v9fs_resp_pop_next_hdr(v9p);
+        g_assert(h.tag < 3);
+        g_assert(hdr[h.tag].size == 0); /* no duplicate tag */
+        hdr[h.tag] = h;
+    }
+
+    /* only 1st request must succeed, all others must fail */
+    g_assert_cmpint(hdr[0].id, ==, P9_RLOPEN);
+    v9fs_rlopen(reqs[0], NULL, NULL);
+    for (int i = 1; i < 3; i++) {
+        g_assert_cmpint(hdr[i].id, ==, P9_RLERROR);
+        v9fs_rlerror(reqs[i], &err);
+        g_assert_cmpint(err, ==, EINVAL);
+    }
+
+    /* FID is an opened directory. so Treaddir must succeed */
+    treaddir({
+        .client = v9p, .fid = 1, .offset = 0, .count = P9_MAX_SIZE - 11,
+        .rreaddir = { .count = &count, .nentries = &nentries,
+                      .entries = &entries }
+    });
+    v9fs_free_dirents(entries);
+
+    /* the FID must be clunkable */
+    tclunk({ .client = v9p, .fid = 1 });
+}
+
+/* legacy 9p2000.u version of fs_fid_type_lopen_lcreate() above */
+static void fs_fid_type_open_create(void *obj, void *data,
+                                    QGuestAllocator *t_alloc)
+{
+    QVirtio9P *v9p = obj;
+    v9fs_set_allocator(t_alloc);
+    P9Req *reqs[3];
+    P9Hdr hdr[3] = { };
+    uint32_t err;
+
+    /* this test case uses legacy 9p2000.u requests */
+    tversion({ .client = v9p, .version = "9P2000.u" });
+    tattach({ .client = v9p });
+
+    /* clone the root FID */
+    twalk({ .client = v9p, .fid = 0, .newfid = 1, .nwname = 0 });
+
+    /* .noSend = true : transmit requests simultaneously to 9p server */
+    reqs[0] = topen({
+        .client = v9p, .fid = 1, .mode = 0, .tag = 0, .noSend = true
+    }).req;
+    reqs[1] = tcreate({
+        .client = v9p, .fid = 1, .name = "atomic_file", .perm = 0644,
+        .mode = 0, .extension = "", .tag = 1, .noSend = true
+    }).req;
+    reqs[2] = topen({
+        .client = v9p, .fid = 1, .mode = 0, .tag = 2, .requestOnly = true
+    }).req;
+
+    /* collect all responses, whatever order they arrive in */
+    for (int i = 0; i < 3; i++) {
+        P9Hdr h = v9fs_resp_pop_next_hdr(v9p);
+        g_assert(h.tag < 3);
+        g_assert(hdr[h.tag].size == 0); /* no duplicate tag */
+        hdr[h.tag] = h;
+    }
+
+    /* only 1st request must succeed, all others must fail */
+    g_assert_cmpint(hdr[0].id, ==, P9_ROPEN);
+    v9fs_ropen(reqs[0], NULL, NULL);
+    for (int i = 1; i < 3; i++) {
+        g_assert_cmpint(hdr[i].id, ==, P9_RERROR);
+        v9fs_rerror(reqs[i], &err);
+        g_assert_cmpint(err, ==, EINVAL);
+    }
+
+    /* the FID must be clunkable */
+    tclunk({ .client = v9p, .fid = 1 });
+}
+
 /*
  * Test 9p server's xattr FID count limit enforcement.
  *
@@ -1387,6 +1495,10 @@ static void register_virtio_9p_test(void)
                  fs_fid_type_lcreate_lopen, &opts);
     qos_add_test("local/fid_type/create_open", "virtio-9p",
                  fs_fid_type_create_open, &opts);
+    qos_add_test("local/fid_type/lopen_lcreate", "virtio-9p",
+                 fs_fid_type_lopen_lcreate, &opts);
+    qos_add_test("local/fid_type/open_create", "virtio-9p",
+                 fs_fid_type_open_create, &opts);
     qos_add_test("local/deep_absolute_path", "virtio-9p",
                  fs_deep_absolute_path, &opts);
     qos_add_test("local/xattr_limit/default", "virtio-9p",
