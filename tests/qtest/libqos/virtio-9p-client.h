@@ -279,6 +279,11 @@ typedef struct TLOpenOpt {
         v9fs_qid *qid;
         uint32_t *iounit;
     } rlopen;
+    /*
+     * only enqueue Tlopen request, but do not notify 9p server yet
+     * (optional)
+     */
+    bool noSend;
     /* only send Tlopen request but not wait for a reply? (optional) */
     bool requestOnly;
     /* do we expect an Rlerror response, if yes which error code? (optional) */
@@ -408,6 +413,11 @@ typedef struct TCreateOpt {
         v9fs_qid *qid;
         uint32_t *iounit;
     } rcreate;
+    /*
+     * only enqueue Tcreate request, but do not notify 9p server yet
+     * (optional)
+     */
+    bool noSend;
     /* only send Tcreate request but not wait for a reply? (optional) */
     bool requestOnly;
     /* do we expect an error response, if yes which error code? (optional) */
@@ -443,6 +453,11 @@ typedef struct TlcreateOpt {
         v9fs_qid *qid;
         uint32_t *iounit;
     } rlcreate;
+    /*
+     * only enqueue Tlcreate request, but do not notify 9p server yet
+     * (optional)
+     */
+    bool noSend;
     /* only send Tlcreate request but not wait for a reply? (optional) */
     bool requestOnly;
     /* do we expect an Rlerror response, if yes which error code? (optional) */
@@ -606,6 +621,11 @@ typedef struct TXattrCreateOpt {
     uint64_t size;
     /* flags: P9_XATTR_CREATE or P9_XATTR_REPLACE (optional) */
     uint32_t flags;
+    /*
+     * only enqueue Txattrcreate request, but do not notify 9p server yet
+     * (optional)
+     */
+    bool noSend;
     /* only send Txattrcreate request but not wait for a reply? (optional) */
     bool requestOnly;
     /* do we expect an Rlerror response, if yes which error code? (optional) */
@@ -632,6 +652,11 @@ typedef struct TXattrWalkOpt {
     uint32_t newfid;
     /* xattr name, or empty for a list of all xattrs (required) */
     const char *name;
+    /*
+     * only enqueue Txattrwalk request, but do not notify 9p server yet
+     * (optional)
+     */
+    bool noSend;
     /* only send Txattrwalk request but not wait for a reply? (optional) */
     bool requestOnly;
     /* do we expect an Rlerror response, if yes which error code? (optional) */
