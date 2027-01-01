@@ -141,6 +141,8 @@ static void bmdma_write(void *opaque, hwaddr addr,
     case 1:
         pci_dev->config[MRDMODE] =
             (pci_dev->config[MRDMODE] & ~0x30) | (val & 0x30);
+        pci_dev->config[MRDMODE] &=
+            ~(val & (MRDMODE_INTR_CH0 | MRDMODE_INTR_CH1));
         cmd646_update_dma_interrupts(pci_dev);
         cmd646_update_irq(pci_dev);
         break;
@@ -267,7 +269,7 @@ static void pci_cmd646_ide_realize(PCIDevice *dev, Error **errp)
     dev->w1cmask[CFR] = CFR_INTR_CH0;
     dev->wmask[ARTTIM23] = 0x0;
     dev->w1cmask[ARTTIM23] = ARTTIM23_INTR_CH1;
-    dev->wmask[MRDMODE] = 0x0;
+    dev->wmask[MRDMODE] = MRDMODE_BLK_CH0 | MRDMODE_BLK_CH1;
     dev->w1cmask[MRDMODE] = MRDMODE_INTR_CH0 | MRDMODE_INTR_CH1;
 
     memory_region_init_io(&d->data_bar[0], OBJECT(d), &pci_ide_data_le_ops,
