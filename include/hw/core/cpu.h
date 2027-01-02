@@ -35,6 +35,7 @@
 #include "qemu/queue.h"
 #include "qemu/lockcnt.h"
 #include "qemu/thread.h"
+#include "qemu/interval-tree.h"
 #include "qom/object.h"
 
 typedef int (*WriteCoreDumpFunction)(const void *buf, size_t size,
@@ -272,6 +273,21 @@ struct CPUTLBEntryFull {
             bool guarded;
         } arm;
     } extra;
+
+    /*
+     * @itree: The start/last members describe the virtual address range
+     * translated by this entry.
+     */
+    IntervalTreeNode itree;
+
+    /*
+     * @ftree: The start/last members describe the virtual address range
+     * flushed by this entry.  Some targets have two-stage page tables,
+     * and may have different page sizes for the two stages.  In this case
+     * @itree will report the minimum of the two pages and @ftree will
+     * report the maximum of the two pages.
+     */
+    IntervalTreeNode ftree;
 };
 
 /*
@@ -298,6 +314,9 @@ typedef struct CPUTLBDesc {
     CPUTLBEntry vtable[CPU_VTLB_SIZE];
     CPUTLBEntryFull vfulltlb[CPU_VTLB_SIZE];
     CPUTLBEntryFull *fulltlb;
+    /* All active tlb entries for this address space. */
+    IntervalTreeRoot iroot;
+    IntervalTreeRoot froot;
 } CPUTLBDesc;
 
 /*

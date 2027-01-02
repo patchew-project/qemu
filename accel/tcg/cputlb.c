@@ -276,6 +276,8 @@ static void tlb_mmu_flush_locked(CPUTLBDesc *desc, CPUTLBDescFast *fast)
     for (size_t i = 0, n = CPU_VTLB_SIZE; i < n; ++i) {
         desc->vtable[i] = EMPTY_FASTTLB;
     }
+    interval_tree_free_nodes(&desc->iroot, offsetof(CPUTLBEntryFull, itree));
+    memset(&desc->froot, 0, sizeof(desc->froot));
 }
 
 static void tlb_flush_one_mmuidx_locked(CPUState *cpu, int mmu_idx,
@@ -297,6 +299,8 @@ static void tlb_mmu_init(CPUTLBDesc *desc, CPUTLBDescFast *fast, int64_t now)
     fast->mask = (n_entries - 1) << CPU_TLB_ENTRY_BITS;
     fast->table = g_new(CPUTLBEntry, n_entries);
     desc->fulltlb = g_new(CPUTLBEntryFull, n_entries);
+    memset(&desc->iroot, 0, sizeof(desc->iroot));
+    memset(&desc->froot, 0, sizeof(desc->froot));
     tlb_mmu_flush_locked(desc, fast);
 }
 
@@ -336,6 +340,8 @@ void tlb_destroy(CPUState *cpu)
 
         g_free(fast->table);
         g_free(desc->fulltlb);
+        interval_tree_free_nodes(&desc->iroot,
+                                 offsetof(CPUTLBEntryFull, itree));
     }
 }
 
