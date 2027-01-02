@@ -76,23 +76,28 @@ typedef struct CPUTLBDescFast {
  * also why we don't want to combine the two structs.
  */
 struct CPUTLBEntryFull {
-    /* @section contains physical section. */
-    MemoryRegionSection *section;
+    /*
+     * @single_section contains physical section, if a single section
+     * covers the entire translation range of @itree.
+     */
+    MemoryRegionSection *single_section;
 
     /*
-     * @xlat_offset: TARGET_PAGE_BITS aligned offset which must be added to
-     * the virtual address to obtain:
+     * @single_xlat_offset: offset which must be added to the virtual
+     * address to obtain:
      *   + the ram_addr_t of the target RAM (if the physical section
      *     number is PHYS_SECTION_NOTDIRTY or PHYS_SECTION_ROM)
      *   + the offset within the target MemoryRegion (otherwise)
+     * Set only if @single_section is non-NULL.
      */
-    hwaddr xlat_offset;
+    hwaddr single_xlat_offset;
 
     /*
-     * @host_offset: TARGET_PAGE_BITS aligned offset which must be added to
-     * the virtual address to obtain the host address of the target RAM.
+     * @single_host_offset: offset which must be added to the virtual
+     * address to obtain the host address of the target RAM.
+     * Set only if @single_section is non-NULL.
      */
-    uintptr_t host_offset;
+    uintptr_t single_host_offset;
 
     /*
      * @phys_addr contains the physical address in the address space
