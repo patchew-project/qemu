@@ -1080,6 +1080,8 @@ static bool tlb_lookup(CPUState *cpu, TLBLookupOutput *o,
 
         entry->addend = full->host_offset;
         entry->full = full;
+        entry->mr = full->section->mr;
+        entry->xlat_offset = full->xlat_offset;
 
         tlb_set_compare(entry, addr_page, read_flags,
                         MMU_INST_FETCH, prot & PAGE_EXEC);
@@ -1130,8 +1132,8 @@ static bool tlb_lookup(CPUState *cpu, TLBLookupOutput *o,
         *o = (TLBLookupOutput){
             .full = full,
             .haddr = (void *)((uintptr_t)addr + entry->addend),
-            .mr = full->section->mr,
-            .xlat_offset = full->xlat_offset,
+            .mr = entry->mr,
+            .xlat_offset = entry->xlat_offset,
             .flags = flags,
             .did_tlb_fill = did_tlb_fill,
         };
@@ -1402,20 +1404,17 @@ bool tlb_plugin_lookup(CPUState *cpu, vaddr addr, int mmu_idx,
     CPUTLBEntry *tlbe = tlb_entry(cpu, mmu_idx, addr);
     MMUAccessType access_type = is_store ? MMU_DATA_STORE : MMU_DATA_LOAD;
     uint64_t tlb_addr = tlb_read_idx(tlbe, access_type);
-    CPUTLBEntryFull *full;
 
     if (unlikely(!tlb_hit(tlb_addr, addr))) {
         return false;
     }
 
-    full = tlbe->full;
-    data->phys_addr = phys_addr_from_full(full, addr);
+    data->phys_addr = phys_addr_from_full(tlbe->full, addr);
 
     /* We must have an iotlb entry for MMIO */
     if (tlbe->slow_flags[access_type] & TLB_MMIO) {
-        MemoryRegionSection *section = full->section;
         data->is_io = true;
-        data->mr = section->mr;
+        data->mr = tlbe->mr;
     } else {
         data->is_io = false;
         data->mr = NULL;

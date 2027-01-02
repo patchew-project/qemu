@@ -36,12 +36,19 @@ typedef union CPUTLBEntry {
         uintptr_t addend;
 
         CPUTLBEntryFull *full;
+
+        /* MemoryRegion for the physical page. */
+        MemoryRegion *mr;
+
+        /* Addend to virtual address to get iotlb value for @mr */
+        hwaddr xlat_offset;
+
         /*
          * Additional tlb flags for use by the slow path. If non-zero,
          * the corresponding comparator above must have TLB_FORCE_SLOW.
          */
         uint8_t slow_flags[MMU_ACCESS_COUNT];
-        /* 21 unused bytes */
+        /* 5 unused bytes */
     };
     /*
      * Padding to get a power of two size, as well as index
