@@ -29,7 +29,6 @@
 #include "system/ram_addr.h"
 
 void tlb_reset_dirty(CPUState *cpu, uintptr_t start, uintptr_t length);
-void tlb_reset_dirty_range_all(ram_addr_t start, ram_addr_t length);
 #endif
 
 /**
