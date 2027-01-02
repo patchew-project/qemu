@@ -179,8 +179,14 @@ vhost_user_gpu_handle_cursor(VhostUserGPU *g, VhostUserGpuMsg *msg)
 static void
 vhost_user_gpu_send_msg(VhostUserGPU *g, const VhostUserGpuMsg *msg)
 {
-    qemu_chr_fe_write(&g->vhost_chr, (uint8_t *)msg,
-                      VHOST_USER_GPU_HDR_SIZE + msg->size);
+    int len = VHOST_USER_GPU_HDR_SIZE + msg->size;
+    int ret;
+
+    ret = qemu_chr_fe_write_all(&g->vhost_chr, (uint8_t *)msg, len);
+    if (ret != len) {
+        error_report("vhost-user-gpu: failed to write message: %d/%d",
+                     ret, len);
+    }
 }
 
 static void
