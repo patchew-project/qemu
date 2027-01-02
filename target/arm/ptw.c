@@ -2779,19 +2779,15 @@ static bool get_phys_addr_pmsav7(CPUARMState *env,
                                  ARMMMUFaultInfo *fi)
 {
     ARMCPU *cpu = env_archcpu(env);
-    int n;
     ARMMMUIdx mmu_idx = ptw->in_mmu_idx;
-    bool is_user = regime_is_user(mmu_idx);
-    bool secure = arm_space_is_secure(ptw->in_space);
-    uint32_t rsize_min = 1;
+    int rsize_min = 1;
+    int rsize_max = 32;
 
     if (arm_feature(env, ARM_FEATURE_M)) {
         rsize_min = arm_feature(env, ARM_FEATURE_V7) ? 4 : 7;
+        /* PPB region is the first 1MB of 0xe0000000 */
+        rsize_max = (address & 0xf0000000) == 0xe0000000 ? 20 : 28;
     }
-
-    result->f.phys_addr = address;
-    result->f.lg_page_size = TARGET_PAGE_BITS;
-    result->f.prot = 0;
 
     if (regime_translation_disabled(env, mmu_idx, ptw->in_space) ||
         m_is_ppb_region(env, address)) {
@@ -2803,168 +2799,180 @@ static bool get_phys_addr_pmsav7(CPUARMState *env,
          * which always does a direct read using address_space_ldl(), rather
          * than going via this function, so we don't need to check that here.
          */
-        get_phys_addr_pmsav7_default(env, mmu_idx, address, result);
-    } else { /* MPU enabled */
-        for (n = (int)cpu->pmsav7_dregion - 1; n >= 0; n--) {
-            /* region search */
-            uint32_t base = env->pmsav7.drbar[n];
-            uint32_t rsize = extract32(env->pmsav7.drsr[n], 1, 5);
-            uint32_t rmask;
-            bool srdis = false;
-
-            if (!(env->pmsav7.drsr[n] & 0x1)) {
-                continue;
-            }
-
-            if (rsize < rsize_min) {
-                qemu_log_mask(LOG_GUEST_ERROR,
-                              "DRSR[%d]: invalid Rsize field 0x%x\n",
-                              n, rsize);
-                continue;
-            }
-
-            rsize++;
-            rmask = (1ull << rsize) - 1;
-
-            if (base & rmask) {
-                qemu_log_mask(LOG_GUEST_ERROR,
-                              "DRBAR[%d]: 0x%" PRIx32 " misaligned "
-                              "to DRSR region size, mask = 0x%" PRIx32 "\n",
-                              n, base, rmask);
-                continue;
-            }
-
-            if (address < base || address > base + rmask) {
-                /*
-                 * Address not in this region. We must check whether the
-                 * region covers addresses in the same page as our address.
-                 * In that case we must not report a size that covers the
-                 * whole page for a subsequent hit against a different MPU
-                 * region or the background region, because it would result in
-                 * incorrect TLB hits for subsequent accesses to addresses that
-                 * are in this MPU region.
-                 */
-                if (ranges_overlap(base, rmask,
-                                   address & TARGET_PAGE_MASK,
-                                   TARGET_PAGE_SIZE)) {
-                    result->f.lg_page_size = 0;
-                }
-                continue;
-            }
-
-            /* Region matched */
-
-            if (rsize >= 8) { /* no subregions for regions < 256 bytes */
-                int i, snd;
-                uint32_t srdis_mask;
-
-                rsize -= 3; /* sub region size (power of 2) */
-                snd = ((address - base) >> rsize) & 0x7;
-                srdis = extract32(env->pmsav7.drsr[n], snd + 8, 1);
-
-                srdis_mask = srdis ? 0x3 : 0x0;
-                for (i = 2; i <= 8 && rsize < TARGET_PAGE_BITS; i *= 2) {
-                    /*
-                     * This will check in groups of 2, 4 and then 8, whether
-                     * the subregion bits are consistent. rsize is incremented
-                     * back up to give the region size, considering consistent
-                     * adjacent subregions as one region. Stop testing if rsize
-                     * is already big enough for an entire QEMU page.
-                     */
-                    int snd_rounded = snd & ~(i - 1);
-                    uint32_t srdis_multi = extract32(env->pmsav7.drsr[n],
-                                                     snd_rounded + 8, i);
-                    if (srdis_mask ^ srdis_multi) {
-                        break;
-                    }
-                    srdis_mask = (srdis_mask << i) | srdis_mask;
-                    rsize++;
-                }
-            }
-            if (srdis) {
-                continue;
-            }
-            if (rsize < TARGET_PAGE_BITS) {
-                result->f.lg_page_size = rsize;
-            }
-            break;
-        }
-
-        if (n == -1) { /* no hits */
-            if (!pmsav7_use_background_region(cpu, mmu_idx, secure, is_user)) {
-                /* background fault */
-                fi->type = ARMFault_Background;
-                return false;
-            }
-            get_phys_addr_pmsav7_default(env, mmu_idx, address, result);
-        } else { /* a MPU hit! */
-            uint32_t ap = extract32(env->pmsav7.dracr[n], 8, 3);
-            uint32_t xn = extract32(env->pmsav7.dracr[n], 12, 1);
-
-            if (m_is_system_region(env, address)) {
-                /* System space is always execute never */
-                xn = 1;
-            }
-
-            if (is_user) { /* User mode AP bit decoding */
-                switch (ap) {
-                case 0:
-                case 1:
-                case 5:
-                    break; /* no access */
-                case 3:
-                    result->f.prot |= PAGE_WRITE;
-                    /* fall through */
-                case 2:
-                case 6:
-                    result->f.prot |= PAGE_READ | PAGE_EXEC;
-                    break;
-                case 7:
-                    /* for v7M, same as 6; for R profile a reserved value */
-                    if (arm_feature(env, ARM_FEATURE_M)) {
-                        result->f.prot |= PAGE_READ | PAGE_EXEC;
-                        break;
-                    }
-                    /* fall through */
-                default:
-                    qemu_log_mask(LOG_GUEST_ERROR,
-                                  "DRACR[%d]: Bad value for AP bits: 0x%"
-                                  PRIx32 "\n", n, ap);
-                }
-            } else { /* Priv. mode AP bits decoding */
-                switch (ap) {
-                case 0:
-                    break; /* no access */
-                case 1:
-                case 2:
-                case 3:
-                    result->f.prot |= PAGE_WRITE;
-                    /* fall through */
-                case 5:
-                case 6:
-                    result->f.prot |= PAGE_READ | PAGE_EXEC;
-                    break;
-                case 7:
-                    /* for v7M, same as 6; for R profile a reserved value */
-                    if (arm_feature(env, ARM_FEATURE_M)) {
-                        result->f.prot |= PAGE_READ | PAGE_EXEC;
-                        break;
-                    }
-                    /* fall through */
-                default:
-                    qemu_log_mask(LOG_GUEST_ERROR,
-                                  "DRACR[%d]: Bad value for AP bits: 0x%"
-                                  PRIx32 "\n", n, ap);
-                }
-            }
-
-            /* execute never */
-            if (xn) {
-                result->f.prot &= ~PAGE_EXEC;
-            }
-        }
+        goto do_default;
     }
 
+    /* MPU enabled */
+    for (int n = (int)cpu->pmsav7_dregion - 1; n >= 0; n--) {
+        /* region search */
+        uint32_t base, rmask, ap, xn;
+        int prot, rsize;
+
+        if (!(env->pmsav7.drsr[n] & 0x1)) {
+            continue; /* disabled */
+        }
+
+        rsize = extract32(env->pmsav7.drsr[n], 1, 5);
+        if (rsize < rsize_min) {
+            qemu_log_mask(LOG_GUEST_ERROR,
+                          "DRSR[%d]: invalid Rsize field 0x%x\n",
+                          n, rsize);
+            continue;
+        }
+
+        rsize++;
+        rmask = (1ull << rsize) - 1;
+
+        base = env->pmsav7.drbar[n];
+        if (base & rmask) {
+            qemu_log_mask(LOG_GUEST_ERROR,
+                          "DRBAR[%d]: 0x%" PRIx32 " misaligned "
+                          "to DRSR region size, mask = 0x%" PRIx32 "\n",
+                          n, base, rmask);
+            continue;
+        }
+
+        if ((base ^ address) & ~rmask) {
+            /*
+             * Address not in this region.
+             * Search for the minimum larger rsize which would overlap
+             * this base.  This is used to restrict any later matching
+             * region to avoid incorrect TLB hits for subsequent
+             * accesses to addresses that are in this MPU region.
+             */
+            for (int i = rsize + 1; i < rsize_max; ++i) {
+                uint32_t test = 1u << i;
+                if (((base ^ address) & test) == 0) {
+                    rsize_max = i - 1;
+                    break;
+                }
+            }
+            continue;
+        }
+
+        /* Region matched */
+
+        if (rsize >= 8) {
+            /* Subregions apply to regions >= 256 bytes */
+            int snd = ((address - base) >> rsize) & 0x7;
+
+            if (extract32(env->pmsav7.drsr[n], snd + 8, 1)) {
+                continue; /* subregion disabled */
+            }
+
+            rsize -= 3; /* sub region size (power of 2) */
+
+            for (int i = 2; i <= 8 && rsize < rsize_max; i *= 2) {
+                /*
+                 * This will check in groups of 2, 4 and then 8, whether
+                 * the subregion bits are consistent. rsize is incremented
+                 * back up to give the region size, considering consistent
+                 * adjacent subregions as one region.
+                 */
+                int snd_rounded = snd & ~(i - 1);
+                uint32_t srdis_multi = extract32(env->pmsav7.drsr[n],
+                                                 snd_rounded + 8, i);
+                if (srdis_multi) {
+                    break; /* some subregion disabled */
+                }
+                rsize++;
+            }
+        }
+
+        /* Bound the region size vs previous mismatches. */
+        rsize = MIN(rsize, rsize_max);
+        rmask = (1ull << rsize) - 1;
+
+        ap = extract32(env->pmsav7.dracr[n], 8, 3);
+        xn = extract32(env->pmsav7.dracr[n], 12, 1);
+
+        if (m_is_system_region(env, address)) {
+            /* System space is always execute never */
+            xn = 1;
+        }
+
+        prot = 0;
+        if (result->f.attrs.user) {
+            /* User mode AP bit decoding */
+            switch (ap) {
+            case 0:
+            case 1:
+            case 5:
+                break; /* no access */
+            case 3:
+                prot |= PAGE_WRITE;
+                /* fall through */
+            case 2:
+            case 6:
+                prot |= PAGE_READ | PAGE_EXEC;
+                break;
+            case 7:
+                /* for v7M, same as 6; for R profile a reserved value */
+                if (arm_feature(env, ARM_FEATURE_M)) {
+                    prot |= PAGE_READ | PAGE_EXEC;
+                    break;
+                }
+                /* fall through */
+            default:
+                qemu_log_mask(LOG_GUEST_ERROR,
+                              "DRACR[%d]: Bad value for AP bits: 0x%"
+                              PRIx32 "\n", n, ap);
+            }
+        } else {
+            /* Priv. mode AP bits decoding */
+            switch (ap) {
+            case 0:
+                break; /* no access */
+            case 1:
+            case 2:
+            case 3:
+                prot |= PAGE_WRITE;
+                /* fall through */
+            case 5:
+            case 6:
+                prot |= PAGE_READ | PAGE_EXEC;
+                break;
+            case 7:
+                /* for v7M, same as 6; for R profile a reserved value */
+                if (arm_feature(env, ARM_FEATURE_M)) {
+                    prot |= PAGE_READ | PAGE_EXEC;
+                    break;
+                }
+                /* fall through */
+            default:
+                qemu_log_mask(LOG_GUEST_ERROR,
+                              "DRACR[%d]: Bad value for AP bits: 0x%"
+                              PRIx32 "\n", n, ap);
+            }
+        }
+
+        /* execute never */
+        if (xn) {
+            prot &= ~PAGE_EXEC;
+        }
+
+        result->f.itree.start = address & ~rmask;
+        result->f.itree.last = address | rmask;
+        result->f.ftree.start = result->f.itree.start;
+        result->f.ftree.last = result->f.itree.last;
+        result->f.phys_addr = result->f.itree.start;
+        result->f.lg_page_size = rsize;
+        result->f.prot = prot;
+        goto done;
+    }
+
+    /* No hits */
+    if (!pmsav7_use_background_region(cpu, mmu_idx, result->f.attrs.secure,
+                                      result->f.attrs.user)) {
+        /* background fault */
+        fi->type = ARMFault_Background;
+        return false;
+    }
+
+ do_default:
+    get_phys_addr_pmsav7_default(env, mmu_idx, address, result);
+
+ done:
     fi->type = ARMFault_Permission;
     fi->level = 1;
     return (ptw->in_prot_check & ~result->f.prot) == 0;
