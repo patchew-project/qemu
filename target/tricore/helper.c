@@ -27,83 +27,28 @@
 #include "fpu/softfloat-helpers.h"
 #include "qemu/qemu-print.h"
 
-enum {
-    TLBRET_DIRTY = -4,
-    TLBRET_INVALID = -3,
-    TLBRET_NOMATCH = -2,
-    TLBRET_BADADDR = -1,
-    TLBRET_MATCH = 0
-};
-
-static int get_physical_address(CPUTriCoreState *env, hwaddr *physical,
-                                int *prot, vaddr address,
-                                MMUAccessType access_type, int mmu_idx)
-{
-    int ret = TLBRET_MATCH;
-
-    *physical = address & 0xFFFFFFFF;
-    *prot = PAGE_READ | PAGE_WRITE | PAGE_EXEC;
-
-    return ret;
-}
-
 bool tricore_cpu_translate_for_debug(CPUState *cs, vaddr addr,
                                      TranslateForDebugResult *result)
 {
-    TriCoreCPU *cpu = TRICORE_CPU(cs);
-    hwaddr phys_addr;
-    int prot;
-    int mmu_idx = cpu_mmu_index(cs, false);
-
-    if (get_physical_address(&cpu->env, &phys_addr, &prot, addr,
-                             MMU_DATA_LOAD, mmu_idx)) {
-        return false;
-    }
-
+    /* Return the identity map */
     *result = (TranslateForDebugResult) {
-        .physaddr = phys_addr,
-        .lg_page_size = TARGET_PAGE_BITS,
+        .physaddr = addr,
+        .lg_page_size = 32,
         .attrs.debug = 1,
     };
     return true;
-}
-
-/* TODO: Add exception support */
-static void raise_mmu_exception(CPUTriCoreState *env, vaddr address,
-                                int rw, int tlb_error)
-{
 }
 
 bool tricore_cpu_tlb_fill(CPUState *cs, vaddr address, int size,
                           MMUAccessType rw, int mmu_idx,
                           bool probe, uintptr_t retaddr)
 {
-    CPUTriCoreState *env = cpu_env(cs);
-    hwaddr physical;
-    int prot;
-    int ret = 0;
-
-    rw &= 1;
-    ret = get_physical_address(env, &physical, &prot,
-                               address, rw, mmu_idx);
-
-    qemu_log_mask(CPU_LOG_MMU, "%s address=0x%" VADDR_PRIx " ret %d physical "
-                  HWADDR_FMT_plx " prot %d\n",
-                  __func__, address, ret, physical, prot);
-
-    if (ret == TLBRET_MATCH) {
-        tlb_set_page(cs, address & TARGET_PAGE_MASK,
-                     physical & TARGET_PAGE_MASK, prot | PAGE_EXEC,
-                     mmu_idx, TARGET_PAGE_SIZE);
-        return true;
-    } else {
-        assert(ret < 0);
-        if (probe) {
-            return false;
-        }
-        raise_mmu_exception(env, address, rw, ret);
-        cpu_loop_exit_restore(cs, retaddr);
-    }
+    /* Install the identity map */
+    tlb_set_page(cs, address & TARGET_PAGE_MASK,
+                 address & TARGET_PAGE_MASK,
+                 PAGE_READ | PAGE_WRITE | PAGE_EXEC,
+                 mmu_idx, TARGET_PAGE_SIZE);
+    return true;
 }
 
 void fpu_set_state(CPUTriCoreState *env)
