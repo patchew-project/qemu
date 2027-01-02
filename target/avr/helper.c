@@ -120,20 +120,13 @@ bool avr_cpu_translate_for_debug(CPUState *cs, vaddr addr,
     return true;
 }
 
-bool avr_cpu_tlb_fill(CPUState *cs, vaddr address, int size,
-                      MMUAccessType access_type, int mmu_idx,
-                      bool probe, uintptr_t retaddr)
+bool avr_cpu_tlb_fill_align(CPUState *cs, CPUTLBEntryFull *out, vaddr address,
+                            MMUAccessType access_type, int mmu_idx,
+                            MemOp memop, int size, bool probe, uintptr_t ra)
 {
-    int prot;
-    uint32_t paddr;
-
-    address &= TARGET_PAGE_MASK;
-
     if (mmu_idx == MMU_CODE_IDX) {
         /* Access to code in flash. */
-        paddr = OFFSET_CODE + address;
-        prot = PAGE_READ | PAGE_EXEC;
-        if (paddr >= OFFSET_DATA) {
+        if (address >= OFFSET_DATA) {
             /*
              * This should not be possible via any architectural operations.
              * There is certainly not an exception that we can deliver.
@@ -145,13 +138,36 @@ bool avr_cpu_tlb_fill(CPUState *cs, vaddr address, int size,
             error_report("execution left flash memory");
             abort();
         }
+        *out = (CPUTLBEntryFull){
+            .itree.start = 0,
+            .itree.last = OFFSET_DATA - 1,
+            .ftree.start = 0,
+            .ftree.last = OFFSET_DATA - 1,
+            .phys_addr = OFFSET_CODE,
+            .prot = PAGE_READ | PAGE_EXEC,
+            .lg_page_size = ctz32(OFFSET_DATA),
+            .attrs = MEMTXATTRS_UNSPECIFIED,
+        };
     } else {
+        if (address >= 0x10000) {
+            if (probe) {
+                return false;
+            }
+            error_report("access left data memory");
+            abort();
+        }
         /* Access to memory. */
-        paddr = OFFSET_DATA + address;
-        prot = PAGE_READ | PAGE_WRITE;
+        *out = (CPUTLBEntryFull){
+            .itree.start = 0,
+            .itree.last = 0xffff,
+            .ftree.start = 0,
+            .ftree.last = 0xffff,
+            .phys_addr = OFFSET_DATA,
+            .prot = PAGE_READ | PAGE_WRITE,
+            .lg_page_size = 16,
+            .attrs = MEMTXATTRS_UNSPECIFIED,
+        };
     }
-
-    tlb_set_page(cs, address, paddr, prot, mmu_idx, TARGET_PAGE_SIZE);
     return true;
 }
 
