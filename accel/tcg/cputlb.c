@@ -63,6 +63,12 @@
     do { (void)(cpu); } while (0)
 #endif
 
+#define EMPTY_FASTTLB     \
+    (CPUTLBEntry){        \
+        .addr_read = -1,  \
+        .addr_write = -1, \
+        .addr_code = -1,  \
+    }
 
 /* run_on_cpu_data.target_ptr should always be big enough for a
  * vaddr even on 32 bit builds
@@ -74,11 +80,6 @@ QEMU_BUILD_BUG_ON(sizeof(vaddr) > sizeof(run_on_cpu_data));
 static inline size_t tlb_n_entries(CPUTLBDescFast *fast)
 {
     return (fast->mask >> CPU_TLB_ENTRY_BITS) + 1;
-}
-
-static inline size_t sizeof_tlb(CPUTLBDescFast *fast)
-{
-    return fast->mask + (1 << CPU_TLB_ENTRY_BITS);
 }
 
 static inline uint64_t tlb_read_idx(const CPUTLBEntry *entry,
@@ -261,8 +262,12 @@ static void tlb_mmu_flush_locked(CPUTLBDesc *desc, CPUTLBDescFast *fast)
     desc->large_page_addr = -1;
     desc->large_page_mask = -1;
     desc->vindex = 0;
-    memset(fast->table, -1, sizeof_tlb(fast));
-    memset(desc->vtable, -1, sizeof(desc->vtable));
+    for (size_t i = 0, n = tlb_n_entries(fast); i < n; ++i) {
+        fast->table[i] = EMPTY_FASTTLB;
+    }
+    for (size_t i = 0, n = CPU_VTLB_SIZE; i < n; ++i) {
+        desc->vtable[i] = EMPTY_FASTTLB;
+    }
 }
 
 static void tlb_flush_one_mmuidx_locked(CPUState *cpu, int mmu_idx,
@@ -439,7 +444,7 @@ static bool tlb_flush_entry_mask_locked(CPUTLBEntry *tlb_entry,
                                         vaddr mask)
 {
     if (tlb_hit_page_mask_anyprot(tlb_entry, page, mask)) {
-        memset(tlb_entry, -1, sizeof(*tlb_entry));
+        *tlb_entry = EMPTY_FASTTLB;
         return true;
     }
     return false;
