@@ -264,6 +264,17 @@ static void tlb_mmu_resize_locked(CPUTLBDesc *desc, CPUTLBDescFast *fast,
     }
 }
 
+static CPUTLBEntryFull *itree_lookup_range(CPUTLBDesc *desc, vaddr s, vaddr l)
+{
+    IntervalTreeNode *i = interval_tree_iter_first(&desc->iroot, s, l);
+    return i ? container_of(i, CPUTLBEntryFull, itree) : NULL;
+}
+
+static CPUTLBEntryFull *itree_lookup_addr(CPUTLBDesc *desc, vaddr addr)
+{
+    return itree_lookup_range(desc, addr, addr);
+}
+
 static void tlb_mmu_flush_locked(CPUTLBDesc *desc, CPUTLBDescFast *fast)
 {
     desc->n_used_entries = 0;
@@ -1016,14 +1027,17 @@ void tlb_set_page_full(CPUState *cpu, int mmu_idx,
     uintptr_t addend;
     CPUTLBEntry *te, tn;
     hwaddr iotlb, xlat, paddr_page;
-    vaddr addr_page;
+    CPUTLBEntryFull *node;
+    vaddr addr_page, page_size;
     int asidx, wp_flags, prot;
     bool is_ram, is_romd;
 
     assert_cpu_is_self_or_stopped(cpu);
 
+    page_size = TARGET_PAGE_SIZE;
     if (full->lg_page_size > TARGET_PAGE_BITS) {
-        tlb_add_large_page(cpu, mmu_idx, addr, (hwaddr)1 << full->lg_page_size);
+        page_size = 1ull << full->lg_page_size;
+        tlb_add_large_page(cpu, mmu_idx, addr, page_size);
     }
     addr_page = addr & TARGET_PAGE_MASK;
     paddr_page = full->phys_addr & TARGET_PAGE_MASK;
@@ -1120,6 +1134,31 @@ void tlb_set_page_full(CPUState *cpu, int mmu_idx,
         tlb_n_used_entries_dec(cpu, mmu_idx);
     }
 
+    /* Replace an old IntervalTree entry, or create a new one. */
+    node = itree_lookup_addr(desc, addr_page);
+    if (!node) {
+        node = g_new(CPUTLBEntryFull, 1);
+        node->itree.start = addr_page;
+        node->itree.last = addr_page + TARGET_PAGE_SIZE - 1;
+        node->ftree.start = addr_page & ~(page_size - 1);
+        node->ftree.last = addr_page | (page_size - 1);
+        interval_tree_insert(&node->itree, &desc->iroot);
+        interval_tree_insert(&node->ftree, &desc->froot);
+    } else if (node->lg_page_size != full->lg_page_size) {
+        interval_tree_remove(&node->ftree, &desc->froot);
+        node->ftree.start = addr_page & ~(page_size - 1);
+        node->ftree.last = addr_page | (page_size - 1);
+        interval_tree_insert(&node->ftree, &desc->froot);
+    }
+
+    /*
+     * Copy the bulk of full into node without disturbing the
+     * interval tree linkage in node->{itree,ftree}.
+     * The input full->[if]tree are so far unused.
+     */
+    memcpy(node, full, offsetof(CPUTLBEntryFull, itree));
+    full = node;
+
     /* refill the tlb */
     /*
      * When memory region is ram, iotlb contains a TARGET_PAGE_BITS
@@ -1134,8 +1173,6 @@ void tlb_set_page_full(CPUState *cpu, int mmu_idx,
      * subtract here is that of the page base, and not the same as the
      * vaddr we add back in io_prepare()/get_page_addr_code().
      */
-    desc->fulltlb[index] = *full;
-    full = &desc->fulltlb[index];
     full->xlat_offset = iotlb - addr_page;
     full->section = section;
     full->phys_addr = paddr_page;
@@ -1161,6 +1198,7 @@ void tlb_set_page_full(CPUState *cpu, int mmu_idx,
     tlb_set_compare(&tn, addr_page, write_flags,
                     MMU_DATA_STORE, prot & PAGE_WRITE);
 
+    desc->fulltlb[index] = *full;
     copy_tlb_helper_locked(te, &tn);
     tlb_n_used_entries_inc(cpu, mmu_idx);
     qemu_spin_unlock(&tlb->c.lock);
