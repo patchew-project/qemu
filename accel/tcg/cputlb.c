@@ -885,6 +885,9 @@ static bool tlb_lookup(CPUState *cpu, TLBLookupOutput *o,
             tcg_debug_assert(last <= fill.ftree.last);
         }
 
+        tcg_debug_assert(start <= addr);
+        tcg_debug_assert(addr <= last);
+
         trace_tlb_set_page(start, last, fill.lg_page_size,
                            fill.phys_addr, fill.prot);
 
