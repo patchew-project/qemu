@@ -275,7 +275,7 @@ static CPUTLBEntryFull *itree_lookup_addr(CPUTLBDesc *desc, vaddr addr)
     return itree_lookup_range(desc, addr, addr);
 }
 
-static void tlb_mmu_flush_locked(CPUTLBDesc *desc, CPUTLBDescFast *fast)
+static void tlbfast_mmu_flush_locked(CPUTLBDesc *desc, CPUTLBDescFast *fast)
 {
     desc->n_used_entries = 0;
     desc->large_page_addr = -1;
@@ -287,8 +287,6 @@ static void tlb_mmu_flush_locked(CPUTLBDesc *desc, CPUTLBDescFast *fast)
     for (size_t i = 0, n = CPU_VTLB_SIZE; i < n; ++i) {
         desc->vtable[i] = EMPTY_FASTTLB;
     }
-    interval_tree_free_nodes(&desc->iroot, offsetof(CPUTLBEntryFull, itree));
-    memset(&desc->froot, 0, sizeof(desc->froot));
 }
 
 static void tlb_flush_one_mmuidx_locked(CPUState *cpu, int mmu_idx,
@@ -298,7 +296,10 @@ static void tlb_flush_one_mmuidx_locked(CPUState *cpu, int mmu_idx,
     CPUTLBDescFast *fast = cpu_tlb_fast(cpu, mmu_idx);
 
     tlb_mmu_resize_locked(desc, fast, now);
-    tlb_mmu_flush_locked(desc, fast);
+    tlbfast_mmu_flush_locked(desc, fast);
+
+    interval_tree_free_nodes(&desc->iroot, offsetof(CPUTLBEntryFull, itree));
+    memset(&desc->froot, 0, sizeof(desc->froot));
 }
 
 static void tlb_mmu_init(CPUTLBDesc *desc, CPUTLBDescFast *fast, int64_t now)
@@ -310,9 +311,9 @@ static void tlb_mmu_init(CPUTLBDesc *desc, CPUTLBDescFast *fast, int64_t now)
     fast->mask = (n_entries - 1) << CPU_TLB_ENTRY_BITS;
     fast->table = g_new(CPUTLBEntry, n_entries);
     desc->fulltlb = g_new(CPUTLBEntryFull, n_entries);
+    tlbfast_mmu_flush_locked(desc, fast);
     memset(&desc->iroot, 0, sizeof(desc->iroot));
     memset(&desc->froot, 0, sizeof(desc->froot));
-    tlb_mmu_flush_locked(desc, fast);
 }
 
 static inline void tlb_n_used_entries_inc(CPUState *cpu, uintptr_t mmu_idx)
