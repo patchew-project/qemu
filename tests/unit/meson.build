@@ -88,6 +88,7 @@ if have_block
   tests += {
     'test-coroutine': [testblock],
     'test-aio': [testblock],
+    'test-aio-lost-wakeup': [testblock],
     'test-aio-multithread': [testblock],
     'test-throttle': [testblock],
     'test-thread-pool': [testblock],
