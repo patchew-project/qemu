@@ -1203,7 +1203,7 @@ static int probe_access_internal(CPUState *cpu, vaddr addr,
                                  int fault_size, MMUAccessType access_type,
                                  int mmu_idx, bool nonfault,
                                  void **phost, CPUTLBEntryFull **pfull,
-                                 uintptr_t retaddr, bool check_mem_cbs)
+                                 uintptr_t retaddr, int cleanup_flags)
 {
     TLBLookupInput i = {
         .addr = addr,
@@ -1225,7 +1225,24 @@ static int probe_access_internal(CPUState *cpu, vaddr addr,
 
     *pfull = o.full;
     flags = o.flags;
-    if (check_mem_cbs && cpu_plugin_mem_cbs_enabled(cpu)) {
+
+    /* Handle watchpoints.  */
+    if (unlikely(flags & cleanup_flags & TLB_WATCHPOINT)) {
+        int wp_access = (access_type == MMU_DATA_STORE
+                         ? BP_MEM_WRITE : BP_MEM_READ);
+        cpu_check_watchpoint(cpu, addr, fault_size, o.full->attrs,
+                             wp_access, retaddr);
+        flags &= ~TLB_WATCHPOINT;
+    }
+
+    /* Handle clean RAM pages.  */
+    if (unlikely(flags & cleanup_flags & TLB_NOTDIRTY)) {
+        int dirtysize = fault_size == 0 ? 1 : fault_size;
+        notdirty_write(cpu, addr, dirtysize, o.full, retaddr);
+        flags &= ~TLB_NOTDIRTY;
+    }
+
+    if ((cleanup_flags & TLB_FORCE_SLOW) && cpu_plugin_mem_cbs_enabled(cpu)) {
         flags |= TLB_FORCE_SLOW;
     }
 
@@ -1239,18 +1256,9 @@ int probe_access_full(CPUArchState *env, vaddr addr, int size,
                       bool nonfault, void **phost, CPUTLBEntryFull **pfull,
                       uintptr_t retaddr)
 {
-    int flags = probe_access_internal(env_cpu(env), addr, size, access_type,
-                                      mmu_idx, nonfault, phost, pfull, retaddr,
-                                      true);
-
-    /* Handle clean RAM pages.  */
-    if (unlikely(flags & TLB_NOTDIRTY)) {
-        int dirtysize = size == 0 ? 1 : size;
-        notdirty_write(env_cpu(env), addr, dirtysize, *pfull, retaddr);
-        flags &= ~TLB_NOTDIRTY;
-    }
-
-    return flags;
+    return probe_access_internal(env_cpu(env), addr, size, access_type,
+                                 mmu_idx, nonfault, phost, pfull, retaddr,
+                                 TLB_NOTDIRTY | TLB_FORCE_SLOW);
 }
 
 int probe_access_full_mmu(CPUArchState *env, vaddr addr, int size,
@@ -1264,76 +1272,43 @@ int probe_access_full_mmu(CPUArchState *env, vaddr addr, int size,
     phost = phost ? phost : &discard_phost;
     pfull = pfull ? pfull : &discard_tlb;
 
-    int flags = probe_access_internal(env_cpu(env), addr, size, access_type,
-                                      mmu_idx, true, phost, pfull, 0, false);
-
-    /* Handle clean RAM pages.  */
-    if (unlikely(flags & TLB_NOTDIRTY)) {
-        int dirtysize = size == 0 ? 1 : size;
-        notdirty_write(env_cpu(env), addr, dirtysize, *pfull, 0);
-        flags &= ~TLB_NOTDIRTY;
-    }
-
-    return flags;
+    return probe_access_internal(env_cpu(env), addr, size, access_type,
+                                 mmu_idx, true, phost, pfull, 0, TLB_NOTDIRTY);
 }
 
 int probe_access_flags(CPUArchState *env, vaddr addr, int size,
                        MMUAccessType access_type, int mmu_idx,
                        bool nonfault, void **phost, uintptr_t retaddr)
 {
-    CPUTLBEntryFull *full;
-    int flags;
+    CPUTLBEntryFull *discard_full;
 
     g_assert(-(addr | TARGET_PAGE_MASK) >= size);
 
-    flags = probe_access_internal(env_cpu(env), addr, size, access_type,
-                                  mmu_idx, nonfault, phost, &full, retaddr,
-                                  true);
-
-    /* Handle clean RAM pages. */
-    if (unlikely(flags & TLB_NOTDIRTY)) {
-        int dirtysize = size == 0 ? 1 : size;
-        notdirty_write(env_cpu(env), addr, dirtysize, full, retaddr);
-        flags &= ~TLB_NOTDIRTY;
-    }
-
-    return flags;
+    return probe_access_internal(env_cpu(env), addr, size, access_type,
+                                 mmu_idx, nonfault, phost, &discard_full,
+                                 retaddr, TLB_NOTDIRTY | TLB_FORCE_SLOW);
 }
 
 void *probe_access(CPUArchState *env, vaddr addr, int size,
                    MMUAccessType access_type, int mmu_idx, uintptr_t retaddr)
 {
-    CPUTLBEntryFull *full;
+    CPUTLBEntryFull *discard_full;
+    int clean_flags;
     void *host;
-    int flags;
 
     g_assert(-(addr | TARGET_PAGE_MASK) >= size);
 
-    flags = probe_access_internal(env_cpu(env), addr, size, access_type,
-                                  mmu_idx, false, &host, &full, retaddr,
-                                  true);
-
     /* Per the interface, size == 0 merely faults the access. */
-    if (size == 0) {
-        return NULL;
+    clean_flags = TLB_FORCE_SLOW;
+    if (size) {
+        clean_flags |= TLB_WATCHPOINT | TLB_NOTDIRTY;
     }
 
-    if (unlikely(flags & (TLB_NOTDIRTY | TLB_WATCHPOINT))) {
-        /* Handle watchpoints.  */
-        if (flags & TLB_WATCHPOINT) {
-            int wp_access = (access_type == MMU_DATA_STORE
-                             ? BP_MEM_WRITE : BP_MEM_READ);
-            cpu_check_watchpoint(env_cpu(env), addr, size,
-                                 full->attrs, wp_access, retaddr);
-        }
+    (void)probe_access_internal(env_cpu(env), addr, size, access_type,
+                                mmu_idx, false, &host, &discard_full,
+                                retaddr, clean_flags);
 
-        /* Handle clean RAM pages.  */
-        if (flags & TLB_NOTDIRTY) {
-            notdirty_write(env_cpu(env), addr, size, full, retaddr);
-        }
-    }
-
-    return host;
+    return size ? host : NULL;
 }
 
 void *tlb_vaddr_to_host(CPUArchState *env, vaddr addr,
@@ -1344,7 +1319,7 @@ void *tlb_vaddr_to_host(CPUArchState *env, vaddr addr,
     int flags;
 
     flags = probe_access_internal(env_cpu(env), addr, 0, access_type,
-                                  mmu_idx, true, &host, &full, 0, false);
+                                  mmu_idx, true, &host, &full, 0, 0);
 
     /* No combination of flags are expected by the caller. */
     return flags ? NULL : host;
@@ -1368,7 +1343,7 @@ tb_page_addr_t get_page_addr_code_hostp(CPUArchState *env, vaddr addr,
 
     (void)probe_access_internal(env_cpu(env), addr, 1, MMU_INST_FETCH,
                                 cpu_mmu_index(env_cpu(env), true), false,
-                                hostp, &full, 0, false);
+                                hostp, &full, 0, 0);
 
     p = *hostp;
     if (p == NULL) {
