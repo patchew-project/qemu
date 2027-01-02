@@ -719,15 +719,6 @@ void tlb_reset_dirty(CPUState *cpu, uintptr_t start, uintptr_t length)
     qemu_spin_unlock(&cpu->neg.tlb.c.lock);
 }
 
-/* Called with tlb_c.lock held */
-static inline void tlb_set_dirty1_locked(CPUTLBEntry *tlb_entry,
-                                         vaddr addr)
-{
-    if (tlb_entry->addr_write == (addr | TLB_NOTDIRTY)) {
-        tlb_entry->addr_write = addr;
-    }
-}
-
 /* update the TLB corresponding to virtual page vaddr
    so that it is no longer dirty */
 static void tlb_set_dirty(CPUState *cpu, vaddr addr)
@@ -742,8 +733,12 @@ static void tlb_set_dirty(CPUState *cpu, vaddr addr)
      */
     for (MMUIdxMap work = cpu->neg.tlb.c.dirty; work != 0; work &= work - 1) {
         int mmu_idx = ctz32(work);
+        CPUTLBEntry *entry = tlb_entry(cpu, mmu_idx, addr);
 
-        tlb_set_dirty1_locked(tlb_entry(cpu, mmu_idx, addr), addr);
+        if (entry->addr_write == (addr | TLB_NOTDIRTY)) {
+            entry->addr_write = addr;
+            trace_tlb_set_dirty_entry(addr);
+        }
     }
     qemu_spin_unlock(&cpu->neg.tlb.c.lock);
 }
