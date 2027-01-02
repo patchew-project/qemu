@@ -4017,12 +4017,30 @@ static bool get_phys_addr_gpc(CPUARMState *env, S1Translate *ptw,
             .gpt_as = arm_addressspace(env_cpu(env), attrs)
         };
         hwaddr pa = phys_addr_from_full(&result->f, address);
+        unsigned lps = arm_granule_protection_check(config, pa,
+                                                    result->f.attrs.space,
+                                                    ptw->in_space, fi);
+        vaddr gpc_mask, gpc_start, gpc_last;
 
-        if (!arm_granule_protection_check(config, pa, result->f.attrs.space,
-                                          ptw->in_space, fi)) {
+        if (lps == 0) {
             fi->type = ARMFault_GPCFOnOutput;
             return false;
         }
+
+        /*
+         * Limit the returned translation to the gpc region.
+         * Note that lg_page_size describes the flushing region (ftree),
+         * while we want to limit the translation region (itree).
+         */
+        gpc_mask = -1ull << lps;
+        gpc_start = address & gpc_mask;
+        gpc_last = address | ~gpc_mask;
+
+        if (result->f.itree.start < gpc_start) {
+            result->f.phys_addr += gpc_start - result->f.itree.start;
+            result->f.itree.start = gpc_start;
+        }
+        result->f.itree.last = MIN(result->f.itree.last, gpc_last);
     }
 
     return true;
