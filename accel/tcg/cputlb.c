@@ -1165,7 +1165,7 @@ static void io_failed(CPUState *cpu, CPUTLBEntryFull *full, vaddr addr,
 {
     if (!cpu->ignore_memory_transaction_failures
         && cpu->cc->tcg_ops->do_transaction_failed) {
-        hwaddr physaddr = full->phys_addr | (addr & ~TARGET_PAGE_MASK);
+        hwaddr physaddr = phys_addr_from_full(full, addr);
 
         cpu->cc->tcg_ops->do_transaction_failed(cpu, physaddr, addr, size,
                                                 access_type, mmu_idx,
@@ -1409,7 +1409,7 @@ bool tlb_plugin_lookup(CPUState *cpu, vaddr addr, int mmu_idx,
     }
 
     full = tlbe->full;
-    data->phys_addr = full->phys_addr | (addr & ~TARGET_PAGE_MASK);
+    data->phys_addr = phys_addr_from_full(full, addr);
 
     /* We must have an iotlb entry for MMIO */
     if (tlbe->slow_flags[access_type] & TLB_MMIO) {

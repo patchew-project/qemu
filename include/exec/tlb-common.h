@@ -145,4 +145,9 @@ struct CPUTLBEntryFull {
     IntervalTreeNode ftree;
 };
 
+static inline hwaddr phys_addr_from_full(const CPUTLBEntryFull *f, vaddr addr)
+{
+    return f->phys_addr + (addr - f->itree.start);
+}
+
 #endif /* EXEC_TLB_COMMON_H */
