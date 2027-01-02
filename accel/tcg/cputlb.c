@@ -1352,22 +1352,17 @@ static void tlb_lookup_nofail(CPUState *cpu, TLBLookupOutput *o,
     tcg_debug_assert(ok);
 }
 
-static MemoryRegionSection *
-io_prepare(hwaddr *out_offset, CPUState *cpu, CPUTLBEntryFull *full,
-           vaddr addr, uintptr_t retaddr)
+static MemoryRegion *io_prepare(hwaddr *out_offset, CPUState *cpu,
+                                TLBLookupOutput *o, vaddr addr,
+                                uintptr_t retaddr)
 {
-    MemoryRegionSection *section;
-    hwaddr mr_offset;
-
-    section = full->section;
-    mr_offset = full->xlat_offset + addr;
     cpu->mem_io_pc = retaddr;
     if (!cpu->neg.can_do_io) {
         cpu_io_recompile(cpu, retaddr);
     }
 
-    *out_offset = mr_offset;
-    return section;
+    *out_offset = o->full->xlat_offset + addr;
+    return o->full->section->mr;
 }
 
 static void io_failed(CPUState *cpu, CPUTLBEntryFull *full, vaddr addr,
@@ -1936,14 +1931,12 @@ static uint64_t do_ld_mmio_beN(CPUState *cpu, TLBLookupOutput *o,
                                uint64_t ret_be, vaddr addr, int size,
                                int mmu_idx, MMUAccessType type, uintptr_t ra)
 {
-    MemoryRegionSection *section;
     MemoryRegion *mr;
     hwaddr mr_offset;
 
     tcg_debug_assert(size > 0 && size <= 8);
 
-    section = io_prepare(&mr_offset, cpu, o->full, addr, ra);
-    mr = section->mr;
+    mr = io_prepare(&mr_offset, cpu, o, addr, ra);
 
     BQL_LOCK_GUARD();
     return int_ld_mmio_beN(cpu, o->full, ret_be, addr, size, mmu_idx,
@@ -1954,15 +1947,13 @@ static Int128 do_ld16_mmio_beN(CPUState *cpu, TLBLookupOutput *o,
                                uint64_t ret_be, vaddr addr, int size,
                                int mmu_idx, uintptr_t ra)
 {
-    MemoryRegionSection *section;
     MemoryRegion *mr;
     hwaddr mr_offset;
     uint64_t a, b;
 
     tcg_debug_assert(size > 8 && size <= 16);
 
-    section = io_prepare(&mr_offset, cpu, o->full, addr, ra);
-    mr = section->mr;
+    mr = io_prepare(&mr_offset, cpu, o, addr, ra);
 
     BQL_LOCK_GUARD();
     a = int_ld_mmio_beN(cpu, o->full, ret_be, addr, size - 8, mmu_idx,
@@ -2455,14 +2446,12 @@ static uint64_t do_st_mmio_leN(CPUState *cpu, TLBLookupOutput *o,
                                uint64_t val_le, vaddr addr, int size,
                                int mmu_idx, uintptr_t ra)
 {
-    MemoryRegionSection *section;
     hwaddr mr_offset;
     MemoryRegion *mr;
 
     tcg_debug_assert(size > 0 && size <= 8);
 
-    section = io_prepare(&mr_offset, cpu, o->full, addr, ra);
-    mr = section->mr;
+    mr = io_prepare(&mr_offset, cpu, o, addr, ra);
 
     BQL_LOCK_GUARD();
     return int_st_mmio_leN(cpu, o->full, val_le, addr, size, mmu_idx,
@@ -2473,14 +2462,12 @@ static uint64_t do_st16_mmio_leN(CPUState *cpu, TLBLookupOutput *o,
                                  Int128 val_le, vaddr addr, int size,
                                  int mmu_idx, uintptr_t ra)
 {
-    MemoryRegionSection *section;
     MemoryRegion *mr;
     hwaddr mr_offset;
 
     tcg_debug_assert(size > 8 && size <= 16);
 
-    section = io_prepare(&mr_offset, cpu, o->full, addr, ra);
-    mr = section->mr;
+    mr = io_prepare(&mr_offset, cpu, o, addr, ra);
 
     BQL_LOCK_GUARD();
     int_st_mmio_leN(cpu, o->full, int128_getlo(val_le), addr, 8,
