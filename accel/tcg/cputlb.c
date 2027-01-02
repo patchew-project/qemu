@@ -764,7 +764,7 @@ static inline void tlb_set_compare(CPUTLBEntry *ent, vaddr address, int flags,
  * Add a new TLB entry.
  * At most one entry for a given virtual address is permitted.
  */
-void tlb_set_page_full(CPUState *cpu, int mmu_idx, CPUTLBEntryFull *full)
+static void tlb_set_page_full(CPUState *cpu, int mmu_idx, CPUTLBEntryFull *full)
 {
     CPUTLB *tlb = &cpu->neg.tlb;
     CPUTLBDesc *desc = &tlb->d[mmu_idx];
@@ -912,31 +912,6 @@ void tlb_set_page_full(CPUState *cpu, int mmu_idx, CPUTLBEntryFull *full)
      * computed in tlb_lookup from the values recorded here.
      */
     qemu_spin_unlock(&tlb->c.lock);
-}
-
-void tlb_set_page_with_attrs(CPUState *cpu, vaddr addr,
-                             hwaddr paddr, MemTxAttrs attrs, int prot,
-                             int mmu_idx, vaddr size)
-{
-    CPUTLBEntryFull full = {
-        .itree.start = addr,
-        .itree.last = addr,
-        .phys_addr = paddr,
-        .attrs = attrs,
-        .prot = prot,
-        .lg_page_size = ctz64(size)
-    };
-
-    assert(is_power_of_2(size));
-    tlb_set_page_full(cpu, mmu_idx, &full);
-}
-
-void tlb_set_page(CPUState *cpu, vaddr addr,
-                  hwaddr paddr, int prot,
-                  int mmu_idx, vaddr size)
-{
-    tlb_set_page_with_attrs(cpu, addr, paddr, MEMTXATTRS_UNSPECIFIED,
-                            prot, mmu_idx, size);
 }
 
 /**
