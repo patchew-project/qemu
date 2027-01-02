@@ -2676,23 +2676,28 @@ static bool get_phys_addr_pmsav5(CPUARMState *env,
 }
 
 static void get_phys_addr_pmsav7_default(CPUARMState *env, ARMMMUIdx mmu_idx,
-                                         int32_t address, uint8_t *prot)
+                                         uint32_t address, GetPhysAddrResult *result)
 {
+    int prot = PAGE_READ | PAGE_WRITE;
+    int lg_page_size = 28;
+    uint32_t page_mask;
+
     if (!arm_feature(env, ARM_FEATURE_M)) {
-        *prot = PAGE_READ | PAGE_WRITE;
         switch (address) {
         case 0xF0000000 ... 0xFFFFFFFF:
             if (regime_sctlr(env, mmu_idx) & SCTLR_V) {
                 /* hivecs execing is ok */
-                *prot |= PAGE_EXEC;
+                prot |= PAGE_EXEC;
             }
             break;
         case 0x00000000 ... 0x7FFFFFFF:
-            *prot |= PAGE_EXEC;
+            prot |= PAGE_EXEC;
+            lg_page_size = 31;
             break;
         }
     } else {
-        /* Default system address map for M profile cores.
+        /*
+         * Default system address map for M profile cores.
          * The architecture specifies which regions are execute-never;
          * at the MPU level no other checks are defined.
          */
@@ -2701,18 +2706,29 @@ static void get_phys_addr_pmsav7_default(CPUARMState *env, ARMMMUIdx mmu_idx,
         case 0x20000000 ... 0x3fffffff: /* SRAM */
         case 0x60000000 ... 0x7fffffff: /* RAM */
         case 0x80000000 ... 0x9fffffff: /* RAM */
-            *prot = PAGE_READ | PAGE_WRITE | PAGE_EXEC;
+            prot |= PAGE_EXEC;
             break;
         case 0x40000000 ... 0x5fffffff: /* Peripheral */
         case 0xa0000000 ... 0xbfffffff: /* Device */
         case 0xc0000000 ... 0xdfffffff: /* Device */
+            break;
         case 0xe0000000 ... 0xffffffff: /* System */
-            *prot = PAGE_READ | PAGE_WRITE;
+            /* PPB region is the first 1MB */
+            lg_page_size = 20;
             break;
         default:
             g_assert_not_reached();
         }
     }
+
+    page_mask = -1u << lg_page_size;
+    result->f.itree.start = address & page_mask;
+    result->f.itree.last = address | ~page_mask;
+    result->f.ftree.start = result->f.itree.start;
+    result->f.ftree.last = result->f.itree.last;
+    result->f.phys_addr = result->f.itree.start;
+    result->f.lg_page_size = lg_page_size;
+    result->f.prot = prot;
 }
 
 static bool m_is_ppb_region(CPUARMState *env, uint32_t address)
@@ -2787,7 +2803,7 @@ static bool get_phys_addr_pmsav7(CPUARMState *env,
          * which always does a direct read using address_space_ldl(), rather
          * than going via this function, so we don't need to check that here.
          */
-        get_phys_addr_pmsav7_default(env, mmu_idx, address, &result->f.prot);
+        get_phys_addr_pmsav7_default(env, mmu_idx, address, result);
     } else { /* MPU enabled */
         for (n = (int)cpu->pmsav7_dregion - 1; n >= 0; n--) {
             /* region search */
@@ -2880,8 +2896,7 @@ static bool get_phys_addr_pmsav7(CPUARMState *env,
                 fi->type = ARMFault_Background;
                 return false;
             }
-            get_phys_addr_pmsav7_default(env, mmu_idx, address,
-                                         &result->f.prot);
+            get_phys_addr_pmsav7_default(env, mmu_idx, address, result);
         } else { /* a MPU hit! */
             uint32_t ap = extract32(env->pmsav7.dracr[n], 8, 3);
             uint32_t xn = extract32(env->pmsav7.dracr[n], 12, 1);
@@ -3112,7 +3127,7 @@ bool pmsav8_mpu_lookup(CPUARMState *env, uint32_t address,
 
     if (matchregion == -1) {
         /* hit using the background region */
-        get_phys_addr_pmsav7_default(env, mmu_idx, address, &result->f.prot);
+        get_phys_addr_pmsav7_default(env, mmu_idx, address, result);
     } else {
         uint32_t matched_rbar = regime_rbar(env, mmu_idx, secure)[matchregion];
         uint32_t matched_rlar = regime_rlar(env, mmu_idx, secure)[matchregion];
