@@ -749,7 +749,7 @@ static bool S1_ptw_translate(CPUARMState *env, S1Translate *ptw,
             goto fail;
         }
 
-        ptw->out_phys = s2.f.phys_addr;
+        ptw->out_phys = phys_addr_from_full(&s2.f, addr);
         pte_attrs = s2.cacheattrs.attrs;
         ptw->out_host = NULL;
         ptw->out_rw = false;
@@ -768,7 +768,7 @@ static bool S1_ptw_translate(CPUARMState *env, S1Translate *ptw,
         if (unlikely(flags & TLB_INVALID_MASK)) {
             goto fail;
         }
-        ptw->out_phys = full->phys_addr | (addr & ~TARGET_PAGE_MASK);
+        ptw->out_phys = phys_addr_from_full(full, addr);
         ptw->out_rw = full->prot & PAGE_WRITE;
         pte_attrs = full->extra.arm.pte_attrs;
         ptw->out_space = full->attrs.space;
@@ -3745,7 +3745,7 @@ static bool get_phys_addr_twostage(CPUARMState *env, S1Translate *ptw,
         return ret;
     }
 
-    ipa = result->f.phys_addr;
+    ipa = phys_addr_from_full(&result->f, address);
     ipa_secure = result->f.attrs.secure;
     ipa_space = result->f.attrs.space;
 
@@ -3995,9 +3995,10 @@ static bool get_phys_addr_gpc(CPUARMState *env, S1Translate *ptw,
             .support_sel2 = cpu_isar_feature(aa64_sel2, cpu),
             .gpt_as = arm_addressspace(env_cpu(env), attrs)
         };
-        if (!arm_granule_protection_check(config, result->f.phys_addr,
-                                          result->f.attrs.space, ptw->in_space,
-                                          fi)) {
+        hwaddr pa = phys_addr_from_full(&result->f, address);
+
+        if (!arm_granule_protection_check(config, pa, result->f.attrs.space,
+                                          ptw->in_space, fi)) {
             fi->type = ARMFault_GPCFOnOutput;
             return false;
         }
@@ -4133,7 +4134,7 @@ static bool arm_cpu_get_phys_addr(CPUARMState *env, vaddr addr,
 
     if (ok) {
         /* translation succeeded */
-        result->physaddr = res.f.phys_addr;
+        result->physaddr = phys_addr_from_full(&res.f, addr);
         result->attrs = res.f.attrs;
         result->attrs.debug = 1;
         result->lg_page_size = res.f.lg_page_size;

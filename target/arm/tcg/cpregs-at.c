@@ -146,7 +146,7 @@ static uint64_t do_ats_write(CPUARMState *env, uint64_t value,
         /* Create a 64-bit PAR */
         par64 = (1 << 11); /* LPAE bit always set */
         if (ok) {
-            par64 |= res.f.phys_addr & ~0xfffULL;
+            par64 |= phys_addr_from_full(&res.f, value) & ~0xfffULL;
             if (!res.f.attrs.secure) {
                 par64 |= (1 << 9); /* NS */
             }
@@ -172,11 +172,12 @@ static uint64_t do_ats_write(CPUARMState *env, uint64_t value,
          */
         if (ok) {
             /* We do not set any attribute bits in the PAR */
+            par64 = phys_addr_from_full(&res.f, value);
             if (res.f.lg_page_size == 24
                 && arm_feature(env, ARM_FEATURE_V7)) {
-                par64 = (res.f.phys_addr & 0xff000000) | (1 << 1);
+                par64 = (par64 & 0xff000000) | (1 << 1);
             } else {
-                par64 = res.f.phys_addr & 0xfffff000;
+                par64 = par64 & 0xfffff000;
             }
             if (!res.f.attrs.secure) {
                 par64 |= (1 << 9); /* NS */
