@@ -760,160 +760,6 @@ static inline void tlb_set_compare(CPUTLBEntry *ent, vaddr address, int flags,
     ent->slow_flags[access_type] = flags;
 }
 
-/*
- * Add a new TLB entry.
- * At most one entry for a given virtual address is permitted.
- */
-static void tlb_set_page_full(CPUState *cpu, int mmu_idx, CPUTLBEntryFull *full)
-{
-    CPUTLB *tlb = &cpu->neg.tlb;
-    CPUTLBDesc *desc = &tlb->d[mmu_idx];
-    vaddr start = full->itree.start;
-    vaddr last = full->itree.last;
-    MemoryRegionSection *section;
-    uintptr_t addend;
-    hwaddr xlat;
-    CPUTLBEntryFull *node;
-    int asidx, prot;
-
-    assert_cpu_is_self_or_stopped(cpu);
-
-    tcg_debug_assert(start <= last);
-
-    if (start == last) {
-        /*
-         * Legacy: a simplistic translation of tlb_set_page.
-         * Treat the translation as a single page and treat
-         * lg_page_size as the aligned region for flushing.
-         */
-        vaddr fmask = -1ull << MAX(full->lg_page_size, TARGET_PAGE_BITS);
-
-        full->ftree.start = start & fmask;
-        full->ftree.last = start | ~fmask;
-        full->itree.start = start & TARGET_PAGE_MASK;
-        full->itree.last = start | ~TARGET_PAGE_MASK;
-        start = full->itree.start;
-        last = full->itree.last;
-        full->phys_addr &= TARGET_PAGE_MASK;
-        if (full->lg_page_size < TARGET_PAGE_BITS) {
-            full->lg_page_size = 0;
-        }
-    } else {
-        tcg_debug_assert(full->ftree.start <= start);
-        tcg_debug_assert(last <= full->ftree.last);
-    }
-
-    trace_tlb_set_page(start, last, full->lg_page_size,
-                       full->phys_addr, full->prot);
-
-    prot = full->prot;
-    asidx = cpu_asidx_from_attrs(cpu, full->attrs);
-    section = (address_space_translate_for_tcg
-               (cpu, cpu_get_address_space(cpu, asidx),
-                full->phys_addr, full->phys_addr + last - start,
-                full->attrs, &xlat, &prot));
-
-    if (unlikely(section == NULL)) {
-        /* If asking for one TARGET_PAGE, it should always be available. */
-        assert(full->lg_page_size > TARGET_PAGE_BITS);
-        addend = xlat = 0;
-    } else {
-        MemoryRegion *mr = section->mr;
-
-        if (memory_region_is_ram(mr)) {
-            addend = (uintptr_t)memory_region_get_ram_ptr(mr) + xlat;
-            xlat += memory_region_get_ram_addr(mr);
-        } else if (memory_region_is_romd(mr)) {
-            addend = (uintptr_t)memory_region_get_ram_ptr(mr) + xlat;
-        } else {
-            /* I/O has no host memory; force the address to NULL. */
-            addend = 0;
-        }
-    }
-
-    /*
-     * Hold the TLB lock for the rest of the function. We could acquire/release
-     * the lock several times in the function, but it is faster to amortize the
-     * acquisition cost by acquiring it just once. Note that this leads to
-     * a longer critical section, but this is not a concern since the TLB lock
-     * is unlikely to be contended.
-     */
-    qemu_spin_lock(&tlb->c.lock);
-
-    /* Note that the tlb is no longer clean.  */
-    tlb->c.dirty |= 1 << mmu_idx;
-
-    /*
-     * Replace an old IntervalTree entry, or create a new one.
-     * A common case is replacing an existing page with different
-     * permissions (e.g. software dirty page tracking adding write),
-     * so look out for an exact replacement.
-     */
-    node = itree_lookup_range(desc, start, last);
-    if (!node) {
-        node = g_memdup2(full, sizeof(*full));
-        interval_tree_insert(&node->itree, &desc->iroot);
-        interval_tree_insert(&node->ftree, &desc->froot);
-    } else if (start != node->itree.start || last != node->itree.last) {
-        /*
-         * Drop all overlapping entries from the itree.
-         * Retain one node to avoid reallocation.
-         */
-        while (1) {
-            CPUTLBEntryFull *next;
-
-            interval_tree_remove(&node->itree, &desc->iroot);
-            interval_tree_remove(&node->ftree, &desc->froot);
-            next = itree_lookup_range(desc, start, last);
-            if (!next) {
-                break;
-            }
-            g_free(node);
-            node = next;
-        }
-        *node = *full;
-        interval_tree_insert(&node->itree, &desc->iroot);
-        interval_tree_insert(&node->ftree, &desc->froot);
-    } else {
-        /*
-         * Check for changes in the flush interval, but overlaps
-         * between nodes there are perfectly fine.
-         */
-        if (node->ftree.start != full->ftree.start
-            || node->ftree.last != full->ftree.last) {
-            interval_tree_remove(&node->ftree, &desc->froot);
-            node->ftree.start = full->ftree.start;
-            node->ftree.last = full->ftree.last;
-            interval_tree_insert(&node->ftree, &desc->froot);
-        }
-        /*
-         * Copy the bulk of full into node without disturbing the
-         * interval tree linkage in node->{itree,ftree}.
-         */
-        memcpy(node, full, offsetof(CPUTLBEntryFull, itree));
-    }
-
-    /*
-     * When memory region is ram, iotlb contains the ram_addr_t of the
-     * page base of the target RAM.  Otherwise, xlat contains an
-     * offset within section->mr of the page base (I/O, ROMD).
-     *
-     * We subtract start to give an offset which can be added to the
-     * vaddr of the eventual memory access to get the MemoryRegion offset
-     * for the access.
-     */
-    node->single_section = section;
-    node->single_xlat_offset = xlat - start;
-    node->single_host_offset = addend - start;
-    node->xlat_prot = prot;
-
-    /*
-     * Finished installing the full tlb entry.  The fast tlb entry will be
-     * computed in tlb_lookup from the values recorded here.
-     */
-    qemu_spin_unlock(&tlb->c.lock);
-}
-
 /**
  * tlb_hit_page: return true if page aligned @addr is a hit against the
  * TLB entry @tlb_addr
@@ -999,20 +845,147 @@ static bool tlb_lookup(CPUState *cpu, TLBLookupOutput *o,
     /* Finally, query the target hook. */
     {
         CPUTLBEntryFull fill;
+        vaddr start, last;
+        int prot, asidx;
+        MemoryRegionSection *section;
+        uintptr_t addend;
+        hwaddr xlat;
+
         if (!cpu->cc->tcg_ops->tlb_fill_align(cpu, &fill, addr, access_type,
                                               i->mmu_idx, memop, i->size,
                                               probe, i->ra)) {
             tcg_debug_assert(probe);
             return false;
         }
-        tlb_set_page_full(cpu, i->mmu_idx, &fill);
+
+        start = fill.itree.start;
+        last = fill.itree.last;
+
+        if (start == last) {
+            /*
+             * Legacy: a simplistic translation of tlb_set_page.
+             * Treat the translation as a single page and treat
+             * lg_page_size as the aligned region for flushing.
+             */
+            vaddr fmask = -1ull << MAX(fill.lg_page_size, TARGET_PAGE_BITS);
+
+            fill.ftree.start = start & fmask;
+            fill.ftree.last = start | ~fmask;
+            fill.itree.start = start & TARGET_PAGE_MASK;
+            fill.itree.last = start | ~TARGET_PAGE_MASK;
+            start = fill.itree.start;
+            last = fill.itree.last;
+            fill.phys_addr &= TARGET_PAGE_MASK;
+            if (fill.lg_page_size < TARGET_PAGE_BITS) {
+                fill.lg_page_size = 0;
+            }
+        } else {
+            tcg_debug_assert(fill.ftree.start <= start);
+            tcg_debug_assert(start <= last);
+            tcg_debug_assert(last <= fill.ftree.last);
+        }
+
+        trace_tlb_set_page(start, last, fill.lg_page_size,
+                           fill.phys_addr, fill.prot);
+
+        prot = fill.prot;
+        asidx = cpu_asidx_from_attrs(cpu, fill.attrs);
+        section = (address_space_translate_for_tcg
+                   (cpu, cpu_get_address_space(cpu, asidx),
+                    fill.phys_addr, fill.phys_addr + last - start,
+                    fill.attrs, &xlat, &prot));
+
+        if (unlikely(section == NULL)) {
+            /* If asking for one TARGET_PAGE, it should always be available. */
+            assert(fill.lg_page_size > TARGET_PAGE_BITS);
+            addend = xlat = 0;
+        } else {
+            MemoryRegion *mr = section->mr;
+
+            if (memory_region_is_ram(mr)) {
+                addend = (uintptr_t)memory_region_get_ram_ptr(mr) + xlat;
+                xlat += memory_region_get_ram_addr(mr);
+            } else if (memory_region_is_romd(mr)) {
+                addend = (uintptr_t)memory_region_get_ram_ptr(mr) + xlat;
+            } else {
+                /* I/O has no host memory; force the address to NULL. */
+                addend = 0;
+            }
+        }
+
+        /* Hold the TLB lock for the rest of the installation. */
+        qemu_spin_lock(&cpu->neg.tlb.c.lock);
+
+        /* Note that the tlb is no longer clean.  */
+        cpu->neg.tlb.c.dirty |= 1 << i->mmu_idx;
+
+        /*
+         * Replace an old IntervalTree entry, or create a new one.
+         * A common case is replacing an existing page with different
+         * permissions (e.g. software dirty page tracking adding write),
+         * so look out for an exact replacement.
+         */
+        full = itree_lookup_range(desc, start, last);
+        if (!full) {
+            full = g_memdup2(&fill, sizeof(fill));
+            interval_tree_insert(&full->itree, &desc->iroot);
+            interval_tree_insert(&full->ftree, &desc->froot);
+        } else if (start != full->itree.start || last != full->itree.last) {
+            /*
+             * Drop all overlapping entries from the itree.
+             * Retain one full to avoid reallocation.
+             */
+            while (1) {
+                CPUTLBEntryFull *next;
+
+                interval_tree_remove(&full->itree, &desc->iroot);
+                interval_tree_remove(&full->ftree, &desc->froot);
+                next = itree_lookup_range(desc, start, last);
+                if (!next) {
+                    break;
+                }
+                g_free(full);
+                full = next;
+            }
+            *full = fill;
+            interval_tree_insert(&full->itree, &desc->iroot);
+            interval_tree_insert(&full->ftree, &desc->froot);
+        } else {
+            /*
+             * Check for changes in the flush interval, but overlaps
+             * between fulls there are perfectly fine.
+             */
+            if (full->ftree.start != fill.ftree.start
+                || full->ftree.last != fill.ftree.last) {
+                interval_tree_remove(&full->ftree, &desc->froot);
+                full->ftree.start = fill.ftree.start;
+                full->ftree.last = fill.ftree.last;
+                interval_tree_insert(&full->ftree, &desc->froot);
+            }
+            /*
+             * Copy the bulk of fill into full without disturbing the
+             * interval tree linkage in full->{itree,ftree}.
+             */
+            memcpy(full, &fill, offsetof(CPUTLBEntryFull, itree));
+        }
+
+        /*
+         * When memory region is ram, iotlb contains the ram_addr_t of the
+         * page base of the target RAM.  Otherwise, xlat contains an
+         * offset within section->mr of the page base (I/O, ROMD).
+         *
+         * We subtract start to give an offset which can be added to the
+         * vaddr of the eventual memory access to get the MemoryRegion offset
+         * for the access.
+         */
+        full->single_section = section;
+        full->single_xlat_offset = xlat - start;
+        full->single_host_offset = addend - start;
+        full->xlat_prot = prot;
+
+        qemu_spin_unlock(&cpu->neg.tlb.c.lock);
     }
     did_tlb_fill = true;
-
-    /* Lookup the node we just insertted. */
-    full = itree_lookup_addr(desc, addr);
-    tcg_debug_assert(full);
-
     entry = tlbfast_entry(fast, addr);
 
  found_itree:
