@@ -1151,7 +1151,8 @@ static bool get_phys_addr_v5(CPUARMState *env, S1Translate *ptw,
     int ap;
     int domain = 0;
     int domain_prot;
-    hwaddr phys_addr;
+    int lg_page_size;
+    uint32_t page_mask;
     uint32_t dacr;
 
     /* Pagetable walk.  */
@@ -1190,9 +1191,8 @@ static bool get_phys_addr_v5(CPUARMState *env, S1Translate *ptw,
     }
     if (type == 2) {
         /* 1Mb section.  */
-        phys_addr = (desc & 0xfff00000) | (address & 0x000fffff);
         ap = (desc >> 10) & 3;
-        result->f.lg_page_size = 20; /* 1MB */
+        lg_page_size = 20;
     } else {
         /* Lookup l2 entry.  */
         if (type == 1) {
@@ -1214,21 +1214,18 @@ static bool get_phys_addr_v5(CPUARMState *env, S1Translate *ptw,
             fi->type = ARMFault_Translation;
             goto do_fault;
         case 1: /* 64k page.  */
-            phys_addr = (desc & 0xffff0000) | (address & 0xffff);
             ap = (desc >> (4 + ((address >> 13) & 6))) & 3;
-            result->f.lg_page_size = 16;
+            lg_page_size = 16;
             break;
         case 2: /* 4k page.  */
-            phys_addr = (desc & 0xfffff000) | (address & 0xfff);
             ap = (desc >> (4 + ((address >> 9) & 6))) & 3;
-            result->f.lg_page_size = 12;
+            lg_page_size = 12;
             break;
         case 3: /* 1k page, or ARMv6 "extended small (4k) page" */
             if (type == 1) {
                 /* ARMv6 extended small page format */
                 if (arm_feature(env, ARM_FEATURE_V6)) {
-                    phys_addr = (desc & 0xfffff000) | (address & 0xfff);
-                    result->f.lg_page_size = 12;
+                    lg_page_size = 12;
                 } else {
                     /*
                      * UNPREDICTABLE in ARMv5; we choose to take a
@@ -1238,8 +1235,7 @@ static bool get_phys_addr_v5(CPUARMState *env, S1Translate *ptw,
                     goto do_fault;
                 }
             } else {
-                phys_addr = (desc & 0xfffffc00) | (address & 0x3ff);
-                result->f.lg_page_size = 10;
+                lg_page_size = 10;
             }
             ap = (desc >> 4) & 3;
             break;
@@ -1255,8 +1251,14 @@ static bool get_phys_addr_v5(CPUARMState *env, S1Translate *ptw,
         fi->type = ARMFault_Permission;
         goto do_fault;
     }
-    result->f.phys_addr = phys_addr;
+
+    page_mask = -1u << lg_page_size;
+    result->f.ftree.start = result->f.itree.start = address & page_mask;
+    result->f.ftree.last = result->f.itree.last = address | ~page_mask;
+    result->f.phys_addr = desc & page_mask;
+    result->f.lg_page_size = lg_page_size;
     return true;
+
 do_fault:
     fi->domain = domain;
     fi->level = level;
