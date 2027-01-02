@@ -11,6 +11,8 @@ memory_notdirty_write_access(uint64_t vaddr, uint64_t ram_addr, unsigned size) "
 memory_notdirty_set_dirty(uint64_t vaddr) "0x%" PRIx64
 tlb_set_page(uint64_t start, uint64_t last, int lps, uint64_t page, int prot) "[%016" PRIx64 ":%016" PRIx64 "]/%d -> %016" PRIx64 " prot %x"
 tlb_set_entry(uint64_t page, uint64_t r, uint64_t w, uint64_t x, uint64_t a) "[%016" PRIx64 "] -> r:%016" PRIx64 " w:%016" PRIx64 " x:%016" PRIx64 " a:%016" PRIx64
+tlb_reset_dirty(uintptr_t host, uintptr_t length) "host:0x%016" PRIxPTR " len:0x%" PRIxPTR
+tlb_reset_dirty_entry(uintptr_t host, uint64_t aa) "host:0x%016" PRIxPTR " va:0x%016" PRIx64
 
 # translate-all.c
 translate_block(void *tb, uintptr_t pc, const void *tb_code) "tb:%p, pc:0x%"PRIxPTR", tb_code:%p"

@@ -686,9 +686,11 @@ static void tlb_reset_dirty_range_locked(CPUTLBEntry *ent,
 
     flags &= TLB_INVALID_MASK | TLB_MMIO | TLB_DISCARD_WRITE | TLB_NOTDIRTY;
     if (flags == 0) {
-        uintptr_t host = (addr & TARGET_PAGE_MASK) + ent->addend;
+        vaddr addr_page = addr & TARGET_PAGE_MASK;
+        uintptr_t host = addr_page + ent->addend;
         if ((host - start) < length) {
             qatomic_set(&ent->addr_write, addr | TLB_NOTDIRTY);
+            trace_tlb_reset_dirty_entry(host, addr_page);
         }
     }
 }
@@ -700,6 +702,7 @@ static void tlb_reset_dirty_range_locked(CPUTLBEntry *ent,
  */
 void tlb_reset_dirty(CPUState *cpu, uintptr_t start, uintptr_t length)
 {
+    trace_tlb_reset_dirty(start, length);
     qemu_spin_lock(&cpu->neg.tlb.c.lock);
     /*
      * An mmu_idx that is clean in c.dirty has been flushed and holds no
