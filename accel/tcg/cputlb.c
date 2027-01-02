@@ -1107,6 +1107,9 @@ static bool tlb_lookup(CPUState *cpu, TLBLookupOutput *o,
 
         desc->n_used_entries++;
         qemu_spin_unlock(&cpu->neg.tlb.c.lock);
+
+        trace_tlb_set_entry(addr_page, entry->addr_read, entry->addr_write,
+                            entry->addr_code, entry->xlat_offset + addr_page);
     }
 
     cmp = tlb_read_idx(entry, access_type);
