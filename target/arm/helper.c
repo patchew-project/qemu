@@ -5221,10 +5221,9 @@ static void gpcbw_write(CPUARMState *env, const ARMCPRegInfo *ri,
 {
     uint64_t rw_mask = R_GPCBW_BWADDR_MASK | R_GPCBW_BWSTRIDE_MASK |
                        R_GPCBW_BWSIZE_MASK;
-    ARMCPU *cpu = env_archcpu(env);
 
-    tlb_flush(CPU(cpu));
-    env->cp15.gpcbw_el3 = (value & rw_mask);
+    env->cp15.gpcbw_el3 = value & rw_mask;
+    tlb_flush(env_cpu(env));
 }
 
 static const ARMCPRegInfo rme_reginfo[] = {
