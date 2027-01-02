@@ -1280,7 +1280,9 @@ static bool get_phys_addr_v6(CPUARMState *env, S1Translate *ptw,
     int ap;
     int domain = 0;
     int domain_prot;
+    int lg_page_size;
     hwaddr phys_addr;
+    hwaddr page_mask;
     uint32_t dacr;
     bool ns;
     ARMSecuritySpace out_space;
@@ -1328,14 +1330,14 @@ static bool get_phys_addr_v6(CPUARMState *env, S1Translate *ptw,
     if (type != 1) {
         if (desc & (1 << 18)) {
             /* Supersection.  */
-            phys_addr = (desc & 0xff000000) | (address & 0x00ffffff);
+            phys_addr = desc;
             phys_addr |= (uint64_t)extract32(desc, 20, 4) << 32;
             phys_addr |= (uint64_t)extract32(desc, 5, 4) << 36;
-            result->f.lg_page_size = 24;  /* 16MB */
+            lg_page_size = 24;  /* 16MB */
         } else {
             /* Section.  */
-            phys_addr = (desc & 0xfff00000) | (address & 0x000fffff);
-            result->f.lg_page_size = 20;  /* 1MB */
+            phys_addr = desc;
+            lg_page_size = 20;  /* 1MB */
         }
         ap = ((desc >> 10) & 3) | ((desc >> 13) & 4);
         xn = desc & (1 << 4);
@@ -1361,14 +1363,14 @@ static bool get_phys_addr_v6(CPUARMState *env, S1Translate *ptw,
             fi->type = ARMFault_Translation;
             goto do_fault;
         case 1: /* 64k page.  */
-            phys_addr = (desc & 0xffff0000) | (address & 0xffff);
+            phys_addr = desc;
             xn = desc & (1 << 15);
-            result->f.lg_page_size = 16;
+            lg_page_size = 16;
             break;
         case 2: case 3: /* 4k page.  */
-            phys_addr = (desc & 0xfffff000) | (address & 0xfff);
+            phys_addr = desc;
             xn = desc & 1;
-            result->f.lg_page_size = 12;
+            lg_page_size = 12;
             break;
         default:
             /* Never happens, but compiler isn't smart enough to tell.  */
@@ -1412,10 +1414,16 @@ static bool get_phys_addr_v6(CPUARMState *env, S1Translate *ptw,
             goto do_fault;
         }
     }
+
+    page_mask = -1ull << lg_page_size;
+    result->f.ftree.start = result->f.itree.start = address & page_mask;
+    result->f.ftree.last = result->f.itree.last = address | ~page_mask;
+    result->f.phys_addr = phys_addr & page_mask;
+    result->f.lg_page_size = lg_page_size;
     result->f.attrs.space = out_space;
     result->f.attrs.secure = arm_space_is_secure(out_space);
-    result->f.phys_addr = phys_addr;
     return true;
+
 do_fault:
     fi->domain = domain;
     fi->level = level;
