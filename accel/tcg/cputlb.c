@@ -1117,6 +1117,19 @@ static bool tlb_lookup(CPUState *cpu, TLBLookupOutput *o,
         }
     }
 
+    /*
+     * Next, lookup in the interval tree.
+     * If permissions check fails, or if it's a subpage translation,
+     * fall through to tlb_fill_align anyway to allow the target to
+     * raise required permission faults.
+     */
+    full = itree_lookup_addr(desc, addr);
+    if (full
+        && full->xlat_prot & (1 << access_type)
+        && full->lg_page_size >= TARGET_PAGE_BITS) {
+        goto found_itree;
+    }
+
     /* Finally, query the target hook. */
     if (!tlb_fill_align(cpu, addr, access_type, i->mmu_idx,
                         memop, i->size, probe, i->ra)) {
@@ -1131,6 +1144,7 @@ static bool tlb_lookup(CPUState *cpu, TLBLookupOutput *o,
 
     entry = tlbfast_entry(fast, addr);
 
+ found_itree:
     /* Construct the fast tlb entry from the full entry. */
     {
         int read_flags, write_flags, wp_flags;
