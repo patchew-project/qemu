@@ -223,6 +223,9 @@ typedef uint32_t MMUIdxMap;
  * also why we don't want to combine the two structs.
  */
 struct CPUTLBEntryFull {
+    /* @section contains physical section. */
+    MemoryRegionSection *section;
+
     /*
      * @xlat_offset: TARGET_PAGE_BITS aligned offset which must be added to
      * the virtual address to obtain:
@@ -232,8 +235,11 @@ struct CPUTLBEntryFull {
      */
     hwaddr xlat_offset;
 
-    /* @section contains physical section. */
-    MemoryRegionSection *section;
+    /*
+     * @host_offset: TARGET_PAGE_BITS aligned offset which must be added to
+     * the virtual address to obtain the host address of the target RAM.
+     */
+    uintptr_t host_offset;
 
     /*
      * @phys_addr contains the physical address in the address space
@@ -244,8 +250,11 @@ struct CPUTLBEntryFull {
     /* @attrs contains the memory transaction attributes for the page. */
     MemTxAttrs attrs;
 
-    /* @prot contains the complete protections for the page. */
+    /* @prot contains the original protections for the page. */
     uint8_t prot;
+
+    /* @xlat_prot contains the post-iommu protections for the page. */
+    uint8_t xlat_prot;
 
     /* @lg_page_size contains the log2 of the page size. */
     uint8_t lg_page_size;

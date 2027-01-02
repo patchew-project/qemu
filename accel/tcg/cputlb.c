@@ -880,14 +880,14 @@ void tlb_set_page_full(CPUState *cpu, int mmu_idx,
     CPUTLB *tlb = &cpu->neg.tlb;
     CPUTLBDesc *desc = &tlb->d[mmu_idx];
     MemoryRegionSection *section;
-    unsigned int index, read_flags, write_flags;
+    MemoryRegion *mr;
+    unsigned int index;
     uintptr_t addend;
-    CPUTLBEntry *te, tn;
+    CPUTLBEntry *te;
     hwaddr iotlb, xlat, paddr_page;
     CPUTLBEntryFull *node;
     vaddr addr_page, page_size;
-    int asidx, wp_flags, prot;
-    bool is_ram, is_romd;
+    int asidx, prot;
 
     assert_cpu_is_self_or_stopped(cpu);
 
@@ -908,55 +908,19 @@ void tlb_set_page_full(CPUState *cpu, int mmu_idx,
 
     /* We're asking for one TARGET_PAGE, which should always be available. */
     assert(section != NULL);
+    mr = section->mr;
 
-    read_flags = full->tlb_fill_flags;
-    if (full->lg_page_size < TARGET_PAGE_BITS) {
-        /* Repeat the MMU check and TLB fill on every access.  */
-        read_flags |= TLB_INVALID_MASK;
-    }
-
-    is_ram = memory_region_is_ram(section->mr);
-    is_romd = memory_region_is_romd(section->mr);
-
-    if (is_ram || is_romd) {
-        /* RAM and ROMD both have associated host memory. */
-        addend = (uintptr_t)memory_region_get_ram_ptr(section->mr) + xlat;
-    } else {
-        /* I/O does not; force the host address to NULL. */
-        addend = 0;
-    }
-
-    write_flags = read_flags;
-    if (is_ram) {
-        iotlb = memory_region_get_ram_addr(section->mr) + xlat;
-        assert(!(iotlb & ~TARGET_PAGE_MASK));
-        /*
-         * Computing is_clean is expensive; avoid all that unless
-         * the page is actually writable.
-         */
-        if (prot & PAGE_WRITE) {
-            if (section->readonly) {
-                write_flags |= TLB_DISCARD_WRITE;
-            } else if (physical_memory_is_clean(iotlb)) {
-                write_flags |= TLB_NOTDIRTY;
-            }
-        }
-    } else {
-        /* I/O or ROMD */
+    if (memory_region_is_ram(mr)) {
+        addend = (uintptr_t)memory_region_get_ram_ptr(mr) + xlat;
+        iotlb = memory_region_get_ram_addr(mr) + xlat;
+    } else if (memory_region_is_romd(mr)) {
+        addend = (uintptr_t)memory_region_get_ram_ptr(mr) + xlat;
         iotlb = xlat;
-        /*
-         * Writes to romd devices must go through MMIO to enable write.
-         * Reads to romd devices go through the ram_ptr found above,
-         * but of course reads to I/O must go through MMIO.
-         */
-        write_flags |= TLB_MMIO;
-        if (!is_romd) {
-            read_flags = write_flags;
-        }
+    } else {
+        /* I/O has no host memory; force the address to NULL. */
+        addend = 0;
+        iotlb = xlat;
     }
-
-    wp_flags = cpu_watchpoint_address_matches(cpu, addr_page,
-                                              TARGET_PAGE_SIZE);
 
     index = tlb_index(cpu, mmu_idx, addr_page);
     te = tlb_entry(cpu, mmu_idx, addr_page);
@@ -1015,7 +979,6 @@ void tlb_set_page_full(CPUState *cpu, int mmu_idx,
     memcpy(node, full, offsetof(CPUTLBEntryFull, itree));
     full = node;
 
-    /* refill the tlb */
     /*
      * When memory region is ram, iotlb contains a TARGET_PAGE_BITS
      * aligned ram_addr_t of the page base of the target RAM.
@@ -1029,34 +992,18 @@ void tlb_set_page_full(CPUState *cpu, int mmu_idx,
      * subtract here is that of the page base, and not the same as the
      * vaddr we add back in io_prepare()/get_page_addr_code().
      */
-    full->xlat_offset = iotlb - addr_page;
     full->section = section;
+    full->xlat_offset = iotlb - addr_page;
+    full->host_offset = addend - addr_page;
     full->phys_addr = paddr_page;
-
-    /* Now calculate the new entry */
-    tn.addend = addend - addr_page;
-
-    tlb_set_compare(&tn, addr_page, read_flags,
-                    MMU_INST_FETCH, prot & PAGE_EXEC);
-
-    if (wp_flags & BP_MEM_READ) {
-        read_flags |= TLB_WATCHPOINT;
-    }
-    tlb_set_compare(&tn, addr_page, read_flags,
-                    MMU_DATA_LOAD, prot & PAGE_READ);
-
-    if (prot & PAGE_WRITE_INV) {
-        write_flags |= TLB_INVALID_MASK;
-    }
-    if (wp_flags & BP_MEM_WRITE) {
-        write_flags |= TLB_WATCHPOINT;
-    }
-    tlb_set_compare(&tn, addr_page, write_flags,
-                    MMU_DATA_STORE, prot & PAGE_WRITE);
+    full->xlat_prot = prot;
 
     desc->fulltlb[index] = *full;
-    copy_tlb_helper_locked(te, &tn);
-    tlb_n_used_entries_inc(cpu, mmu_idx);
+
+    /*
+     * Finished installing the full tlb entry.  The fast tlb entry will be
+     * computed in tlb_lookup from the values recorded here.
+     */
     qemu_spin_unlock(&tlb->c.lock);
 }
 
@@ -1215,6 +1162,80 @@ static bool tlb_lookup(CPUState *cpu, TLBLookupOutput *o,
 
     entry = tlbfast_entry(fast, addr);
     full = &desc->fulltlb[tlbfast_index(fast, addr)];
+
+    /* Construct the fast tlb entry from the full entry. */
+    {
+        int read_flags, write_flags, wp_flags;
+        MemoryRegionSection *section = full->section;
+        MemoryRegion *mr = section->mr;
+        vaddr addr_page = addr & TARGET_PAGE_MASK;
+        int prot = full->xlat_prot;
+
+        read_flags = full->tlb_fill_flags;
+        if (full->lg_page_size < TARGET_PAGE_BITS) {
+            /* Repeat the MMU check and TLB fill on every access.  */
+            read_flags |= TLB_INVALID_MASK;
+        }
+
+        write_flags = read_flags;
+        if (memory_region_is_ram(mr)) {
+            /*
+             * Computing is_clean is expensive; avoid all that unless
+             * the page is actually writable.
+             */
+            if (prot & PAGE_WRITE) {
+                if (section->readonly) {
+                    write_flags |= TLB_DISCARD_WRITE;
+                } else {
+                    hwaddr iotlb = full->xlat_offset + addr_page;
+                    if (physical_memory_is_clean(iotlb)) {
+                        write_flags |= TLB_NOTDIRTY;
+                    }
+                }
+            }
+        } else {
+            /*
+             * Writes to romd devices must go through MMIO to enable write.
+             * Reads to romd devices go through the ram_ptr found above,
+             * but of course reads to I/O must go through MMIO.
+             */
+            write_flags |= TLB_MMIO;
+            if (!memory_region_is_romd(mr)) {
+                read_flags = write_flags;
+            }
+        }
+
+        wp_flags = cpu_watchpoint_address_matches(cpu, addr_page,
+                                                  TARGET_PAGE_SIZE);
+
+        qemu_spin_lock(&cpu->neg.tlb.c.lock);
+
+        entry->addend = full->host_offset;
+
+        tlb_set_compare(entry, addr_page, read_flags,
+                        MMU_INST_FETCH, prot & PAGE_EXEC);
+
+        if (wp_flags & BP_MEM_READ) {
+            read_flags |= TLB_WATCHPOINT;
+        }
+        tlb_set_compare(entry, addr_page, read_flags,
+                        MMU_DATA_LOAD, prot & PAGE_READ);
+
+        if (unlikely(prot & PAGE_WRITE_INV)) {
+            /* Force next access and lookup through tlb_fill_align. */
+            write_flags |= TLB_INVALID_MASK;
+            full->xlat_prot &= ~PAGE_WRITE;
+        }
+        if (wp_flags & BP_MEM_WRITE) {
+            write_flags |= TLB_WATCHPOINT;
+        }
+        tlb_set_compare(entry, addr_page, write_flags,
+                        MMU_DATA_STORE, prot & PAGE_WRITE);
+
+        tlb_n_used_entries_inc(cpu, i->mmu_idx);
+        qemu_spin_unlock(&cpu->neg.tlb.c.lock);
+    }
+
     cmp = tlb_read_idx(entry, access_type);
 
  found:
