@@ -275,6 +275,19 @@ static CPUTLBEntryFull *itree_lookup_addr(CPUTLBDesc *desc, vaddr addr)
     return itree_lookup_range(desc, addr, addr);
 }
 
+static CPUTLBEntryFull *ftree_lookup_range(CPUTLBDesc *desc, vaddr s, vaddr l)
+{
+    IntervalTreeNode *i = interval_tree_iter_first(&desc->froot, s, l);
+    return i ? container_of(i, CPUTLBEntryFull, ftree) : NULL;
+}
+
+static CPUTLBEntryFull *ftree_lookup_next(CPUTLBEntryFull *node,
+                                          vaddr s, vaddr l)
+{
+    IntervalTreeNode *i = interval_tree_iter_next(&node->ftree, s, l);
+    return i ? container_of(i, CPUTLBEntryFull, ftree) : NULL;
+}
+
 static void tlbfast_mmu_flush_locked(CPUTLBDesc *desc, CPUTLBDescFast *fast)
 {
     desc->n_used_entries = 0;
@@ -500,8 +513,7 @@ typedef struct {
 static void tlb_flush_range_by_mmuidx_async_0(CPUState *cpu,
                                               TLBFlushRangeData d)
 {
-    bool flush_all = false;
-    int64_t n_pages;
+    vaddr flush_all_start = -1, flush_all_last = 0;
 
     assert_cpu_is_self_or_stopped(cpu);
 
@@ -514,23 +526,8 @@ static void tlb_flush_range_by_mmuidx_async_0(CPUState *cpu,
         int mmu_idx = ctz32(w);
         CPUTLBDesc *desc = &cpu->neg.tlb.d[mmu_idx];
         CPUTLBDescFast *fast = cpu_tlb_fast(cpu, mmu_idx);
-
-        /*
-         * If mask is smaller than the tlb size, there may be
-         * multiple entries within the TLB; otherwise all addresses
-         * that match under mask hit the same TLB entry.
-         * TODO: Perhaps allow bits to be a few bits less than the size.
-         * For now, just flush the entire TLB.
-         *
-         * If the range is larger than the tlb size, then it will take
-         * longer to test all of the entries in the TLB than it will
-         * to flush it all.
-         */
-        if (d.mask < fast->mask || (d.last - d.start) >= fast->mask) {
-            tlb_flush_one_mmuidx_locked(cpu, mmu_idx, get_clock_realtime());
-            flush_all = true;
-            continue;
-        }
+        vaddr flush_start = -1, flush_last = 0;
+        int64_t n_pages, m_pages;
 
         /*
          * Check if we need to flush due to large pages.
@@ -539,41 +536,108 @@ static void tlb_flush_range_by_mmuidx_async_0(CPUState *cpu,
          */
         if ((d.last & desc->large_page_mask) == desc->large_page_addr) {
             tlb_flush_one_mmuidx_locked(cpu, mmu_idx, get_clock_realtime());
-            flush_all = true;
+            flush_all_start = 0;
+            flush_all_last = -1;
             continue;
         }
 
-        n_pages = ((d.last - d.start) >> TARGET_PAGE_BITS) + 1;
-        for (int64_t i = 0; i < n_pages; ++i) {
-            vaddr page = d.start + (i << TARGET_PAGE_BITS);
-            CPUTLBEntry *entry = tlbfast_entry(fast, page);
+        /* The interval tree search is much simpler without a mask. */
+        if (likely(d.mask == -1)) {
+            CPUTLBEntryFull *node =
+                ftree_lookup_range(desc, d.start, d.last);
 
-            if (tlb_flush_entry_mask_locked(entry, page, d.mask)) {
-                desc->n_used_entries--;
+            if (node == NULL) {
+                continue;
             }
-            tlbdesc_flush_vtlb_page_mask_locked(desc, page, d.mask);
+            flush_start = node->ftree.start;
+            flush_last = node->ftree.last;
+
+            while (1) {
+                interval_tree_remove(&node->itree, &desc->iroot);
+                interval_tree_remove(&node->ftree, &desc->froot);
+                g_free(node);
+
+                node = ftree_lookup_range(desc, d.start, d.last);
+                if (likely(!node)) {
+                    break;
+                }
+                flush_start = MIN(flush_start, node->ftree.start);
+                flush_last = MAX(flush_last, node->ftree.last);
+            }
+        } else {
+            vaddr last_imask = d.last | ~d.mask;
+            CPUTLBEntryFull *node =
+                ftree_lookup_range(desc, d.start, last_imask);
+
+            while (node) {
+                CPUTLBEntryFull *next =
+                    ftree_lookup_next(node, d.start, last_imask);
+                vaddr node_start = node->ftree.start & d.mask;
+                vaddr node_last = node->ftree.last & d.mask;
+
+                if (d.start <= node_last && node_start <= d.last) {
+                    flush_start = MIN(flush_start, node_start);
+                    flush_last = MAX(flush_last, node_last);
+
+                    interval_tree_remove(&node->itree, &desc->iroot);
+                    interval_tree_remove(&node->ftree, &desc->froot);
+                    g_free(node);
+                }
+                node = next;
+            }
+
+            if (flush_last < flush_start) {
+                continue;
+            }
         }
+
+        n_pages = ((flush_last - flush_start) >> TARGET_PAGE_BITS) + 1;
+        m_pages = tlb_n_entries(fast);
+
+        /* If the range of pages to be flushed is large, empty the fast tlb. */
+        if (n_pages >= m_pages) {
+            tlb_mmu_resize_locked(desc, fast, get_clock_realtime());
+            tlbfast_mmu_flush_locked(desc, fast);
+        } else {
+            for (int64_t i = 0; i < n_pages; ++i) {
+                vaddr page = flush_start + (i << TARGET_PAGE_BITS);
+                CPUTLBEntry *entry = tlbfast_entry(fast, page);
+
+                if (tlb_hit_page_mask_anyprot(entry, page, d.mask)) {
+                    *entry = EMPTY_FASTTLB;
+                    desc->n_used_entries--;
+                }
+                tlbdesc_flush_vtlb_page_mask_locked(desc, page, d.mask);
+            }
+        }
+
+        flush_all_start = MIN(flush_all_start, flush_start);
+        flush_all_last = MAX(flush_all_last, flush_last);
     }
     qemu_spin_unlock(&cpu->neg.tlb.c.lock);
 
     /*
-     * If the length is larger than the jump cache size, then it will take
-     * longer to clear each entry individually than it will to clear it all.
-     */
-    if (flush_all ||
-        d.last - d.start >= TB_JMP_CACHE_SIZE << TARGET_PAGE_BITS) {
-        tcg_flush_jmp_cache(cpu);
-        return;
-    }
-
-    /*
      * Discard jump cache entries for any tb which might potentially
-     * overlap the flushed pages, which includes the previous.
+     * overlap the flushed pages, which includes the page just before
+     * the range, for TranslationBlocks which cross page boundaries.
      */
-    n_pages = ((d.last - d.start) >> TARGET_PAGE_BITS) + 1;
-    for (int64_t i = -1; i < n_pages; ++i) {
-        vaddr page = d.start + (i << TARGET_PAGE_BITS);
-        tb_jmp_cache_clear_page(cpu, page);
+    if (flush_all_start <= flush_all_last) {
+        int64_t n_pages =
+            ((flush_all_last - flush_all_start) >> TARGET_PAGE_BITS) + 1;
+
+        /*
+         * If the length is larger than the jump cache size, then it will
+         * take longer to clear each entry individually than it will to
+         * clear it all.
+         */
+        if (n_pages + 1 >= TB_JMP_CACHE_SIZE) {
+            tcg_flush_jmp_cache(cpu);
+        } else {
+            for (int64_t i = -1; i < n_pages; ++i) {
+                vaddr page = flush_all_start + (i << TARGET_PAGE_BITS);
+                tb_jmp_cache_clear_page(cpu, page);
+            }
+        }
     }
 }
 
