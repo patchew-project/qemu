@@ -490,53 +490,6 @@ static void tlbdesc_flush_vtlb_page_mask_locked(CPUTLBDesc *d, vaddr page,
     }
 }
 
-/* Return true if the entire tlb was flushed. */
-static bool tlb_flush_range_locked(CPUState *cpu, int midx,
-                                   vaddr start, vaddr last,
-                                   vaddr mask)
-{
-    CPUTLBDesc *d = &cpu->neg.tlb.d[midx];
-    CPUTLBDescFast *f = cpu_tlb_fast(cpu, midx);
-    int64_t n_pages;
-
-    /*
-     * If @bits is smaller than the tlb size, there may be multiple entries
-     * within the TLB; otherwise all addresses that match under @mask hit
-     * the same TLB entry.
-     * TODO: Perhaps allow bits to be a few bits less than the size.
-     * For now, just flush the entire TLB.
-     *
-     * If @len is larger than the tlb size, then it will take longer to
-     * test all of the entries in the TLB than it will to flush it all.
-     */
-    if (mask < f->mask || (last - start) >= f->mask) {
-        tlb_flush_one_mmuidx_locked(cpu, midx, get_clock_realtime());
-        return true;
-    }
-
-    /*
-     * Check if we need to flush due to large pages.
-     * Because large_page_mask contains all 1's from the msb,
-     * we only need to test the end of the range.
-     */
-    if ((last & d->large_page_mask) == d->large_page_addr) {
-        tlb_flush_one_mmuidx_locked(cpu, midx, get_clock_realtime());
-        return true;
-    }
-
-    n_pages = ((last - start) >> TARGET_PAGE_BITS) + 1;
-    for (int64_t i = 0; i < n_pages; ++i) {
-        vaddr page = start + (i << TARGET_PAGE_BITS);
-        CPUTLBEntry *entry = tlb_entry(cpu, midx, page);
-
-        if (tlb_flush_entry_mask_locked(entry, page, mask)) {
-            tlb_n_used_entries_dec(cpu, midx);
-        }
-        tlbdesc_flush_vtlb_page_mask_locked(d, page, mask);
-    }
-    return false;
-}
-
 typedef struct {
     vaddr start;
     vaddr last;
@@ -558,8 +511,48 @@ static void tlb_flush_range_by_mmuidx_async_0(CPUState *cpu,
      * entries, so only the dirty ones need scanning.
      */
     for (MMUIdxMap w = d.idxmap & cpu->neg.tlb.c.dirty; w != 0; w &= w - 1) {
-        flush_all |= tlb_flush_range_locked(cpu, ctz32(w), d.start,
-                                            d.last, d.mask);
+        int mmu_idx = ctz32(w);
+        CPUTLBDesc *desc = &cpu->neg.tlb.d[mmu_idx];
+        CPUTLBDescFast *fast = cpu_tlb_fast(cpu, mmu_idx);
+
+        /*
+         * If mask is smaller than the tlb size, there may be
+         * multiple entries within the TLB; otherwise all addresses
+         * that match under mask hit the same TLB entry.
+         * TODO: Perhaps allow bits to be a few bits less than the size.
+         * For now, just flush the entire TLB.
+         *
+         * If the range is larger than the tlb size, then it will take
+         * longer to test all of the entries in the TLB than it will
+         * to flush it all.
+         */
+        if (d.mask < fast->mask || (d.last - d.start) >= fast->mask) {
+            tlb_flush_one_mmuidx_locked(cpu, mmu_idx, get_clock_realtime());
+            flush_all = true;
+            continue;
+        }
+
+        /*
+         * Check if we need to flush due to large pages.
+         * Because large_page_mask contains all 1's from the msb,
+         * we only need to test the end of the range.
+         */
+        if ((d.last & desc->large_page_mask) == desc->large_page_addr) {
+            tlb_flush_one_mmuidx_locked(cpu, mmu_idx, get_clock_realtime());
+            flush_all = true;
+            continue;
+        }
+
+        n_pages = ((d.last - d.start) >> TARGET_PAGE_BITS) + 1;
+        for (int64_t i = 0; i < n_pages; ++i) {
+            vaddr page = d.start + (i << TARGET_PAGE_BITS);
+            CPUTLBEntry *entry = tlbfast_entry(fast, page);
+
+            if (tlb_flush_entry_mask_locked(entry, page, d.mask)) {
+                desc->n_used_entries--;
+            }
+            tlbdesc_flush_vtlb_page_mask_locked(desc, page, d.mask);
+        }
     }
     qemu_spin_unlock(&cpu->neg.tlb.c.lock);
 
