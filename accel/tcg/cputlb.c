@@ -1932,7 +1932,7 @@ static uint64_t int_ld_mmio_beN(CPUState *cpu, CPUTLBEntryFull *full,
     return ret_be;
 }
 
-static uint64_t do_ld_mmio_beN(CPUState *cpu, CPUTLBEntryFull *full,
+static uint64_t do_ld_mmio_beN(CPUState *cpu, TLBLookupOutput *o,
                                uint64_t ret_be, vaddr addr, int size,
                                int mmu_idx, MMUAccessType type, uintptr_t ra)
 {
@@ -1942,15 +1942,15 @@ static uint64_t do_ld_mmio_beN(CPUState *cpu, CPUTLBEntryFull *full,
 
     tcg_debug_assert(size > 0 && size <= 8);
 
-    section = io_prepare(&mr_offset, cpu, full, addr, ra);
+    section = io_prepare(&mr_offset, cpu, o->full, addr, ra);
     mr = section->mr;
 
     BQL_LOCK_GUARD();
-    return int_ld_mmio_beN(cpu, full, ret_be, addr, size, mmu_idx,
+    return int_ld_mmio_beN(cpu, o->full, ret_be, addr, size, mmu_idx,
                            type, ra, mr, mr_offset);
 }
 
-static Int128 do_ld16_mmio_beN(CPUState *cpu, CPUTLBEntryFull *full,
+static Int128 do_ld16_mmio_beN(CPUState *cpu, TLBLookupOutput *o,
                                uint64_t ret_be, vaddr addr, int size,
                                int mmu_idx, uintptr_t ra)
 {
@@ -1961,13 +1961,13 @@ static Int128 do_ld16_mmio_beN(CPUState *cpu, CPUTLBEntryFull *full,
 
     tcg_debug_assert(size > 8 && size <= 16);
 
-    section = io_prepare(&mr_offset, cpu, full, addr, ra);
+    section = io_prepare(&mr_offset, cpu, o->full, addr, ra);
     mr = section->mr;
 
     BQL_LOCK_GUARD();
-    a = int_ld_mmio_beN(cpu, full, ret_be, addr, size - 8, mmu_idx,
+    a = int_ld_mmio_beN(cpu, o->full, ret_be, addr, size - 8, mmu_idx,
                         MMU_DATA_LOAD, ra, mr, mr_offset);
-    b = int_ld_mmio_beN(cpu, full, ret_be, addr + size - 8, 8, mmu_idx,
+    b = int_ld_mmio_beN(cpu, o->full, ret_be, addr + size - 8, 8, mmu_idx,
                         MMU_DATA_LOAD, ra, mr, mr_offset + size - 8);
     return int128_make128(b, a);
 }
@@ -2095,7 +2095,7 @@ static uint64_t do_ld_beN(CPUState *cpu, MMULookupPageData *p,
     unsigned tmp, half_size;
 
     if (unlikely(p->o.flags & TLB_MMIO)) {
-        return do_ld_mmio_beN(cpu, p->o.full, ret_be, p->addr, p->size,
+        return do_ld_mmio_beN(cpu, &p->o, ret_be, p->addr, p->size,
                               mmu_idx, type, ra);
     }
 
@@ -2141,7 +2141,7 @@ static Int128 do_ld16_beN(CPUState *cpu, MMULookupPageData *p,
     MemOp atom;
 
     if (unlikely(p->o.flags & TLB_MMIO)) {
-        return do_ld16_mmio_beN(cpu, p->o.full, a, p->addr,
+        return do_ld16_mmio_beN(cpu, &p->o, a, p->addr,
                                 size, mmu_idx, ra);
     }
 
@@ -2187,7 +2187,7 @@ static uint8_t do_ld_1(CPUState *cpu, MMULookupPageData *p, int mmu_idx,
                        MMUAccessType type, uintptr_t ra)
 {
     if (unlikely(p->o.flags & TLB_MMIO)) {
-        return do_ld_mmio_beN(cpu, p->o.full, 0, p->addr, 1,
+        return do_ld_mmio_beN(cpu, &p->o, 0, p->addr, 1,
                               mmu_idx, type, ra);
     } else {
         return *(uint8_t *)p->o.haddr;
@@ -2200,7 +2200,7 @@ static uint16_t do_ld_2(CPUState *cpu, MMULookupPageData *p, int mmu_idx,
     uint16_t ret;
 
     if (unlikely(p->o.flags & TLB_MMIO)) {
-        ret = do_ld_mmio_beN(cpu, p->o.full, 0, p->addr, 2,
+        ret = do_ld_mmio_beN(cpu, &p->o, 0, p->addr, 2,
                              mmu_idx, type, ra);
         if ((memop & MO_BSWAP) == MO_LE) {
             ret = bswap16(ret);
@@ -2221,7 +2221,7 @@ static uint32_t do_ld_4(CPUState *cpu, MMULookupPageData *p, int mmu_idx,
     uint32_t ret;
 
     if (unlikely(p->o.flags & TLB_MMIO)) {
-        ret = do_ld_mmio_beN(cpu, p->o.full, 0, p->addr, 4,
+        ret = do_ld_mmio_beN(cpu, &p->o, 0, p->addr, 4,
                              mmu_idx, type, ra);
         if ((memop & MO_BSWAP) == MO_LE) {
             ret = bswap32(ret);
@@ -2242,7 +2242,7 @@ static uint64_t do_ld_8(CPUState *cpu, MMULookupPageData *p, int mmu_idx,
     uint64_t ret;
 
     if (unlikely(p->o.flags & TLB_MMIO)) {
-        ret = do_ld_mmio_beN(cpu, p->o.full, 0, p->addr, 8,
+        ret = do_ld_mmio_beN(cpu, &p->o, 0, p->addr, 8,
                              mmu_idx, type, ra);
         if ((memop & MO_BSWAP) == MO_LE) {
             ret = bswap64(ret);
@@ -2350,7 +2350,7 @@ static Int128 do_ld16_mmu(CPUState *cpu, vaddr addr,
     crosspage = mmu_lookup(cpu, addr, oi, ra, MMU_DATA_LOAD, &l);
     if (likely(!crosspage)) {
         if (unlikely(l.page[0].o.flags & TLB_MMIO)) {
-            ret = do_ld16_mmio_beN(cpu, l.page[0].o.full, 0, addr, 16,
+            ret = do_ld16_mmio_beN(cpu, &l.page[0].o, 0, addr, 16,
                                    l.mmu_idx, ra);
             if ((l.memop & MO_BSWAP) == MO_LE) {
                 ret = bswap128(ret);
