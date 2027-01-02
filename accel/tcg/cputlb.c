@@ -291,8 +291,6 @@ static CPUTLBEntryFull *ftree_lookup_next(CPUTLBEntryFull *node,
 static void tlbfast_mmu_flush_locked(CPUTLBDesc *desc, CPUTLBDescFast *fast)
 {
     desc->n_used_entries = 0;
-    desc->large_page_addr = -1;
-    desc->large_page_mask = -1;
     desc->vindex = 0;
     for (size_t i = 0, n = tlb_n_entries(fast); i < n; ++i) {
         fast->table[i] = EMPTY_FASTTLB;
@@ -528,18 +526,6 @@ static void tlb_flush_range_by_mmuidx_async_0(CPUState *cpu,
         CPUTLBDescFast *fast = cpu_tlb_fast(cpu, mmu_idx);
         vaddr flush_start = -1, flush_last = 0;
         int64_t n_pages, m_pages;
-
-        /*
-         * Check if we need to flush due to large pages.
-         * Because large_page_mask contains all 1's from the msb,
-         * we only need to test the end of the range.
-         */
-        if ((d.last & desc->large_page_mask) == desc->large_page_addr) {
-            tlb_flush_one_mmuidx_locked(cpu, mmu_idx, get_clock_realtime());
-            flush_all_start = 0;
-            flush_all_last = -1;
-            continue;
-        }
 
         /* The interval tree search is much simpler without a mask. */
         if (likely(d.mask == -1)) {
@@ -863,30 +849,6 @@ static void tlb_set_dirty(CPUState *cpu, vaddr addr)
     qemu_spin_unlock(&cpu->neg.tlb.c.lock);
 }
 
-/* Our TLB does not support large pages, so remember the area covered by
-   large pages and trigger a full TLB flush if these are invalidated.  */
-static void tlb_add_large_page(CPUState *cpu, int mmu_idx,
-                               vaddr addr, uint64_t size)
-{
-    vaddr lp_addr = cpu->neg.tlb.d[mmu_idx].large_page_addr;
-    vaddr lp_mask = ~(size - 1);
-
-    if (lp_addr == (vaddr)-1) {
-        /* No previous large page.  */
-        lp_addr = addr;
-    } else {
-        /* Extend the existing region to include the new page.
-           This is a compromise between unnecessary flushes and
-           the cost of maintaining a full variable size TLB.  */
-        lp_mask &= cpu->neg.tlb.d[mmu_idx].large_page_mask;
-        while (((lp_addr ^ addr) & lp_mask) != 0) {
-            lp_mask <<= 1;
-        }
-    }
-    cpu->neg.tlb.d[mmu_idx].large_page_addr = lp_addr & lp_mask;
-    cpu->neg.tlb.d[mmu_idx].large_page_mask = lp_mask;
-}
-
 static inline void tlb_set_compare(CPUTLBEntry *ent, vaddr address, int flags,
                                    MMUAccessType access_type, bool enable)
 {
@@ -932,7 +894,6 @@ void tlb_set_page_full(CPUState *cpu, int mmu_idx,
     page_size = TARGET_PAGE_SIZE;
     if (full->lg_page_size > TARGET_PAGE_BITS) {
         page_size = 1ull << full->lg_page_size;
-        tlb_add_large_page(cpu, mmu_idx, addr, page_size);
     }
     addr_page = addr & TARGET_PAGE_MASK;
     paddr_page = full->phys_addr & TARGET_PAGE_MASK;
