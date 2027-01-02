@@ -3724,9 +3724,11 @@ static bool get_phys_addr_disabled(CPUARMState *env,
         break;
     }
 
-    result->f.phys_addr = address;
+    result->f.ftree.start = result->f.itree.start = 0;
+    result->f.ftree.last = result->f.itree.last = -1;
+    result->f.phys_addr = 0;
     result->f.prot = PAGE_READ | PAGE_WRITE | PAGE_EXEC;
-    result->f.lg_page_size = TARGET_PAGE_BITS;
+    result->f.lg_page_size = 64;
     result->cacheattrs.shareability = shareability;
     result->cacheattrs.attrs = memattr;
     return true;
