@@ -985,8 +985,6 @@ static bool tlb_lookup(CPUState *cpu, TLBLookupOutput *o,
         full->single_xlat_offset = xlat - start;
         full->single_host_offset = addend - start;
         full->xlat_prot = prot;
-
-        qemu_spin_unlock(&cpu->neg.tlb.c.lock);
     }
     did_tlb_fill = true;
     entry = tlbfast_entry(fast, addr);
@@ -1089,7 +1087,13 @@ static bool tlb_lookup(CPUState *cpu, TLBLookupOutput *o,
         wp_flags = cpu_watchpoint_address_matches(cpu, addr_page,
                                                   TARGET_PAGE_SIZE);
 
-        qemu_spin_lock(&cpu->neg.tlb.c.lock);
+        /*
+         * On the tlb_fill path, we acquired the lock before manipulating
+         * the interval trees and we still own it.
+         */
+        if (!did_tlb_fill) {
+            qemu_spin_lock(&cpu->neg.tlb.c.lock);
+        }
 
         entry->addend = host_offset;
         entry->full = full;
