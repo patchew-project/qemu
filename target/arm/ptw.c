@@ -1963,7 +1963,7 @@ static bool get_phys_addr_lpae(CPUARMState *env, S1Translate *ptw,
     int32_t stride;
     int addrsize, inputsize, outputsize;
     uint64_t tcr = regime_tcr(env, mmu_idx);
-    int ap, prot;
+    int ap, prot, lg_page_size;
     uint32_t el = regime_el(mmu_idx);
     uint64_t descaddrmask;
     bool aarch64 = arm_el_is_aa64(env, el);
@@ -2246,21 +2246,6 @@ static bool get_phys_addr_lpae(CPUARMState *env, S1Translate *ptw,
         indexmask = indexmask_grainsize;
         goto next_level;
     }
-
-    /*
-     * Block entry at level 1 or 2, or page entry at level 3.
-     * These are basically the same thing, although the number
-     * of bits we pull in from the vaddr varies. Note that although
-     * descaddrmask masks enough of the low bits of the descriptor
-     * to give a correct page or table address, the address field
-     * in a block descriptor is smaller; so we need to explicitly
-     * clear the lower bits here before ORing in the low vaddr bits.
-     *
-     * Afterward, descaddr is the final physical address.
-     */
-    page_size = (1ULL << ((stride * (4 - level)) + 3));
-    descaddr &= ~(hwaddr)(page_size - 1);
-    descaddr |= (address & (page_size - 1));
 
     if (likely(!ptw->in_debug)) {
         /* Check descriptor AF bit */
@@ -2552,8 +2537,23 @@ static bool get_phys_addr_lpae(CPUARMState *env, S1Translate *ptw,
         result->cacheattrs.shareability = extract32(attrs, 8, 2);
     }
 
-    result->f.phys_addr = descaddr;
-    result->f.lg_page_size = ctz64(page_size);
+    /*
+     * Block entry at level 1 or 2, or page entry at level 3.
+     * These are basically the same thing, although the number
+     * of bits we pull in from the vaddr varies. Note that although
+     * descaddrmask masks enough of the low bits of the descriptor
+     * to give a correct page or table address, the address field
+     * in a block descriptor is smaller; so we need to explicitly
+     * clear the lower bits here.
+     * Afterward, descaddr is the final physical address.
+     */
+    lg_page_size = (stride * (4 - level)) + 3;
+    page_size = 1ULL << lg_page_size;
+
+    result->f.ftree.start = result->f.itree.start = address & ~(page_size - 1);
+    result->f.ftree.last = result->f.itree.last = address | (page_size - 1);
+    result->f.phys_addr = descaddr & ~(page_size - 1);
+    result->f.lg_page_size = lg_page_size;
     return true;
 
  do_translation_fault:
