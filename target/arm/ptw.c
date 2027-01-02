@@ -3019,12 +3019,10 @@ bool pmsav8_mpu_lookup(CPUARMState *env, uint32_t address,
      */
     ARMCPU *cpu = env_archcpu(env);
     bool is_user = regime_is_user(mmu_idx);
-    int n;
     int matchregion = -1;
     bool hit = false;
-    uint32_t addr_page_base = address & TARGET_PAGE_MASK;
-    uint32_t addr_page_limit = addr_page_base + (TARGET_PAGE_SIZE - 1);
     int region_counter;
+    uint32_t bitmask = arm_feature(env, ARM_FEATURE_M) ? 0x1f : 0x3f;
 
     if (regime_el(mmu_idx) == 2) {
         region_counter = cpu->pmsav8r_hdregion;
@@ -3032,8 +3030,6 @@ bool pmsav8_mpu_lookup(CPUARMState *env, uint32_t address,
         region_counter = cpu->pmsav7_dregion;
     }
 
-    result->f.lg_page_size = TARGET_PAGE_BITS;
-    result->f.phys_addr = address;
     result->f.prot = 0;
     if (mregion) {
         *mregion = -1;
@@ -3060,15 +3056,11 @@ bool pmsav8_mpu_lookup(CPUARMState *env, uint32_t address,
             hit = true;
         }
 
-        uint32_t bitmask;
-        if (arm_feature(env, ARM_FEATURE_M)) {
-            bitmask = 0x1f;
-        } else {
-            bitmask = 0x3f;
+        if (!arm_feature(env, ARM_FEATURE_M)) {
             fi->level = 0;
         }
 
-        for (n = region_counter - 1; n >= 0; n--) {
+        for (int n = region_counter - 1; n >= 0; n--) {
             /* region search */
             /*
              * Note that the base address is bits [31:x] from the register
@@ -3085,26 +3077,8 @@ bool pmsav8_mpu_lookup(CPUARMState *env, uint32_t address,
             }
 
             if (address < base || address > limit) {
-                /*
-                 * Address not in this region. We must check whether the
-                 * region covers addresses in the same page as our address.
-                 * In that case we must not report a size that covers the
-                 * whole page for a subsequent hit against a different MPU
-                 * region or the background region, because it would result in
-                 * incorrect TLB hits for subsequent accesses to addresses that
-                 * are in this MPU region.
-                 */
-                if (limit >= base &&
-                    ranges_overlap(base, limit - base + 1,
-                                   addr_page_base,
-                                   TARGET_PAGE_SIZE)) {
-                    result->f.lg_page_size = 0;
-                }
+                /* Address not in this region. */
                 continue;
-            }
-
-            if (base > addr_page_base || limit < addr_page_limit) {
-                result->f.lg_page_size = 0;
             }
 
             if (matchregion != -1) {
@@ -3141,7 +3115,9 @@ bool pmsav8_mpu_lookup(CPUARMState *env, uint32_t address,
         uint32_t matched_rlar = regime_rlar(env, mmu_idx, secure)[matchregion];
         uint32_t ap = extract32(matched_rbar, 1, 2);
         uint32_t xn = extract32(matched_rbar, 0, 1);
+        uint32_t base, limit;
         bool pxn = false;
+        int prot = 0;
 
         if (arm_feature(env, ARM_FEATURE_V8_1M)) {
             pxn = extract32(matched_rlar, 4, 1);
@@ -3153,10 +3129,9 @@ bool pmsav8_mpu_lookup(CPUARMState *env, uint32_t address,
         }
 
         if (regime_el(mmu_idx) == 2) {
-            result->f.prot = simple_ap_to_rw_prot_is_user(ap,
-                                            mmu_idx != ARMMMUIdx_E2);
+            prot = simple_ap_to_rw_prot_is_user(ap, mmu_idx != ARMMMUIdx_E2);
         } else {
-            result->f.prot = simple_ap_to_rw_prot(env, mmu_idx, ap);
+            prot = simple_ap_to_rw_prot(env, mmu_idx, ap);
         }
 
         if (!arm_feature(env, ARM_FEATURE_M)) {
@@ -3164,8 +3139,9 @@ bool pmsav8_mpu_lookup(CPUARMState *env, uint32_t address,
             uint64_t mair = env->cp15.mair_el[regime_el(mmu_idx)];
             uint8_t sh = extract32(matched_rbar, 3, 2);
 
-            if (regime_sctlr(env, mmu_idx) & SCTLR_WXN &&
-                result->f.prot & PAGE_WRITE && mmu_idx != ARMMMUIdx_Stage2) {
+            if (regime_sctlr(env, mmu_idx) & SCTLR_WXN
+                && prot & PAGE_WRITE
+                && mmu_idx != ARMMMUIdx_Stage2) {
                 xn = 0x1;
             }
 
@@ -3179,13 +3155,36 @@ bool pmsav8_mpu_lookup(CPUARMState *env, uint32_t address,
             result->cacheattrs.shareability = sh;
         }
 
-        if (result->f.prot && !xn && !(pxn && !is_user)) {
-            result->f.prot |= PAGE_EXEC;
+        if (prot && !xn && !(pxn && !is_user)) {
+            prot |= PAGE_EXEC;
         }
+        result->f.prot = prot;
 
         if (mregion) {
             *mregion = matchregion;
         }
+
+        base = matched_rbar & ~bitmask;
+        limit = matched_rlar | bitmask;
+
+        /* Exclude the PPB region */
+        if (base < 0xe0000000) {
+            limit = MIN(limit, 0xdfffffff);
+        } else {
+            base = MAX(base, 0xe0100000);
+        }
+
+        result->f.itree.start = base;
+        result->f.itree.last = limit;
+        result->f.ftree.start = base;
+        result->f.ftree.last = limit;
+        result->f.phys_addr = base;
+        /*
+         * lg_page_size isn't particularly interesting, now that we're filling
+         * in the exact bounds of the region.  But give an estimate of the
+         * region alignment all the same.
+         */
+        result->f.lg_page_size = MIN(ctz32(base | ~limit), 28);
     }
 
     fi->type = ARMFault_Permission;
@@ -3329,7 +3328,7 @@ static bool get_phys_addr_pmsav8(CPUARMState *env,
 {
     V8M_SAttributes sattrs = {};
     ARMMMUIdx mmu_idx = ptw->in_mmu_idx;
-    bool secure = arm_space_is_secure(ptw->in_space);
+    bool secure = result->f.attrs.secure;
     bool ret;
 
     if (arm_feature(env, ARM_FEATURE_M_SECURITY)) {
@@ -3901,10 +3900,6 @@ static bool get_phys_addr_nogpc(CPUARMState *env, S1Translate *ptw,
     ARMMMUIdx mmu_idx = ptw->in_mmu_idx;
     ARMMMUIdx s1_mmu_idx;
 
-    /* TODO: Legacy encoding where only lg_page_size is significant.  */
-    result->f.itree.start = address;
-    result->f.itree.last = address;
-
     /*
      * The page table entries may downgrade Secure to NonSecure, but
      * cannot upgrade a NonSecure translation regime's attributes
@@ -3989,7 +3984,6 @@ static bool get_phys_addr_nogpc(CPUARMState *env, S1Translate *ptw,
 
     if (arm_feature(env, ARM_FEATURE_PMSA)) {
         bool ret;
-        result->f.lg_page_size = TARGET_PAGE_BITS;
 
         if (arm_feature(env, ARM_FEATURE_V8)) {
             /* PMSAv8 */
