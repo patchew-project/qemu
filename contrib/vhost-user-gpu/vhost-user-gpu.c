@@ -1220,7 +1220,6 @@ protocol_features_cb(gint fd, GIOCondition condition, gpointer user_data)
     vg_send_msg(g, &msg, -1);
 
     vg_wait_cancel(g, false);
-    vg_ctrl_resume(g);
 
     if (g->edid_inited && !(protocol_features & protocol_edid)) {
         g_printerr("EDID feature set by the frontend but it does not support "
@@ -1229,6 +1228,8 @@ protocol_features_cb(gint fd, GIOCondition condition, gpointer user_data)
     }
 
     g->use_modifiers = !!(protocol_features & protocol_dmabuf2);
+
+    vg_ctrl_resume(g);
 
     return G_SOURCE_REMOVE;
 }
