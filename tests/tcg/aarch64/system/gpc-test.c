@@ -101,7 +101,7 @@ int main(uint64_t sp)
     }
 
     /* Access the GPC forbidden region */
-    x = *(unsigned int *) fault_location;
+    x = *(volatile unsigned int *) fault_location;
 
     ml_printf("Fault address: %lx\n", exception_fault_address);
     if (exception_fault_address != fault_location) {
@@ -128,7 +128,7 @@ int main(uint64_t sp)
     ml_printf("GPCBW configured\n");
 
     /* Access the GPC forbidden region again */
-    x = *(unsigned int *) fault_location;
+    x = *(volatile unsigned int *) fault_location;
 
     ml_printf("Fault address: %lx\n", exception_fault_address);
     if (exception_fault_address != 0) {
@@ -146,7 +146,7 @@ int main(uint64_t sp)
     ml_printf("GPCBW reconfigured for 1GB start\n");
 
     /* Access the GPC forbidden region again */
-    x = *(unsigned int *) fault_location;
+    x = *(volatile unsigned int *) fault_location;
 
     ml_printf("Fault address: %lx\n", exception_fault_address);
     if (exception_fault_address != fault_location) {

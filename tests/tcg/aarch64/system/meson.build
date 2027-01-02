@@ -43,7 +43,7 @@ tests += {
   'asid2.c': {'cflags': cflags, 'qemu_args': qemu_def_args},
   'feat-xs.c': {'cflags': cflags, 'qemu_args': qemu_def_args},
   'gpc-test.c': {
-    'cflags': [cflags, '-DLOGGING_VECTOR_TABLE',
+    'cflags': [cflags, '-O', '-DLOGGING_VECTOR_TABLE',
                '-Wno-main', '-Wno-unused-but-set-variable'],
     'qemu_args': ['-M', 'virt,secure=on,virtualization=on,gic-version=3',
                   '-cpu', 'max,x-rme=on',
