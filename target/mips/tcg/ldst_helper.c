@@ -47,7 +47,7 @@ target_ulong HELPER(name)(CPUMIPSState *env, target_ulong arg,                \
     flags = probe_access_full(env, arg, size, MMU_DATA_LOAD, mem_idx,         \
                               true, &host_unused, &full, ra);                 \
     assert(!(flags & TLB_INVALID_MASK));                                      \
-    env->CP0_LLAddr = full->phys_addr;                                        \
+    env->CP0_LLAddr = phys_addr_from_full(full, arg);                         \
     env->lladdr = arg;                                                        \
     return env->llval;                                                        \
 }
