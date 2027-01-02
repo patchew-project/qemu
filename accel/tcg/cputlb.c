@@ -1258,6 +1258,8 @@ typedef struct TLBLookupInput {
 typedef struct TLBLookupOutput {
     CPUTLBEntryFull *full;
     void *haddr;
+    MemoryRegion *mr;
+    hwaddr xlat_offset;
     int flags;
     bool did_tlb_fill;
 } TLBLookupOutput;
@@ -1338,6 +1340,8 @@ static bool tlb_lookup(CPUState *cpu, TLBLookupOutput *o,
         *o = (TLBLookupOutput){
             .full = full,
             .haddr = (void *)((uintptr_t)addr + entry->addend),
+            .mr = full->section->mr,
+            .xlat_offset = full->xlat_offset,
             .flags = flags,
             .did_tlb_fill = did_tlb_fill,
         };
@@ -1361,8 +1365,8 @@ static MemoryRegion *io_prepare(hwaddr *out_offset, CPUState *cpu,
         cpu_io_recompile(cpu, retaddr);
     }
 
-    *out_offset = o->full->xlat_offset + addr;
-    return o->full->section->mr;
+    *out_offset = o->xlat_offset + addr;
+    return o->mr;
 }
 
 static void io_failed(CPUState *cpu, CPUTLBEntryFull *full, vaddr addr,
