@@ -501,16 +501,17 @@ static void tlb_flush_page_by_mmuidx_async_0(CPUState *cpu,
                                              vaddr addr,
                                              MMUIdxMap idxmap)
 {
-    int mmu_idx;
     bool flush_all = false;
 
     assert_cpu_is_self_or_stopped(cpu);
 
     qemu_spin_lock(&cpu->neg.tlb.c.lock);
-    for (mmu_idx = 0; mmu_idx < NB_MMU_MODES; mmu_idx++) {
-        if ((idxmap >> mmu_idx) & 1) {
-            flush_all |= tlb_flush_page_locked(cpu, mmu_idx, addr);
-        }
+    /*
+     * An mmu_idx that is clean in c.dirty has been flushed and holds no
+     * entries, so only the dirty ones need scanning.
+     */
+    for (MMUIdxMap w = idxmap & cpu->neg.tlb.c.dirty; w != 0; w &= w - 1) {
+        flush_all |= tlb_flush_page_locked(cpu, ctz32(w), addr);
     }
     qemu_spin_unlock(&cpu->neg.tlb.c.lock);
 
@@ -686,16 +687,17 @@ static void tlb_flush_range_by_mmuidx_async_0(CPUState *cpu,
                                               TLBFlushRangeData d)
 {
     bool flush_all = false;
-    int mmu_idx;
 
     assert_cpu_is_self_or_stopped(cpu);
 
     qemu_spin_lock(&cpu->neg.tlb.c.lock);
-    for (mmu_idx = 0; mmu_idx < NB_MMU_MODES; mmu_idx++) {
-        if ((d.idxmap >> mmu_idx) & 1) {
-            flush_all |= tlb_flush_range_locked(cpu, mmu_idx, d.addr,
-                                                d.len, d.bits);
-        }
+    /*
+     * An mmu_idx that is clean in c.dirty has been flushed and holds no
+     * entries, so only the dirty ones need scanning.
+     */
+    for (MMUIdxMap w = d.idxmap & cpu->neg.tlb.c.dirty; w != 0; w &= w - 1) {
+        flush_all |= tlb_flush_range_locked(cpu, ctz32(w), d.addr,
+                                            d.len, d.bits);
     }
     qemu_spin_unlock(&cpu->neg.tlb.c.lock);
 
