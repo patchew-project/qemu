@@ -3798,14 +3798,6 @@ static bool get_phys_addr_twostage(CPUARMState *env, S1Translate *ptw,
     }
 
     /*
-     * TODO: Legacy encoding where only lg_page_size is significant.
-     * Reset to the S1 address which was overwritten by the S2 call
-     * to get_phys_addr_nogpc.
-     */
-    result->f.itree.start = address;
-    result->f.itree.last = address;
-
-    /*
      * If either S1 or S2 returned a result smaller than TARGET_PAGE_SIZE,
      * this means "don't put this in the TLB"; in this case, return a
      * result with lg_page_size == 0 to achieve that. Otherwise,
@@ -3819,8 +3811,19 @@ static bool get_phys_addr_twostage(CPUARMState *env, S1Translate *ptw,
     if (result->f.lg_page_size < TARGET_PAGE_BITS ||
         s1_lgpgsz < TARGET_PAGE_BITS) {
         result->f.lg_page_size = 0;
-    } else if (result->f.lg_page_size < s1_lgpgsz) {
-        result->f.lg_page_size = s1_lgpgsz;
+        result->f.itree.start = address;
+        result->f.itree.last = address;
+    } else {
+        int min_lps = MIN(result->f.lg_page_size, s1_lgpgsz);
+        int max_lps = MAX(result->f.lg_page_size, s1_lgpgsz);
+        hwaddr min_pm = -1ull << min_lps;
+        hwaddr max_pm = -1ull << max_lps;
+
+        result->f.itree.start = address & min_pm;
+        result->f.itree.last = address | ~min_pm;
+        result->f.ftree.start = address & max_pm;
+        result->f.ftree.last = address | ~max_pm;
+        result->f.lg_page_size = max_lps;
     }
 
     /* Combine the S1 and S2 cache attributes. */
