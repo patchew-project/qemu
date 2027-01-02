@@ -332,11 +332,11 @@ static bool regime_translation_disabled(CPUARMState *env, ARMMMUIdx mmu_idx,
     return (regime_sctlr(env, mmu_idx) & SCTLR_M) == 0;
 }
 
-bool arm_granule_protection_check(ARMGranuleProtectionConfig config,
-                                  uint64_t paddress,
-                                  ARMSecuritySpace pspace,
-                                  ARMSecuritySpace ss,
-                                  ARMMMUFaultInfo *fi)
+unsigned arm_granule_protection_check(ARMGranuleProtectionConfig config,
+                                      uint64_t paddress,
+                                      ARMSecuritySpace pspace,
+                                      ARMSecuritySpace ss,
+                                      ARMMMUFaultInfo *fi)
 {
     MemTxAttrs attrs = {
         .secure = true,
@@ -490,7 +490,12 @@ bool arm_granule_protection_check(ARMGranuleProtectionConfig config,
      */
     if (paddress & ~pps_mask) {
         if (pspace == ARMSS_NonSecure || FIELD_EX64(gpccr, GPCCR, APPSAA)) {
-            return true;
+            /*
+             * PPS is aligned, so any given block outside of PPS that
+             * does not overlap is similarly sized.  This is sufficient
+             * for the caller's usage, being larger than most page sizes.
+             */
+            return pps;
         }
         goto fault_fail;
     }
@@ -505,7 +510,7 @@ bool arm_granule_protection_check(ARMGranuleProtectionConfig config,
      */
     if (FIELD_EX64(gpccr, GPCCR, GPCBW)) {
         if ((paddress & bw_mask) == bw_addr) {
-            return true;
+            return bw_size_field + BW_SIZE_SHIFT;
         }
     }
 
@@ -537,6 +542,7 @@ bool arm_granule_protection_check(ARMGranuleProtectionConfig config,
         if (entry >> 8) {
             goto fault_walk; /* RES0 bits not 0 */
         }
+        pgs = l0gptsz;
         gpi = extract32(entry, 4, 4);
         goto found;
     case 3: /* table descriptor */
@@ -566,14 +572,14 @@ bool arm_granule_protection_check(ARMGranuleProtectionConfig config,
             goto fault_walk; /* RES0 bits not 0 */
         }
         /*
-         * Because the softmmu tlb only works on units of TARGET_PAGE_SIZE,
-         * and because we cannot invalidate by pa, and thus will always
-         * flush entire tlbs, we don't actually care about the range here
-         * and can simply extract the GPI as the result.
+         * Extract and decode CONTIG
+         * 0: reserved, 1: 2MB (21), 2: 32MB (25), 3: 512MB (29)
          */
-        if (extract32(entry, 8, 2) == 0) {
-            goto fault_walk; /* reserved contig */
+        pgs = extract32(entry, 8, 2);
+        if (pgs == 0) {
+            goto fault_walk;
         }
+        pgs = 21 + (pgs - 1) * 4;
         gpi = extract32(entry, 4, 4);
         break;
     default:
@@ -587,7 +593,7 @@ bool arm_granule_protection_check(ARMGranuleProtectionConfig config,
     case 0b0000: /* no access */
         break;
     case 0b1111: /* all access */
-        return true;
+        return pgs;
     case 0b0100: /* system agent only */
         if (FIELD_EX64(gpccr, GPCCR, SA) == 0) {
             goto fault_walk;
@@ -617,7 +623,7 @@ bool arm_granule_protection_check(ARMGranuleProtectionConfig config,
     case 0b1010: /* root */
     case 0b1011: /* realm */
         if (pspace == (gpi & 3)) {
-            return true;
+            return pgs;
         }
         break;
     case 0b1101: /* non-secure only */
@@ -627,7 +633,7 @@ bool arm_granule_protection_check(ARMGranuleProtectionConfig config,
         }
         if (pspace == ARMSS_NonSecure &&
             (ss == ARMSS_NonSecure || ss == ARMSS_Root)) {
-            return true;
+            return pgs;
         }
         break;
     default:
@@ -649,7 +655,7 @@ bool arm_granule_protection_check(ARMGranuleProtectionConfig config,
     fi->level = level;
     fi->paddr = paddress;
     fi->paddr_space = pspace;
-    return false;
+    return 0;
 }
 
 static bool S1_attrs_are_device(uint8_t attrs)

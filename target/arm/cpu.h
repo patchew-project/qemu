@@ -1302,13 +1302,13 @@ typedef struct ARMGranuleProtectionConfig {
  * If a fault is detected, @fi is set accordingly.
  * See GranuleProtectionCheck() in A-profile manual.
  *
- * Returns: true if access is authorized, else false.
+ * Returns: lg2(page_size) if access is authorized, else 0.
  */
-bool arm_granule_protection_check(ARMGranuleProtectionConfig config,
-                                  uint64_t paddress,
-                                  ARMSecuritySpace pspace,
-                                  ARMSecuritySpace ss,
-                                  ARMMMUFaultInfo *fi);
+unsigned arm_granule_protection_check(ARMGranuleProtectionConfig config,
+                                      uint64_t paddress,
+                                      ARMSecuritySpace pspace,
+                                      ARMSecuritySpace ss,
+                                      ARMMMUFaultInfo *fi);
 #endif /* !CONFIG_USER_ONLY */
 
 int arm_cpu_gdb_read_register(CPUState *cpu, GByteArray *buf, int reg);
