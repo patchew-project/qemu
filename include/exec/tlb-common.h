@@ -33,12 +33,13 @@ typedef union CPUTLBEntry {
          */
         uintptr_t addend;
 
+        CPUTLBEntryFull *full;
         /*
          * Additional tlb flags for use by the slow path. If non-zero,
          * the corresponding comparator above must have TLB_FORCE_SLOW.
          */
         uint8_t slow_flags[MMU_ACCESS_COUNT];
-        /* 29 unused bytes */
+        /* 21 unused bytes */
     };
     /*
      * Padding to get a power of two size, as well as index

@@ -113,13 +113,6 @@ static inline CPUTLBEntry *tlbfast_entry(const CPUTLBDescFast *fast, vaddr addr)
     return fast->table + tlbfast_index(fast, addr);
 }
 
-/* Find the TLB index corresponding to the mmu_idx + address pair.  */
-static inline uintptr_t tlb_index(CPUState *cpu, uintptr_t mmu_idx,
-                                  vaddr addr)
-{
-    return tlbfast_index(cpu_tlb_fast(cpu, mmu_idx), addr);
-}
-
 /* Find the TLB entry corresponding to the mmu_idx + address pair.  */
 static inline CPUTLBEntry *tlb_entry(CPUState *cpu, uintptr_t mmu_idx,
                                      vaddr addr)
@@ -234,22 +227,20 @@ static void tlb_mmu_resize_locked(CPUTLBDesc *desc, CPUTLBDescFast *fast,
     }
 
     g_free(fast->table);
-    g_free(desc->fulltlb);
 
     tlb_window_reset(desc, now, 0);
     /* desc->n_used_entries is cleared by the caller */
     fast->mask = (new_size - 1) << CPU_TLB_ENTRY_BITS;
     fast->table = g_try_new(CPUTLBEntry, new_size);
-    desc->fulltlb = g_try_new(CPUTLBEntryFull, new_size);
 
     /*
-     * If the allocations fail, try smaller sizes. We just freed some
+     * If the allocation fails, try smaller sizes. We just freed some
      * memory, so going back to half of new_size has a good chance of working.
      * Increased memory pressure elsewhere in the system might cause the
      * allocations to fail though, so we progressively reduce the allocation
      * size, aborting if we cannot even allocate the smallest TLB we support.
      */
-    while (fast->table == NULL || desc->fulltlb == NULL) {
+    while (fast->table == NULL) {
         if (new_size == (1 << CPU_TLB_DYN_MIN_BITS)) {
             error_report("%s: %s", __func__, strerror(errno));
             abort();
@@ -258,9 +249,7 @@ static void tlb_mmu_resize_locked(CPUTLBDesc *desc, CPUTLBDescFast *fast,
         fast->mask = (new_size - 1) << CPU_TLB_ENTRY_BITS;
 
         g_free(fast->table);
-        g_free(desc->fulltlb);
         fast->table = g_try_new(CPUTLBEntry, new_size);
-        desc->fulltlb = g_try_new(CPUTLBEntryFull, new_size);
     }
 }
 
@@ -321,7 +310,6 @@ static void tlb_mmu_init(CPUTLBDesc *desc, CPUTLBDescFast *fast, int64_t now)
     desc->n_used_entries = 0;
     fast->mask = (n_entries - 1) << CPU_TLB_ENTRY_BITS;
     fast->table = g_new(CPUTLBEntry, n_entries);
-    desc->fulltlb = g_new(CPUTLBEntryFull, n_entries);
     tlbfast_mmu_flush_locked(desc, fast);
     memset(&desc->iroot, 0, sizeof(desc->iroot));
     memset(&desc->froot, 0, sizeof(desc->froot));
@@ -362,7 +350,6 @@ void tlb_destroy(CPUState *cpu)
         CPUTLBDescFast *fast = cpu_tlb_fast(cpu, i);
 
         g_free(fast->table);
-        g_free(desc->fulltlb);
         interval_tree_free_nodes(&desc->iroot,
                                  offsetof(CPUTLBEntryFull, itree));
     }
@@ -881,7 +868,6 @@ void tlb_set_page_full(CPUState *cpu, int mmu_idx,
     CPUTLBDesc *desc = &tlb->d[mmu_idx];
     MemoryRegionSection *section;
     MemoryRegion *mr;
-    unsigned int index;
     uintptr_t addend;
     CPUTLBEntry *te;
     hwaddr iotlb, xlat, paddr_page;
@@ -922,7 +908,6 @@ void tlb_set_page_full(CPUState *cpu, int mmu_idx,
         iotlb = xlat;
     }
 
-    index = tlb_index(cpu, mmu_idx, addr_page);
     te = tlb_entry(cpu, mmu_idx, addr_page);
 
     /*
@@ -950,7 +935,6 @@ void tlb_set_page_full(CPUState *cpu, int mmu_idx,
 
         /* Evict the old entry into the victim tlb.  */
         copy_tlb_helper_locked(tv, te);
-        desc->vfulltlb[vidx] = desc->fulltlb[index];
         tlb_n_used_entries_dec(cpu, mmu_idx);
     }
 
@@ -997,8 +981,6 @@ void tlb_set_page_full(CPUState *cpu, int mmu_idx,
     full->host_offset = addend - addr_page;
     full->phys_addr = paddr_page;
     full->xlat_prot = prot;
-
-    desc->fulltlb[index] = *full;
 
     /*
      * Finished installing the full tlb entry.  The fast tlb entry will be
@@ -1124,30 +1106,30 @@ static bool tlb_lookup(CPUState *cpu, TLBLookupOutput *o,
 
     /* Primary lookup in the fast tlb. */
     CPUTLBEntry *entry = tlbfast_entry(fast, addr);
-    CPUTLBEntryFull *full = &desc->fulltlb[tlbfast_index(fast, addr)];
+    CPUTLBEntryFull *full = entry->full;
     uint64_t cmp = tlb_read_idx(entry, access_type);
     if (likely(tlb_hit(cmp, addr))) {
+        tcg_debug_assert(full);
         goto found;
     }
 
     /* Secondary lookup in the victim tlb. */
     for (size_t vidx = 0; vidx < CPU_VTLB_SIZE; ++vidx) {
         CPUTLBEntry *ventry = &desc->vtable[vidx];
-        CPUTLBEntryFull *vfull = &desc->vfulltlb[vidx];
 
         cmp = tlb_read_idx(ventry, access_type);
         if (tlb_hit(cmp, addr)) {
             /* Found entry in victim tlb, swap tlb and iotlb.  */
             CPUTLBEntry tmpe;
-            CPUTLBEntryFull tmpf;
 
             qemu_spin_lock(&cpu->neg.tlb.c.lock);
             copy_tlb_helper_locked(&tmpe, entry);
             copy_tlb_helper_locked(entry, ventry);
             copy_tlb_helper_locked(ventry, &tmpe);
-
-            tmpf = *full; *full = *vfull; *vfull = tmpf;
             qemu_spin_unlock(&cpu->neg.tlb.c.lock);
+
+            full = entry->full;
+            tcg_debug_assert(full);
             goto found;
         }
     }
@@ -1160,8 +1142,11 @@ static bool tlb_lookup(CPUState *cpu, TLBLookupOutput *o,
     }
     did_tlb_fill = true;
 
+    /* Lookup the node we just insertted. */
+    full = itree_lookup_addr(desc, addr);
+    tcg_debug_assert(full);
+
     entry = tlbfast_entry(fast, addr);
-    full = &desc->fulltlb[tlbfast_index(fast, addr)];
 
     /* Construct the fast tlb entry from the full entry. */
     {
@@ -1211,6 +1196,7 @@ static bool tlb_lookup(CPUState *cpu, TLBLookupOutput *o,
         qemu_spin_lock(&cpu->neg.tlb.c.lock);
 
         entry->addend = full->host_offset;
+        entry->full = full;
 
         tlb_set_compare(entry, addr_page, read_flags,
                         MMU_INST_FETCH, prot & PAGE_EXEC);
@@ -1531,7 +1517,6 @@ bool tlb_plugin_lookup(CPUState *cpu, vaddr addr, int mmu_idx,
                        bool is_store, struct qemu_plugin_hwaddr *data)
 {
     CPUTLBEntry *tlbe = tlb_entry(cpu, mmu_idx, addr);
-    uintptr_t index = tlb_index(cpu, mmu_idx, addr);
     MMUAccessType access_type = is_store ? MMU_DATA_STORE : MMU_DATA_LOAD;
     uint64_t tlb_addr = tlb_read_idx(tlbe, access_type);
     CPUTLBEntryFull *full;
@@ -1540,7 +1525,7 @@ bool tlb_plugin_lookup(CPUState *cpu, vaddr addr, int mmu_idx,
         return false;
     }
 
-    full = &cpu->neg.tlb.d[mmu_idx].fulltlb[index];
+    full = tlbe->full;
     data->phys_addr = full->phys_addr | (addr & ~TARGET_PAGE_MASK);
 
     /* We must have an iotlb entry for MMIO */
@@ -1685,15 +1670,8 @@ static bool mmu_lookup(CPUState *cpu, vaddr addr, MemOpIdx oi,
         l->page[1].addr = cpu->cc->tcg_ops->pointer_wrap(cpu, l->mmu_idx,
                                                          addr1, addr);
 
-        /*
-         * Lookup and recognize exceptions from the second page.
-         * If the lookup potentially resized the table, refresh the
-         * first CPUTLBEntryFull pointer.
-         */
-        if (mmu_lookup1(cpu, &l->page[1], 0, l->mmu_idx, type, ra)) {
-            uintptr_t index = tlb_index(cpu, l->mmu_idx, addr);
-            l->page[0].o.full = &cpu->neg.tlb.d[l->mmu_idx].fulltlb[index];
-        }
+        /* Lookup and recognize exceptions from the second page. */
+        mmu_lookup1(cpu, &l->page[1], 0, l->mmu_idx, type, ra);
 
         flags = l->page[0].o.flags | l->page[1].o.flags;
         if (unlikely(flags & (TLB_WATCHPOINT | TLB_NOTDIRTY))) {
