@@ -481,23 +481,12 @@ static inline bool tlb_flush_entry_locked(CPUTLBEntry *tlb_entry, vaddr page)
 }
 
 /* Called with tlb_c.lock held */
-static void tlb_flush_vtlb_page_mask_locked(CPUState *cpu, int mmu_idx,
-                                            vaddr page,
-                                            vaddr mask)
+static void tlbdesc_flush_vtlb_page_mask_locked(CPUTLBDesc *d, vaddr page,
+                                                vaddr mask)
 {
-    CPUTLBDesc *d = &cpu->neg.tlb.d[mmu_idx];
-    int k;
-
-    assert_cpu_is_self_or_stopped(cpu);
-    for (k = 0; k < CPU_VTLB_SIZE; k++) {
+    for (int k = 0; k < CPU_VTLB_SIZE; k++) {
         tlb_flush_entry_mask_locked(&d->vtable[k], page, mask);
     }
-}
-
-static inline void tlb_flush_vtlb_page_locked(CPUState *cpu, int mmu_idx,
-                                              vaddr page)
-{
-    tlb_flush_vtlb_page_mask_locked(cpu, mmu_idx, page, -1);
 }
 
 /* Return true if the entire tlb was flushed. */
@@ -514,7 +503,7 @@ static bool tlb_flush_page_locked(CPUState *cpu, int midx, vaddr page)
     if (tlb_flush_entry_locked(tlb_entry(cpu, midx, page), page)) {
         tlb_n_used_entries_dec(cpu, midx);
     }
-    tlb_flush_vtlb_page_locked(cpu, midx, page);
+    tlbdesc_flush_vtlb_page_mask_locked(&cpu->neg.tlb.d[midx], page, -1);
     return false;
 }
 
@@ -701,7 +690,7 @@ static bool tlb_flush_range_locked(CPUState *cpu, int midx,
         if (tlb_flush_entry_mask_locked(entry, page, mask)) {
             tlb_n_used_entries_dec(cpu, midx);
         }
-        tlb_flush_vtlb_page_mask_locked(cpu, midx, page, mask);
+        tlbdesc_flush_vtlb_page_mask_locked(d, page, mask);
     }
     return false;
 }
@@ -1118,7 +1107,7 @@ void tlb_set_page_full(CPUState *cpu, int mmu_idx,
     tlb->c.dirty |= 1 << mmu_idx;
 
     /* Make sure there's no cached translation for the new page.  */
-    tlb_flush_vtlb_page_locked(cpu, mmu_idx, addr_page);
+    tlbdesc_flush_vtlb_page_mask_locked(desc, addr_page, -1);
 
     /*
      * Only evict the old entry to the victim tlb if it's for a
