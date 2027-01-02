@@ -599,7 +599,7 @@ void tlb_flush_range_by_mmuidx(CPUState *cpu, vaddr addr,
         return;
     }
 
-    d.mask = MAKE_64BIT_MASK(0, bits);
+    d.mask = bits >= target_long_bits() ? -1 : MAKE_64BIT_MASK(0, bits);
     d.start = addr & d.mask & TARGET_PAGE_MASK;
     d.last = (addr + len - 1) & d.mask & TARGET_PAGE_MASK;
     d.idxmap = idxmap;
@@ -638,10 +638,9 @@ void tlb_flush_range_by_mmuidx_all_cpus_synced(CPUState *src_cpu,
         return;
     }
 
-    d.mask = MAKE_64BIT_MASK(0, bits);
+    d.mask = bits >= target_long_bits() ? -1 : MAKE_64BIT_MASK(0, bits);
     d.start = addr & d.mask & TARGET_PAGE_MASK;
     d.last = (addr + len - 1) & d.mask & TARGET_PAGE_MASK;
-    d.mask = MAKE_64BIT_MASK(0, bits);
     d.idxmap = idxmap;
 
     /* Allocate a separate data block for each destination cpu.  */
