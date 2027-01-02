@@ -263,12 +263,8 @@ static CPUTLBEntryFull *ftree_lookup_next(CPUTLBEntryFull *node,
 static void tlbfast_mmu_flush_locked(CPUTLBDesc *desc, CPUTLBDescFast *fast)
 {
     desc->n_used_entries = 0;
-    desc->vindex = 0;
     for (size_t i = 0, n = tlb_n_entries(fast); i < n; ++i) {
         fast->table[i] = EMPTY_FASTTLB;
-    }
-    for (size_t i = 0, n = CPU_VTLB_SIZE; i < n; ++i) {
-        desc->vtable[i] = EMPTY_FASTTLB;
     }
 }
 
@@ -301,11 +297,6 @@ static void tlb_mmu_init(CPUTLBDesc *desc, CPUTLBDescFast *fast, int64_t now)
 static inline void tlb_n_used_entries_inc(CPUState *cpu, uintptr_t mmu_idx)
 {
     cpu->neg.tlb.d[mmu_idx].n_used_entries++;
-}
-
-static inline void tlb_n_used_entries_dec(CPUState *cpu, uintptr_t mmu_idx)
-{
-    cpu->neg.tlb.d[mmu_idx].n_used_entries--;
 }
 
 void tlb_init(CPUState *cpu)
@@ -431,46 +422,6 @@ static bool tlb_hit_page_mask_anyprot(CPUTLBEntry *tlb_entry,
             page == (tlb_entry->addr_code & mask));
 }
 
-static inline bool tlb_hit_page_anyprot(CPUTLBEntry *tlb_entry, vaddr page)
-{
-    return tlb_hit_page_mask_anyprot(tlb_entry, page, -1);
-}
-
-/**
- * tlb_entry_is_empty - return true if the entry is not in use
- * @te: pointer to CPUTLBEntry
- */
-static inline bool tlb_entry_is_empty(const CPUTLBEntry *te)
-{
-    return te->addr_read == -1 && te->addr_write == -1 && te->addr_code == -1;
-}
-
-/* Called with tlb_c.lock held */
-static bool tlb_flush_entry_mask_locked(CPUTLBEntry *tlb_entry,
-                                        vaddr page,
-                                        vaddr mask)
-{
-    if (tlb_hit_page_mask_anyprot(tlb_entry, page, mask)) {
-        *tlb_entry = EMPTY_FASTTLB;
-        return true;
-    }
-    return false;
-}
-
-static inline bool tlb_flush_entry_locked(CPUTLBEntry *tlb_entry, vaddr page)
-{
-    return tlb_flush_entry_mask_locked(tlb_entry, page, -1);
-}
-
-/* Called with tlb_c.lock held */
-static void tlbdesc_flush_vtlb_page_mask_locked(CPUTLBDesc *d, vaddr page,
-                                                vaddr mask)
-{
-    for (int k = 0; k < CPU_VTLB_SIZE; k++) {
-        tlb_flush_entry_mask_locked(&d->vtable[k], page, mask);
-    }
-}
-
 typedef struct {
     vaddr start;
     vaddr last;
@@ -563,7 +514,6 @@ static void tlb_flush_range_by_mmuidx_async_0(CPUState *cpu,
                     *entry = EMPTY_FASTTLB;
                     desc->n_used_entries--;
                 }
-                tlbdesc_flush_vtlb_page_mask_locked(desc, page, d.mask);
             }
         }
 
@@ -748,15 +698,6 @@ static void tlb_reset_dirty_range_locked(CPUTLBEntry *ent,
     }
 }
 
-/*
- * Called with tlb_c.lock held.
- * Called only from the vCPU context, i.e. the TLB's owner thread.
- */
-static inline void copy_tlb_helper_locked(CPUTLBEntry *d, const CPUTLBEntry *s)
-{
-    *d = *s;
-}
-
 /* This is a cross vCPU call (i.e. another vCPU resetting the flags of
  * the target vCPU).
  * We must take tlb_c.lock to avoid racing with another vCPU update. The only
@@ -771,17 +712,10 @@ void tlb_reset_dirty(CPUState *cpu, uintptr_t start, uintptr_t length)
      */
     for (MMUIdxMap work = cpu->neg.tlb.c.dirty; work != 0; work &= work - 1) {
         int mmu_idx = ctz32(work);
-        CPUTLBDesc *desc = &cpu->neg.tlb.d[mmu_idx];
         CPUTLBDescFast *fast = cpu_tlb_fast(cpu, mmu_idx);
-        unsigned int n = tlb_n_entries(fast);
-        unsigned int i;
 
-        for (i = 0; i < n; i++) {
+        for (size_t i = 0, n = tlb_n_entries(fast); i < n; i++) {
             tlb_reset_dirty_range_locked(&fast->table[i], start, length);
-        }
-
-        for (i = 0; i < CPU_VTLB_SIZE; i++) {
-            tlb_reset_dirty_range_locked(&desc->vtable[i], start, length);
         }
     }
     qemu_spin_unlock(&cpu->neg.tlb.c.lock);
@@ -812,9 +746,6 @@ static void tlb_set_dirty(CPUState *cpu, vaddr addr)
         int mmu_idx = ctz32(work);
 
         tlb_set_dirty1_locked(tlb_entry(cpu, mmu_idx, addr), addr);
-        for (int k = 0; k < CPU_VTLB_SIZE; k++) {
-            tlb_set_dirty1_locked(&cpu->neg.tlb.d[mmu_idx].vtable[k], addr);
-        }
     }
     qemu_spin_unlock(&cpu->neg.tlb.c.lock);
 }
@@ -852,7 +783,6 @@ void tlb_set_page_full(CPUState *cpu, int mmu_idx,
     MemoryRegionSection *section;
     MemoryRegion *mr;
     uintptr_t addend;
-    CPUTLBEntry *te;
     hwaddr iotlb, xlat, paddr_page;
     CPUTLBEntryFull *node;
     vaddr addr_page, page_size;
@@ -891,8 +821,6 @@ void tlb_set_page_full(CPUState *cpu, int mmu_idx,
         iotlb = xlat;
     }
 
-    te = tlb_entry(cpu, mmu_idx, addr_page);
-
     /*
      * Hold the TLB lock for the rest of the function. We could acquire/release
      * the lock several times in the function, but it is faster to amortize the
@@ -904,22 +832,6 @@ void tlb_set_page_full(CPUState *cpu, int mmu_idx,
 
     /* Note that the tlb is no longer clean.  */
     tlb->c.dirty |= 1 << mmu_idx;
-
-    /* Make sure there's no cached translation for the new page.  */
-    tlbdesc_flush_vtlb_page_mask_locked(desc, addr_page, -1);
-
-    /*
-     * Only evict the old entry to the victim tlb if it's for a
-     * different page; otherwise just overwrite the stale data.
-     */
-    if (!tlb_hit_page_anyprot(te, addr_page) && !tlb_entry_is_empty(te)) {
-        unsigned vidx = desc->vindex++ % CPU_VTLB_SIZE;
-        CPUTLBEntry *tv = &desc->vtable[vidx];
-
-        /* Evict the old entry into the victim tlb.  */
-        copy_tlb_helper_locked(tv, te);
-        tlb_n_used_entries_dec(cpu, mmu_idx);
-    }
 
     /* Replace an old IntervalTree entry, or create a new one. */
     node = itree_lookup_addr(desc, addr_page);
@@ -1096,29 +1008,8 @@ static bool tlb_lookup(CPUState *cpu, TLBLookupOutput *o,
         goto found;
     }
 
-    /* Secondary lookup in the victim tlb. */
-    for (size_t vidx = 0; vidx < CPU_VTLB_SIZE; ++vidx) {
-        CPUTLBEntry *ventry = &desc->vtable[vidx];
-
-        cmp = tlb_read_idx(ventry, access_type);
-        if (tlb_hit(cmp, addr)) {
-            /* Found entry in victim tlb, swap tlb and iotlb.  */
-            CPUTLBEntry tmpe;
-
-            qemu_spin_lock(&cpu->neg.tlb.c.lock);
-            copy_tlb_helper_locked(&tmpe, entry);
-            copy_tlb_helper_locked(entry, ventry);
-            copy_tlb_helper_locked(ventry, &tmpe);
-            qemu_spin_unlock(&cpu->neg.tlb.c.lock);
-
-            full = entry->full;
-            tcg_debug_assert(full);
-            goto found;
-        }
-    }
-
     /*
-     * Next, lookup in the interval tree.
+     * Secondary lookup in the interval tree.
      * If permissions check fails, or if it's a subpage translation,
      * fall through to tlb_fill_align anyway to allow the target to
      * raise required permission faults.
