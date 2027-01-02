@@ -490,166 +490,6 @@ static void tlbdesc_flush_vtlb_page_mask_locked(CPUTLBDesc *d, vaddr page,
 }
 
 /* Return true if the entire tlb was flushed. */
-static bool tlb_flush_page_locked(CPUState *cpu, int midx, vaddr page)
-{
-    vaddr lp_addr = cpu->neg.tlb.d[midx].large_page_addr;
-    vaddr lp_mask = cpu->neg.tlb.d[midx].large_page_mask;
-
-    /* Check if we need to flush due to large pages.  */
-    if ((page & lp_mask) == lp_addr) {
-        tlb_flush_one_mmuidx_locked(cpu, midx, get_clock_realtime());
-        return true;
-    }
-    if (tlb_flush_entry_locked(tlb_entry(cpu, midx, page), page)) {
-        tlb_n_used_entries_dec(cpu, midx);
-    }
-    tlbdesc_flush_vtlb_page_mask_locked(&cpu->neg.tlb.d[midx], page, -1);
-    return false;
-}
-
-/**
- * tlb_flush_page_by_mmuidx_async_0:
- * @cpu: cpu on which to flush
- * @addr: page of virtual address to flush
- * @idxmap: set of mmu_idx to flush
- *
- * Helper for tlb_flush_page_by_mmuidx and friends, flush one page
- * at @addr from the tlbs indicated by @idxmap from @cpu.
- */
-static void tlb_flush_page_by_mmuidx_async_0(CPUState *cpu,
-                                             vaddr addr,
-                                             MMUIdxMap idxmap)
-{
-    bool flush_all = false;
-
-    assert_cpu_is_self_or_stopped(cpu);
-
-    qemu_spin_lock(&cpu->neg.tlb.c.lock);
-    /*
-     * An mmu_idx that is clean in c.dirty has been flushed and holds no
-     * entries, so only the dirty ones need scanning.
-     */
-    for (MMUIdxMap w = idxmap & cpu->neg.tlb.c.dirty; w != 0; w &= w - 1) {
-        flush_all |= tlb_flush_page_locked(cpu, ctz32(w), addr);
-    }
-    qemu_spin_unlock(&cpu->neg.tlb.c.lock);
-
-    /*
-     * Discard jump cache entries for any tb which might potentially
-     * overlap the flushed page, which includes the previous.
-     */
-    if (flush_all) {
-        tcg_flush_jmp_cache(cpu);
-    } else {
-        tb_jmp_cache_clear_page(cpu, addr - TARGET_PAGE_SIZE);
-        tb_jmp_cache_clear_page(cpu, addr);
-    }
-}
-
-/**
- * tlb_flush_page_by_mmuidx_async_1:
- * @cpu: cpu on which to flush
- * @data: encoded addr + idxmap
- *
- * Helper for tlb_flush_page_by_mmuidx and friends, called through
- * async_run_on_cpu.  The idxmap parameter is encoded in the page
- * offset of the target_ptr field.  This limits the set of mmu_idx
- * that can be passed via this method.
- */
-static void tlb_flush_page_by_mmuidx_async_1(CPUState *cpu,
-                                             run_on_cpu_data data)
-{
-    vaddr addr_and_idxmap = data.target_ptr;
-    vaddr addr = addr_and_idxmap & TARGET_PAGE_MASK;
-    MMUIdxMap idxmap = addr_and_idxmap & ~TARGET_PAGE_MASK;
-
-    tlb_flush_page_by_mmuidx_async_0(cpu, addr, idxmap);
-}
-
-typedef struct {
-    vaddr addr;
-    MMUIdxMap idxmap;
-} TLBFlushPageByMMUIdxData;
-
-/**
- * tlb_flush_page_by_mmuidx_async_2:
- * @cpu: cpu on which to flush
- * @data: allocated addr + idxmap
- *
- * Helper for tlb_flush_page_by_mmuidx and friends, called through
- * async_run_on_cpu.  The addr+idxmap parameters are stored in a
- * TLBFlushPageByMMUIdxData structure that has been allocated
- * specifically for this helper.  Free the structure when done.
- */
-static void tlb_flush_page_by_mmuidx_async_2(CPUState *cpu,
-                                             run_on_cpu_data data)
-{
-    TLBFlushPageByMMUIdxData *d = data.host_ptr;
-
-    tlb_flush_page_by_mmuidx_async_0(cpu, d->addr, d->idxmap);
-    g_free(d);
-}
-
-void tlb_flush_page_by_mmuidx(CPUState *cpu, vaddr addr, MMUIdxMap idxmap)
-{
-    assert_cpu_is_self_or_stopped(cpu);
-
-    /* This should already be page aligned */
-    addr &= TARGET_PAGE_MASK;
-
-    tlb_flush_page_by_mmuidx_async_0(cpu, addr, idxmap);
-}
-
-void tlb_flush_page(CPUState *cpu, vaddr addr)
-{
-    tlb_flush_page_by_mmuidx(cpu, addr, ALL_MMUIDX_BITS);
-}
-
-void tlb_flush_page_by_mmuidx_all_cpus_synced(CPUState *src_cpu,
-                                              vaddr addr,
-                                              MMUIdxMap idxmap)
-{
-    /* This should already be page aligned */
-    addr &= TARGET_PAGE_MASK;
-
-    /*
-     * Allocate memory to hold addr+idxmap only when needed.
-     * See tlb_flush_page_by_mmuidx for details.
-     */
-    if (idxmap < TARGET_PAGE_SIZE) {
-        flush_all_helper(src_cpu, tlb_flush_page_by_mmuidx_async_1,
-                         RUN_ON_CPU_TARGET_PTR(addr | idxmap));
-        async_safe_run_on_cpu(src_cpu, tlb_flush_page_by_mmuidx_async_1,
-                              RUN_ON_CPU_TARGET_PTR(addr | idxmap));
-    } else {
-        CPUState *dst_cpu;
-        TLBFlushPageByMMUIdxData *d;
-
-        /* Allocate a separate data block for each destination cpu.  */
-        CPU_FOREACH(dst_cpu) {
-            if (dst_cpu != src_cpu) {
-                d = g_new(TLBFlushPageByMMUIdxData, 1);
-                d->addr = addr;
-                d->idxmap = idxmap;
-                async_run_on_cpu(dst_cpu, tlb_flush_page_by_mmuidx_async_2,
-                                 RUN_ON_CPU_HOST_PTR(d));
-            }
-        }
-
-        d = g_new(TLBFlushPageByMMUIdxData, 1);
-        d->addr = addr;
-        d->idxmap = idxmap;
-        async_safe_run_on_cpu(src_cpu, tlb_flush_page_by_mmuidx_async_2,
-                              RUN_ON_CPU_HOST_PTR(d));
-    }
-}
-
-void tlb_flush_page_all_cpus_synced(CPUState *src, vaddr addr)
-{
-    tlb_flush_page_by_mmuidx_all_cpus_synced(src, addr, ALL_MMUIDX_BITS);
-}
-
-/* Return true if the entire tlb was flushed. */
 static bool tlb_flush_range_locked(CPUState *cpu, int midx,
                                    vaddr addr, vaddr len,
                                    unsigned bits)
@@ -761,14 +601,6 @@ void tlb_flush_range_by_mmuidx(CPUState *cpu, vaddr addr,
         tlb_flush_by_mmuidx(cpu, idxmap);
         return;
     }
-    /*
-     * If all bits are significant, and len is small,
-     * this devolves to tlb_flush_page.
-     */
-    if (len <= TARGET_PAGE_SIZE && bits >= target_long_bits()) {
-        tlb_flush_page_by_mmuidx(cpu, addr, idxmap);
-        return;
-    }
 
     /* This should already be page aligned */
     d.addr = addr & TARGET_PAGE_MASK;
@@ -785,6 +617,16 @@ void tlb_flush_page_bits_by_mmuidx(CPUState *cpu, vaddr addr,
     tlb_flush_range_by_mmuidx(cpu, addr, TARGET_PAGE_SIZE, idxmap, bits);
 }
 
+void tlb_flush_page_by_mmuidx(CPUState *cpu, vaddr addr, MMUIdxMap idxmap)
+{
+    tlb_flush_page_bits_by_mmuidx(cpu, addr, idxmap, target_long_bits());
+}
+
+void tlb_flush_page(CPUState *cpu, vaddr addr)
+{
+    tlb_flush_page_by_mmuidx(cpu, addr, ALL_MMUIDX_BITS);
+}
+
 void tlb_flush_range_by_mmuidx_all_cpus_synced(CPUState *src_cpu,
                                                vaddr addr,
                                                vaddr len,
@@ -797,14 +639,6 @@ void tlb_flush_range_by_mmuidx_all_cpus_synced(CPUState *src_cpu,
     /* If no page bits are significant, this devolves to tlb_flush. */
     if (bits < TARGET_PAGE_BITS) {
         tlb_flush_by_mmuidx_all_cpus_synced(src_cpu, idxmap);
-        return;
-    }
-    /*
-     * If all bits are significant, and len is small,
-     * this devolves to tlb_flush_page.
-     */
-    if (len <= TARGET_PAGE_SIZE && bits >= target_long_bits()) {
-        tlb_flush_page_by_mmuidx_all_cpus_synced(src_cpu, addr, idxmap);
         return;
     }
 
@@ -835,6 +669,19 @@ void tlb_flush_page_bits_by_mmuidx_all_cpus_synced(CPUState *src_cpu,
 {
     tlb_flush_range_by_mmuidx_all_cpus_synced(src_cpu, addr, TARGET_PAGE_SIZE,
                                               idxmap, bits);
+}
+
+void tlb_flush_page_by_mmuidx_all_cpus_synced(CPUState *src_cpu,
+                                              vaddr addr,
+                                              MMUIdxMap idxmap)
+{
+    tlb_flush_page_bits_by_mmuidx_all_cpus_synced(src_cpu, addr, idxmap,
+                                                  target_long_bits());
+}
+
+void tlb_flush_page_all_cpus_synced(CPUState *src, vaddr addr)
+{
+    tlb_flush_page_by_mmuidx_all_cpus_synced(src, addr, ALL_MMUIDX_BITS);
 }
 
 /* update the TLBs so that writes to code in the virtual page 'addr'
