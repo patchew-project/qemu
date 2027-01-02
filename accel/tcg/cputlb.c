@@ -2451,7 +2451,7 @@ static uint64_t int_st_mmio_leN(CPUState *cpu, CPUTLBEntryFull *full,
     return val_le;
 }
 
-static uint64_t do_st_mmio_leN(CPUState *cpu, CPUTLBEntryFull *full,
+static uint64_t do_st_mmio_leN(CPUState *cpu, TLBLookupOutput *o,
                                uint64_t val_le, vaddr addr, int size,
                                int mmu_idx, uintptr_t ra)
 {
@@ -2461,15 +2461,15 @@ static uint64_t do_st_mmio_leN(CPUState *cpu, CPUTLBEntryFull *full,
 
     tcg_debug_assert(size > 0 && size <= 8);
 
-    section = io_prepare(&mr_offset, cpu, full, addr, ra);
+    section = io_prepare(&mr_offset, cpu, o->full, addr, ra);
     mr = section->mr;
 
     BQL_LOCK_GUARD();
-    return int_st_mmio_leN(cpu, full, val_le, addr, size, mmu_idx,
+    return int_st_mmio_leN(cpu, o->full, val_le, addr, size, mmu_idx,
                            ra, mr, mr_offset);
 }
 
-static uint64_t do_st16_mmio_leN(CPUState *cpu, CPUTLBEntryFull *full,
+static uint64_t do_st16_mmio_leN(CPUState *cpu, TLBLookupOutput *o,
                                  Int128 val_le, vaddr addr, int size,
                                  int mmu_idx, uintptr_t ra)
 {
@@ -2479,13 +2479,13 @@ static uint64_t do_st16_mmio_leN(CPUState *cpu, CPUTLBEntryFull *full,
 
     tcg_debug_assert(size > 8 && size <= 16);
 
-    section = io_prepare(&mr_offset, cpu, full, addr, ra);
+    section = io_prepare(&mr_offset, cpu, o->full, addr, ra);
     mr = section->mr;
 
     BQL_LOCK_GUARD();
-    int_st_mmio_leN(cpu, full, int128_getlo(val_le), addr, 8,
+    int_st_mmio_leN(cpu, o->full, int128_getlo(val_le), addr, 8,
                     mmu_idx, ra, mr, mr_offset);
-    return int_st_mmio_leN(cpu, full, int128_gethi(val_le), addr + 8,
+    return int_st_mmio_leN(cpu, o->full, int128_gethi(val_le), addr + 8,
                            size - 8, mmu_idx, ra, mr, mr_offset + 8);
 }
 
@@ -2500,7 +2500,7 @@ static uint64_t do_st_leN(CPUState *cpu, MMULookupPageData *p,
     unsigned tmp, half_size;
 
     if (unlikely(p->o.flags & TLB_MMIO)) {
-        return do_st_mmio_leN(cpu, p->o.full, val_le, p->addr,
+        return do_st_mmio_leN(cpu, &p->o, val_le, p->addr,
                               p->size, mmu_idx, ra);
     } else if (unlikely(p->o.flags & TLB_DISCARD_WRITE)) {
         return val_le >> (p->size * 8);
@@ -2548,7 +2548,7 @@ static uint64_t do_st16_leN(CPUState *cpu, MMULookupPageData *p,
     MemOp atom;
 
     if (unlikely(p->o.flags & TLB_MMIO)) {
-        return do_st16_mmio_leN(cpu, p->o.full, val_le, p->addr,
+        return do_st16_mmio_leN(cpu, &p->o, val_le, p->addr,
                                 size, mmu_idx, ra);
     } else if (unlikely(p->o.flags & TLB_DISCARD_WRITE)) {
         return int128_gethi(val_le) >> ((size - 8) * 8);
@@ -2593,7 +2593,7 @@ static void do_st_1(CPUState *cpu, MMULookupPageData *p, uint8_t val,
                     int mmu_idx, uintptr_t ra)
 {
     if (unlikely(p->o.flags & TLB_MMIO)) {
-        do_st_mmio_leN(cpu, p->o.full, val, p->addr, 1, mmu_idx, ra);
+        do_st_mmio_leN(cpu, &p->o, val, p->addr, 1, mmu_idx, ra);
     } else if (unlikely(p->o.flags & TLB_DISCARD_WRITE)) {
         /* nothing */
     } else {
@@ -2608,7 +2608,7 @@ static void do_st_2(CPUState *cpu, MMULookupPageData *p, uint16_t val,
         if ((memop & MO_BSWAP) != MO_LE) {
             val = bswap16(val);
         }
-        do_st_mmio_leN(cpu, p->o.full, val, p->addr, 2, mmu_idx, ra);
+        do_st_mmio_leN(cpu, &p->o, val, p->addr, 2, mmu_idx, ra);
     } else if (unlikely(p->o.flags & TLB_DISCARD_WRITE)) {
         /* nothing */
     } else {
@@ -2627,7 +2627,7 @@ static void do_st_4(CPUState *cpu, MMULookupPageData *p, uint32_t val,
         if ((memop & MO_BSWAP) != MO_LE) {
             val = bswap32(val);
         }
-        do_st_mmio_leN(cpu, p->o.full, val, p->addr, 4, mmu_idx, ra);
+        do_st_mmio_leN(cpu, &p->o, val, p->addr, 4, mmu_idx, ra);
     } else if (unlikely(p->o.flags & TLB_DISCARD_WRITE)) {
         /* nothing */
     } else {
@@ -2646,7 +2646,7 @@ static void do_st_8(CPUState *cpu, MMULookupPageData *p, uint64_t val,
         if ((memop & MO_BSWAP) != MO_LE) {
             val = bswap64(val);
         }
-        do_st_mmio_leN(cpu, p->o.full, val, p->addr, 8, mmu_idx, ra);
+        do_st_mmio_leN(cpu, &p->o, val, p->addr, 8, mmu_idx, ra);
     } else if (unlikely(p->o.flags & TLB_DISCARD_WRITE)) {
         /* nothing */
     } else {
@@ -2751,7 +2751,7 @@ static void do_st16_mmu(CPUState *cpu, vaddr addr, Int128 val,
             if ((l.memop & MO_BSWAP) != MO_LE) {
                 val = bswap128(val);
             }
-            do_st16_mmio_leN(cpu, l.page[0].o.full, val, addr,
+            do_st16_mmio_leN(cpu, &l.page[0].o, val, addr,
                              16, l.mmu_idx, ra);
         } else if (unlikely(l.page[0].o.flags & TLB_DISCARD_WRITE)) {
             /* nothing */
