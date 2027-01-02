@@ -751,6 +751,21 @@ bool aio_poll(AioContext *ctx, bool blocking)
         update_handler_poll_times(ctx, block_ns, dispatch_ns);
     }
 
+    /*
+     * With io_uring, each fd monitor that fired is now queued for re-arming,
+     * but not submitted.  An IOThread submits it the next time it waits.  But
+     * a vCPU thread can also get here, for the main loop's AioContexts, while
+     * the main loop sleeps in ppoll().  The main loop may stay asleep, because
+     * we have consumed the completions that would wake it.  Then nothing
+     * monitors ctx->notifier, and aio_notify() cannot wake it either.
+     *
+     * So submit now, as the main loop would.  Do it after the handlers have
+     * run, or an fd that they have yet to clear would fire again.
+     */
+    if (ctx == qemu_get_aio_context() || ctx == iohandler_get_aio_context()) {
+        ctx->fdmon_ops->gsource_prepare(ctx);
+    }
+
     qemu_lockcnt_dec(&ctx->list_lock);
 
     progress |= timerlistgroup_run_timers(&ctx->tlg);
