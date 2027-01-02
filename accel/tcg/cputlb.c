@@ -294,11 +294,6 @@ static void tlb_mmu_init(CPUTLBDesc *desc, CPUTLBDescFast *fast, int64_t now)
     memset(&desc->froot, 0, sizeof(desc->froot));
 }
 
-static inline void tlb_n_used_entries_inc(CPUState *cpu, uintptr_t mmu_idx)
-{
-    cpu->neg.tlb.d[mmu_idx].n_used_entries++;
-}
-
 void tlb_init(CPUState *cpu)
 {
     int64_t now = get_clock_realtime();
@@ -1106,7 +1101,7 @@ static bool tlb_lookup(CPUState *cpu, TLBLookupOutput *o,
         tlb_set_compare(entry, addr_page, write_flags,
                         MMU_DATA_STORE, prot & PAGE_WRITE);
 
-        tlb_n_used_entries_inc(cpu, i->mmu_idx);
+        desc->n_used_entries++;
         qemu_spin_unlock(&cpu->neg.tlb.c.lock);
     }
 
