@@ -3777,6 +3777,14 @@ static bool get_phys_addr_twostage(CPUARMState *env, S1Translate *ptw,
     }
 
     /*
+     * TODO: Legacy encoding where only lg_page_size is significant.
+     * Reset to the S1 address which was overwritten by the S2 call
+     * to get_phys_addr_nogpc.
+     */
+    result->f.itree.start = address;
+    result->f.itree.last = address;
+
+    /*
      * If either S1 or S2 returned a result smaller than TARGET_PAGE_SIZE,
      * this means "don't put this in the TLB"; in this case, return a
      * result with lg_page_size == 0 to achieve that. Otherwise,
@@ -3838,6 +3846,10 @@ static bool get_phys_addr_nogpc(CPUARMState *env, S1Translate *ptw,
 {
     ARMMMUIdx mmu_idx = ptw->in_mmu_idx;
     ARMMMUIdx s1_mmu_idx;
+
+    /* TODO: Legacy encoding where only lg_page_size is significant.  */
+    result->f.itree.start = address;
+    result->f.itree.last = address;
 
     /*
      * The page table entries may downgrade Secure to NonSecure, but

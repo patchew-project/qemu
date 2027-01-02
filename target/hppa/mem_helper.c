@@ -499,17 +499,16 @@ bool hppa_cpu_tlb_fill_align(CPUState *cs, CPUTLBEntryFull *out, vaddr addr,
 
     /*
      * Success!  Store the translation into the QEMU TLB.
-     * Note that we always install a single-page entry, because that
-     * is what works best with softmmu -- anything else will trigger
-     * the large page protection mask.  We do not require this,
-     * because we record the large page here in the hppa tlb.
+     * TODO: Report the entire translation, not just a single page.
      */
-    memset(out, 0, sizeof(*out));
-    out->phys_addr = phys;
-    out->prot = prot;
-    out->attrs = MEMTXATTRS_UNSPECIFIED;
-    out->lg_page_size = TARGET_PAGE_BITS;
-
+    *out = (CPUTLBEntryFull) {
+        .itree.start = addr,
+        .itree.last = addr,
+        .phys_addr = phys,
+        .prot = prot,
+        .attrs = MEMTXATTRS_UNSPECIFIED,
+        .lg_page_size = TARGET_PAGE_BITS,
+    };
     return true;
 }
 

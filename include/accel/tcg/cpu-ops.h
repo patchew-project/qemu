@@ -216,6 +216,20 @@ struct TCGCPUOps {
      * fault with respect to other potential faults from paging.
      * Zero may be passed for @memop to skip any alignment check
      * for non-memory-access operations such as probing.
+     *
+     * @out->itree.start == @out->itree.last, is considered a legacy encoding.
+     * If @out->lg_page_size is less than TARGET_PAGE_BITS, the result is
+     * considered a one-off translation and is not reused; the installed
+     * value of lg_page_size will be squashed to 0.
+     * itree.{start,last} and phys_page will be aligned to TARGET_PAGE_BITS.
+     * ftree.{start,last} will be aligned to lg_page_size.
+     *
+     * Preferrably, {itree,ftree}.{start,last} and phys_addr will be filled
+     * in exactly.  While the legacy encoding demands lg_page_size still be
+     * populated, its use is deprecated; unless the exact bounds are odd,
+     * a non-zero value can be used to signal that the entry is not one-off.
+     * The edge case of a single byte translation region will perforce
+     * match the legacy encoding above and be considered one-off.
      */
     bool (*tlb_fill_align)(CPUState *cpu, CPUTLBEntryFull *out, vaddr addr,
                            MMUAccessType access_type, int mmu_idx,

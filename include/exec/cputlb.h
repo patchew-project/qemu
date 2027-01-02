@@ -35,7 +35,6 @@ void tlb_reset_dirty(CPUState *cpu, uintptr_t start, uintptr_t length);
  * tlb_set_page_full:
  * @cpu: CPU context
  * @mmu_idx: mmu index of the tlb to modify
- * @addr: virtual address of the entry to add
  * @full: the details of the tlb entry
  *
  * Add an entry to @cpu tlb index @mmu_idx.  All of the fields of
@@ -50,8 +49,7 @@ void tlb_reset_dirty(CPUState *cpu, uintptr_t start, uintptr_t length);
  * single TARGET_PAGE_SIZE region is mapped; @full->lg_page_size is only
  * used by tlb_flush_page.
  */
-void tlb_set_page_full(CPUState *cpu, int mmu_idx, vaddr addr,
-                       CPUTLBEntryFull *full);
+void tlb_set_page_full(CPUState *cpu, int mmu_idx, CPUTLBEntryFull *full);
 
 /**
  * tlb_set_page_with_attrs:

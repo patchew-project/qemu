@@ -768,37 +768,54 @@ static inline void tlb_set_compare(CPUTLBEntry *ent, vaddr address, int flags,
  * Called from TCG-generated code, which is under an RCU read-side
  * critical section.
  */
-void tlb_set_page_full(CPUState *cpu, int mmu_idx,
-                       vaddr addr, CPUTLBEntryFull *full)
+void tlb_set_page_full(CPUState *cpu, int mmu_idx, CPUTLBEntryFull *full)
 {
     CPUTLB *tlb = &cpu->neg.tlb;
     CPUTLBDesc *desc = &tlb->d[mmu_idx];
+    vaddr start = full->itree.start;
+    vaddr last = full->itree.last;
     MemoryRegionSection *section;
     MemoryRegion *mr;
     uintptr_t addend;
-    hwaddr iotlb, xlat, paddr_page;
+    hwaddr xlat;
     CPUTLBEntryFull *node;
-    vaddr addr_page, page_size;
     int asidx, prot;
 
     assert_cpu_is_self_or_stopped(cpu);
 
-    page_size = TARGET_PAGE_SIZE;
-    if (full->lg_page_size > TARGET_PAGE_BITS) {
-        page_size = 1ull << full->lg_page_size;
-    }
-    addr_page = addr & TARGET_PAGE_MASK;
-    paddr_page = full->phys_addr & TARGET_PAGE_MASK;
+    tcg_debug_assert(start <= last);
 
-    trace_tlb_set_page(addr_page, addr | ~TARGET_PAGE_MASK, full->lg_page_size, paddr_page, full->prot);
+    if (start == last) {
+        /*
+         * Legacy: a simplistic translation of tlb_set_page.
+         * Treat the translation as a single page and treat
+         * lg_page_size as the aligned region for flushing.
+         */
+        vaddr fmask = -1ull << MAX(full->lg_page_size, TARGET_PAGE_BITS);
+
+        full->ftree.start = start & fmask;
+        full->ftree.last = start | ~fmask;
+        full->itree.start = start & TARGET_PAGE_MASK;
+        full->itree.last = start | ~TARGET_PAGE_MASK;
+        start = full->itree.start;
+        last = full->itree.last;
+        full->phys_addr &= TARGET_PAGE_MASK;
+        if (full->lg_page_size < TARGET_PAGE_BITS) {
+            full->lg_page_size = 0;
+        }
+    } else {
+        g_assert_not_reached();
+    }
+
+    trace_tlb_set_page(start, last, full->lg_page_size,
+                       full->phys_addr, full->prot);
 
     prot = full->prot;
     asidx = cpu_asidx_from_attrs(cpu, full->attrs);
-    section = address_space_translate_for_tcg(cpu,
-                                              cpu_get_address_space(cpu, asidx),
-                                              paddr_page,
-                                              paddr_page + TARGET_PAGE_SIZE - 1,
-                                              full->attrs, &xlat, &prot);
+    section = (address_space_translate_for_tcg
+               (cpu, cpu_get_address_space(cpu, asidx),
+                full->phys_addr, full->phys_addr + last - start,
+                full->attrs, &xlat, &prot));
 
     /* We're asking for one TARGET_PAGE, which should always be available. */
     assert(section != NULL);
@@ -806,14 +823,12 @@ void tlb_set_page_full(CPUState *cpu, int mmu_idx,
 
     if (memory_region_is_ram(mr)) {
         addend = (uintptr_t)memory_region_get_ram_ptr(mr) + xlat;
-        iotlb = memory_region_get_ram_addr(mr) + xlat;
+        xlat += memory_region_get_ram_addr(mr);
     } else if (memory_region_is_romd(mr)) {
         addend = (uintptr_t)memory_region_get_ram_ptr(mr) + xlat;
-        iotlb = xlat;
     } else {
         /* I/O has no host memory; force the address to NULL. */
         addend = 0;
-        iotlb = xlat;
     }
 
     /*
@@ -829,47 +844,46 @@ void tlb_set_page_full(CPUState *cpu, int mmu_idx,
     tlb->c.dirty |= 1 << mmu_idx;
 
     /* Replace an old IntervalTree entry, or create a new one. */
-    node = itree_lookup_addr(desc, addr_page);
+    node = itree_lookup_addr(desc, start);
     if (!node) {
         node = g_new(CPUTLBEntryFull, 1);
-        node->itree.start = addr_page;
-        node->itree.last = addr_page + TARGET_PAGE_SIZE - 1;
-        node->ftree.start = addr_page & ~(page_size - 1);
-        node->ftree.last = addr_page | (page_size - 1);
+        node->itree.start = start;
+        node->itree.last = last;
+        node->ftree.start = full->ftree.start;
+        node->ftree.last = full->ftree.last;
         interval_tree_insert(&node->itree, &desc->iroot);
         interval_tree_insert(&node->ftree, &desc->froot);
-    } else if (node->lg_page_size != full->lg_page_size) {
-        interval_tree_remove(&node->ftree, &desc->froot);
-        node->ftree.start = addr_page & ~(page_size - 1);
-        node->ftree.last = addr_page | (page_size - 1);
-        interval_tree_insert(&node->ftree, &desc->froot);
+    } else {
+        assert(node->itree.start == start);
+        assert(node->itree.last == last);
+        if (node->ftree.start != full->ftree.start ||
+            node->ftree.last != full->ftree.last) {
+            interval_tree_remove(&node->ftree, &desc->froot);
+            node->ftree.start = full->ftree.start;
+            node->ftree.last = full->ftree.last;
+            interval_tree_insert(&node->ftree, &desc->froot);
+        }
     }
 
     /*
      * Copy the bulk of full into node without disturbing the
      * interval tree linkage in node->{itree,ftree}.
-     * The input full->[if]tree are so far unused.
      */
     memcpy(node, full, offsetof(CPUTLBEntryFull, itree));
     full = node;
 
     /*
-     * When memory region is ram, iotlb contains a TARGET_PAGE_BITS
-     * aligned ram_addr_t of the page base of the target RAM.
-     * Otherwise, iotlb contains a TARGET_PAGE_BITS aligned
-     * offset within section->mr of the page base (I/O, ROMD)
+     * When memory region is ram, iotlb contains the ram_addr_t of the
+     * page base of the target RAM.  Otherwise, xlat contains an
+     * offset within section->mr of the page base (I/O, ROMD).
      *
-     * We subtract addr_page (which is page aligned and thus won't
-     * disturb the low bits) to give an offset which can be added to the
-     * (non-page-aligned) vaddr of the eventual memory access to get
-     * the MemoryRegion offset for the access. Note that the vaddr we
-     * subtract here is that of the page base, and not the same as the
-     * vaddr we add back in io_prepare()/get_page_addr_code().
+     * We subtract start to give an offset which can be added to the
+     * vaddr of the eventual memory access to get the MemoryRegion offset
+     * for the access.
      */
     full->section = section;
-    full->xlat_offset = iotlb - addr_page;
-    full->host_offset = addend - addr_page;
-    full->phys_addr = paddr_page;
+    full->xlat_offset = xlat - start;
+    full->host_offset = addend - start;
     full->xlat_prot = prot;
 
     /*
@@ -884,6 +898,8 @@ void tlb_set_page_with_attrs(CPUState *cpu, vaddr addr,
                              int mmu_idx, vaddr size)
 {
     CPUTLBEntryFull full = {
+        .itree.start = addr,
+        .itree.last = addr,
         .phys_addr = paddr,
         .attrs = attrs,
         .prot = prot,
@@ -891,7 +907,7 @@ void tlb_set_page_with_attrs(CPUState *cpu, vaddr addr,
     };
 
     assert(is_power_of_2(size));
-    tlb_set_page_full(cpu, mmu_idx, addr, &full);
+    tlb_set_page_full(cpu, mmu_idx, &full);
 }
 
 void tlb_set_page(CPUState *cpu, vaddr addr,
@@ -941,7 +957,7 @@ static bool tlb_fill_align(CPUState *cpu, vaddr addr, MMUAccessType type,
     if (ops->tlb_fill_align) {
         if (ops->tlb_fill_align(cpu, &full, addr, type, mmu_idx,
                                 memop, size, probe, ra)) {
-            tlb_set_page_full(cpu, mmu_idx, addr, &full);
+            tlb_set_page_full(cpu, mmu_idx, &full);
             return true;
         }
     } else {
@@ -1012,7 +1028,7 @@ static bool tlb_lookup(CPUState *cpu, TLBLookupOutput *o,
     full = itree_lookup_addr(desc, addr);
     if (full
         && full->xlat_prot & (1 << access_type)
-        && full->lg_page_size >= TARGET_PAGE_BITS) {
+        && full->lg_page_size != 0) {
         goto found_itree;
     }
 
@@ -1040,7 +1056,7 @@ static bool tlb_lookup(CPUState *cpu, TLBLookupOutput *o,
         int prot = full->xlat_prot;
 
         read_flags = full->tlb_fill_flags;
-        if (full->lg_page_size < TARGET_PAGE_BITS) {
+        if (full->lg_page_size == 0) {
             /* Repeat the MMU check and TLB fill on every access.  */
             read_flags |= TLB_INVALID_MASK;
         }
@@ -1353,7 +1369,7 @@ tb_page_addr_t get_page_addr_code_hostp(CPUArchState *env, vaddr addr,
         return -1;
     }
 
-    if (full->lg_page_size < TARGET_PAGE_BITS) {
+    if (full->lg_page_size == 0) {
         *hostp = NULL;
         return -1;
     }
