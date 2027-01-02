@@ -5207,6 +5207,7 @@ static void gpccr_write(CPUARMState *env, const ARMCPRegInfo *ri,
     }
 
     env->cp15.gpccr_el3 = (value & rw_mask) | (env->cp15.gpccr_el3 & ~rw_mask);
+    tlb_flush(env_cpu(env));
 }
 
 static void gpccr_reset(CPUARMState *env, const ARMCPRegInfo *ri)
