@@ -1176,9 +1176,9 @@ static void io_failed(CPUState *cpu, CPUTLBEntryFull *full, vaddr addr,
 }
 
 static void notdirty_write(CPUState *cpu, vaddr mem_vaddr, unsigned size,
-                           CPUTLBEntryFull *full, uintptr_t retaddr)
+                           hwaddr xlat_offset, uintptr_t retaddr)
 {
-    ram_addr_t ram_addr = mem_vaddr + full->xlat_offset;
+    ram_addr_t ram_addr = mem_vaddr + xlat_offset;
 
     trace_memory_notdirty_write_access(mem_vaddr, ram_addr, size);
 
@@ -1238,7 +1238,7 @@ static int probe_access_internal(CPUState *cpu, vaddr addr,
     /* Handle clean RAM pages.  */
     if (unlikely(flags & cleanup_flags & TLB_NOTDIRTY)) {
         int dirtysize = fault_size == 0 ? 1 : fault_size;
-        notdirty_write(cpu, addr, dirtysize, o.full, retaddr);
+        notdirty_write(cpu, addr, dirtysize, o.xlat_offset, retaddr);
         flags &= ~TLB_NOTDIRTY;
     }
 
@@ -1468,7 +1468,7 @@ static void mmu_watch_or_dirty(CPUState *cpu, MMULookupPageData *data,
 
     /* Note that notdirty is only set for writes. */
     if (flags & TLB_NOTDIRTY) {
-        notdirty_write(cpu, data->addr, data->size, data->o.full, ra);
+        notdirty_write(cpu, data->addr, data->size, data->o.xlat_offset, ra);
         flags &= ~TLB_NOTDIRTY;
     }
     data->o.flags = flags;
@@ -1607,7 +1607,7 @@ static void *atomic_mmu_lookup(CPUState *cpu, vaddr addr, MemOpIdx oi,
     }
 
     if (unlikely(flags & TLB_NOTDIRTY)) {
-        notdirty_write(cpu, addr, i.size, o.full, i.ra);
+        notdirty_write(cpu, addr, i.size, o.xlat_offset, i.ra);
     }
 
     wp_flags = cpu_watchpoint_address_matches(cpu, addr, i.size);
