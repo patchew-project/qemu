@@ -491,12 +491,12 @@ static void tlbdesc_flush_vtlb_page_mask_locked(CPUTLBDesc *d, vaddr page,
 
 /* Return true if the entire tlb was flushed. */
 static bool tlb_flush_range_locked(CPUState *cpu, int midx,
-                                   vaddr addr, vaddr len,
-                                   unsigned bits)
+                                   vaddr start, vaddr last,
+                                   vaddr mask)
 {
     CPUTLBDesc *d = &cpu->neg.tlb.d[midx];
     CPUTLBDescFast *f = cpu_tlb_fast(cpu, midx);
-    vaddr mask = MAKE_64BIT_MASK(0, bits);
+    int64_t n_pages;
 
     /*
      * If @bits is smaller than the tlb size, there may be multiple entries
@@ -508,7 +508,7 @@ static bool tlb_flush_range_locked(CPUState *cpu, int midx,
      * If @len is larger than the tlb size, then it will take longer to
      * test all of the entries in the TLB than it will to flush it all.
      */
-    if (mask < f->mask || len > f->mask) {
+    if (mask < f->mask || (last - start) >= f->mask) {
         tlb_flush_one_mmuidx_locked(cpu, midx, get_clock_realtime());
         return true;
     }
@@ -518,13 +518,14 @@ static bool tlb_flush_range_locked(CPUState *cpu, int midx,
      * Because large_page_mask contains all 1's from the msb,
      * we only need to test the end of the range.
      */
-    if (((addr + len - 1) & d->large_page_mask) == d->large_page_addr) {
+    if ((last & d->large_page_mask) == d->large_page_addr) {
         tlb_flush_one_mmuidx_locked(cpu, midx, get_clock_realtime());
         return true;
     }
 
-    for (vaddr i = 0; i < len; i += TARGET_PAGE_SIZE) {
-        vaddr page = addr + i;
+    n_pages = ((last - start) >> TARGET_PAGE_BITS) + 1;
+    for (int64_t i = 0; i < n_pages; ++i) {
+        vaddr page = start + (i << TARGET_PAGE_BITS);
         CPUTLBEntry *entry = tlb_entry(cpu, midx, page);
 
         if (tlb_flush_entry_mask_locked(entry, page, mask)) {
@@ -536,16 +537,17 @@ static bool tlb_flush_range_locked(CPUState *cpu, int midx,
 }
 
 typedef struct {
-    vaddr addr;
-    vaddr len;
+    vaddr start;
+    vaddr last;
+    vaddr mask;
     MMUIdxMap idxmap;
-    unsigned bits;
 } TLBFlushRangeData;
 
 static void tlb_flush_range_by_mmuidx_async_0(CPUState *cpu,
                                               TLBFlushRangeData d)
 {
     bool flush_all = false;
+    int64_t n_pages;
 
     assert_cpu_is_self_or_stopped(cpu);
 
@@ -555,8 +557,8 @@ static void tlb_flush_range_by_mmuidx_async_0(CPUState *cpu,
      * entries, so only the dirty ones need scanning.
      */
     for (MMUIdxMap w = d.idxmap & cpu->neg.tlb.c.dirty; w != 0; w &= w - 1) {
-        flush_all |= tlb_flush_range_locked(cpu, ctz32(w), d.addr,
-                                            d.len, d.bits);
+        flush_all |= tlb_flush_range_locked(cpu, ctz32(w), d.start,
+                                            d.last, d.mask);
     }
     qemu_spin_unlock(&cpu->neg.tlb.c.lock);
 
@@ -564,7 +566,8 @@ static void tlb_flush_range_by_mmuidx_async_0(CPUState *cpu,
      * If the length is larger than the jump cache size, then it will take
      * longer to clear each entry individually than it will to clear it all.
      */
-    if (flush_all || d.len >= (TARGET_PAGE_SIZE * TB_JMP_CACHE_SIZE)) {
+    if (flush_all ||
+        d.last - d.start >= TB_JMP_CACHE_SIZE << TARGET_PAGE_BITS) {
         tcg_flush_jmp_cache(cpu);
         return;
     }
@@ -573,10 +576,10 @@ static void tlb_flush_range_by_mmuidx_async_0(CPUState *cpu,
      * Discard jump cache entries for any tb which might potentially
      * overlap the flushed pages, which includes the previous.
      */
-    d.addr -= TARGET_PAGE_SIZE;
-    for (vaddr i = 0, n = d.len / TARGET_PAGE_SIZE + 1; i < n; i++) {
-        tb_jmp_cache_clear_page(cpu, d.addr);
-        d.addr += TARGET_PAGE_SIZE;
+    n_pages = ((d.last - d.start) >> TARGET_PAGE_BITS) + 1;
+    for (int64_t i = -1; i < n_pages; ++i) {
+        vaddr page = d.start + (i << TARGET_PAGE_BITS);
+        tb_jmp_cache_clear_page(cpu, page);
     }
 }
 
@@ -602,11 +605,10 @@ void tlb_flush_range_by_mmuidx(CPUState *cpu, vaddr addr,
         return;
     }
 
-    /* This should already be page aligned */
-    d.addr = addr & TARGET_PAGE_MASK;
-    d.len = len;
+    d.mask = MAKE_64BIT_MASK(0, bits);
+    d.start = addr & d.mask & TARGET_PAGE_MASK;
+    d.last = (addr + len - 1) & d.mask & TARGET_PAGE_MASK;
     d.idxmap = idxmap;
-    d.bits = bits;
 
     tlb_flush_range_by_mmuidx_async_0(cpu, d);
 }
@@ -642,11 +644,11 @@ void tlb_flush_range_by_mmuidx_all_cpus_synced(CPUState *src_cpu,
         return;
     }
 
-    /* This should already be page aligned */
-    d.addr = addr & TARGET_PAGE_MASK;
-    d.len = len;
+    d.mask = MAKE_64BIT_MASK(0, bits);
+    d.start = addr & d.mask & TARGET_PAGE_MASK;
+    d.last = (addr + len - 1) & d.mask & TARGET_PAGE_MASK;
+    d.mask = MAKE_64BIT_MASK(0, bits);
     d.idxmap = idxmap;
-    d.bits = bits;
 
     /* Allocate a separate data block for each destination cpu.  */
     CPU_FOREACH(dst_cpu) {
