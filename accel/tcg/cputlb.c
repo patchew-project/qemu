@@ -792,6 +792,8 @@ void tlb_set_page_full(CPUState *cpu, int mmu_idx,
     addr_page = addr & TARGET_PAGE_MASK;
     paddr_page = full->phys_addr & TARGET_PAGE_MASK;
 
+    trace_tlb_set_page(addr_page, addr | ~TARGET_PAGE_MASK, full->lg_page_size, paddr_page, full->prot);
+
     prot = full->prot;
     asidx = cpu_asidx_from_attrs(cpu, full->attrs);
     section = address_space_translate_for_tcg(cpu,
