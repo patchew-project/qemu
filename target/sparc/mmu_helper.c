@@ -236,7 +236,7 @@ bool sparc_cpu_tlb_fill(CPUState *cs, vaddr address, int size,
         qemu_log_mask(CPU_LOG_MMU,
                       "Translate at %" VADDR_PRIx " -> "
                       HWADDR_FMT_plx ", vaddr " TARGET_FMT_lx "\n",
-                      address, full.phys_addr, vaddr);
+                      address, phys_addr_from_full(&full, address), vaddr);
         tlb_set_page_full(cs, mmu_idx, vaddr, &full);
         return true;
     }
@@ -788,7 +788,9 @@ bool sparc_cpu_tlb_fill(CPUState *cs, vaddr address, int size,
     error_code = get_physical_address(env, &full, &access_index,
                                       address, access_type, mmu_idx);
     if (likely(error_code == 0)) {
-        trace_mmu_helper_mmu_fault(address, full.phys_addr, mmu_idx, env->tl,
+        trace_mmu_helper_mmu_fault(address,
+                                   phys_addr_from_full(&full, address),
+                                   mmu_idx, env->tl,
                                    env->dmmu.mmu_primary_context,
                                    env->dmmu.mmu_secondary_context);
         tlb_set_page_full(cs, mmu_idx, address, &full);
@@ -898,7 +900,7 @@ static int cpu_sparc_get_phys_page(CPUSPARCState *env, hwaddr *phys,
 
     ret = get_physical_address(env, &full, &access_index, addr, rw, mmu_idx);
     if (ret == 0) {
-        *phys = full.phys_addr;
+        *phys = phys_addr_from_full(&full, addr);
     }
     return ret;
 }
