@@ -39,15 +39,22 @@ bool tricore_cpu_translate_for_debug(CPUState *cs, vaddr addr,
     return true;
 }
 
-bool tricore_cpu_tlb_fill(CPUState *cs, vaddr address, int size,
-                          MMUAccessType rw, int mmu_idx,
-                          bool probe, uintptr_t retaddr)
+bool tricore_cpu_tlb_fill_align(CPUState *cs, CPUTLBEntryFull *out,
+                                vaddr address, MMUAccessType access_type,
+                                int mmu_idx, MemOp memop, int size,
+                                bool probe, uintptr_t retaddr)
 {
-    /* Install the identity map */
-    tlb_set_page(cs, address & TARGET_PAGE_MASK,
-                 address & TARGET_PAGE_MASK,
-                 PAGE_READ | PAGE_WRITE | PAGE_EXEC,
-                 mmu_idx, TARGET_PAGE_SIZE);
+    /* Return the identity map */
+    *out = (CPUTLBEntryFull){
+        .itree.start = 0,
+        .itree.last = UINT32_MAX,
+        .ftree.start = 0,
+        .ftree.last = UINT32_MAX,
+        .phys_addr = 0,
+        .prot = PAGE_READ | PAGE_WRITE | PAGE_EXEC,
+        .lg_page_size = 32,
+        .attrs = MEMTXATTRS_UNSPECIFIED,
+    };
     return true;
 }
 
