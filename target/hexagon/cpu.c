@@ -834,15 +834,28 @@ static void raise_misaligned_exception(CPUState *cs, uint32_t VA, int slot,
     env->cause_code = excp;
 }
 
+static G_NORETURN
+void hexagon_cpu_do_unaligned_access(CPUState *cs, vaddr addr,
+                                     MMUAccessType access_type, int mmu_idx,
+                                     uintptr_t retaddr)
+{
+    CPUHexagonState *env = cpu_env(cs);
+
+    raise_misaligned_exception(cs, addr, 0, access_type);
+    do_raise_exception(env, cs->exception_index, env->gpr[HEX_REG_PC],
+                       retaddr);
+}
+
 static const char *access_type_names[] = { "MMU_DATA_LOAD ", "MMU_DATA_STORE",
                                            "MMU_INST_FETCH" };
 
 static const char *mmu_idx_names[] = { "MMU_USER_IDX", "MMU_GUEST_IDX",
                                        "MMU_KERNEL_IDX" };
 
-static bool hexagon_tlb_fill(CPUState *cs, vaddr address, int size,
-                             MMUAccessType access_type, int mmu_idx, bool probe,
-                             uintptr_t retaddr)
+static bool hexagon_tlb_fill_align(CPUState *cs, CPUTLBEntryFull *out,
+                                   vaddr address, MMUAccessType access_type,
+                                   int mmu_idx, MemOp memop, int size,
+                                   bool probe, uintptr_t retaddr)
 {
     CPUHexagonState *env = cpu_env(cs);
     int slot = 0;
@@ -851,6 +864,14 @@ static bool hexagon_tlb_fill(CPUState *cs, vaddr address, int size,
     uint64_t page_size = 0;
     int32_t excp = 0;
     bool ret = 0;
+
+    if (address & ((1 << memop_alignment_bits(memop)) - 1)) {
+        if (probe) {
+            return false;
+        }
+        hexagon_cpu_do_unaligned_access(cs, address, access_type,
+                                        mmu_idx, retaddr);
+    }
 
     qemu_log_mask(
         CPU_LOG_MMU,
@@ -863,8 +884,16 @@ static bool hexagon_tlb_fill(CPUState *cs, vaddr address, int size,
     if (ret) {
         if (!excp) {
             find_qemu_subpage(&address, &phys, page_size);
-            tlb_set_page(cs, address, phys, prot, mmu_idx, TARGET_PAGE_SIZE);
-            return ret;
+
+            *out = (CPUTLBEntryFull){
+                .itree.start = address,
+                .itree.last = address,
+                .phys_addr = phys,
+                .prot = prot,
+                .lg_page_size = TARGET_PAGE_BITS,
+                .attrs = MEMTXATTRS_UNSPECIFIED,
+            };
+            return true;
         }
         if (probe) {
             return false;
@@ -932,19 +961,6 @@ static vaddr hexagon_pointer_wrap(CPUState *cs, int mmu_idx,
 {
     return result;
 }
-
-static G_NORETURN
-void hexagon_cpu_do_unaligned_access(CPUState *cs, vaddr addr,
-                                     MMUAccessType access_type, int mmu_idx,
-                                     uintptr_t retaddr)
-{
-    CPUHexagonState *env = cpu_env(cs);
-
-    raise_misaligned_exception(cs, addr, 0, access_type);
-    do_raise_exception(env, cs->exception_index, env->gpr[HEX_REG_PC],
-                       retaddr);
-}
-
 #endif
 
 static const TCGCPUOps hexagon_tcg_ops = {
@@ -960,7 +976,7 @@ static const TCGCPUOps hexagon_tcg_ops = {
     .cpu_exec_interrupt = hexagon_cpu_exec_interrupt,
     .pointer_wrap = hexagon_pointer_wrap,
     .cpu_exec_reset = cpu_reset,
-    .tlb_fill = hexagon_tlb_fill,
+    .tlb_fill_align = hexagon_tlb_fill_align,
     .do_unaligned_access = hexagon_cpu_do_unaligned_access,
     .do_interrupt = hexagon_cpu_do_interrupt,
 #endif /* !CONFIG_USER_ONLY */
