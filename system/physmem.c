@@ -680,71 +680,96 @@ void tcg_iommu_init_notifier_list(CPUState *cpu)
 }
 
 /* Called from RCU critical section */
-MemoryRegionSection *
-address_space_translate_for_iotlb(CPUState *cpu, int asidx, hwaddr orig_addr,
-                                  hwaddr *xlat, hwaddr *plen,
-                                  MemTxAttrs attrs, int *prot)
+MemoryRegionSection *address_space_translate_for_tcg(CPUState *cpu,
+                                                     AddressSpace *as,
+                                                     hwaddr start, hwaddr last,
+                                                     MemTxAttrs attrs,
+                                                     hwaddr *xlat, int *prot)
 {
+    AddressSpaceDispatch *d = address_space_to_dispatch(as);
+    hwaddr section_ofs, region_ofs = start;
     MemoryRegionSection *section;
-    IOMMUMemoryRegion *iommu_mr;
-    IOMMUMemoryRegionClass *imrc;
-    IOMMUTLBEntry iotlb;
-    int iommu_idx;
-    hwaddr addr = orig_addr;
-    AddressSpaceDispatch *d = address_space_to_dispatch(cpu->cpu_ases[asidx].as);
+    bool multiple_pages = (start ^ last) & TARGET_PAGE_MASK;
 
+    if (multiple_pages) {
+        /* Multiple target pages */
+        FlatView *view = address_space_to_flatview(as);
+        AddrRange range = { int128_make64(start), int128_one() };
+        FlatRange *fr = flatview_lookup(view, range);
+
+        if (!fr) {
+            /* Unassigned memory */
+            return NULL;
+        }
+
+        if (int128_le(int128_add(fr->addr.start, fr->addr.size),
+                      int128_make64(last))) {
+            /* No one mapping covers the entire request. */
+            return NULL;
+        }
+
+        /* Fall through to find the MemoryRegionSection */
+    }
+
+    /* Resolve all iommu. */
     for (;;) {
-        section = address_space_translate_internal(d, addr, &addr, plen, false);
+        section = address_space_lookup_region(d, region_ofs, false);
+        section_ofs = region_ofs - section->offset_within_address_space;
+        region_ofs = section_ofs + section->offset_within_region;
 
-        iommu_mr = memory_region_get_iommu(section->mr);
+        IOMMUMemoryRegion *iommu_mr = memory_region_get_iommu(section->mr);
         if (!iommu_mr) {
             break;
         }
+        /*
+         * TODO: Pass the entire range to imrc->translate.
+         * Until then, translation can only handle single pages.
+         */
+        if (multiple_pages) {
+            return NULL;
+        }
 
-        imrc = memory_region_get_iommu_class_nocheck(iommu_mr);
+        IOMMUMemoryRegionClass *imrc =
+            memory_region_get_iommu_class_nocheck(iommu_mr);
 
-        iommu_idx = imrc->attrs_to_index(iommu_mr, attrs);
+        int iommu_idx = imrc->attrs_to_index(iommu_mr, attrs);
         tcg_register_iommu_notifier(cpu, iommu_mr, iommu_idx);
-        /* We need all the permissions, so pass IOMMU_NONE so the IOMMU
+
+        /*
+         * We need all the permissions, so pass IOMMU_NONE so the IOMMU
          * doesn't short-cut its translation table walk.
          */
-        iotlb = imrc->translate(iommu_mr, addr, IOMMU_NONE, iommu_idx);
-        addr = ((iotlb.translated_addr & ~iotlb.addr_mask)
-                | (addr & iotlb.addr_mask));
-        /* Update the caller's prot bits to remove permissions the IOMMU
+        IOMMUTLBEntry iotlb =
+            imrc->translate(iommu_mr, region_ofs, IOMMU_NONE, iommu_idx);
+
+        region_ofs = ((iotlb.translated_addr & ~iotlb.addr_mask) |
+                      (region_ofs & iotlb.addr_mask));
+
+        /*
+         * Update the caller's prot bits to remove permissions the IOMMU
          * is giving us a failure response for. If we get down to no
          * permissions left at all we can give up now.
          */
+        int prot_mask = -1;
         if (!(iotlb.perm & IOMMU_RO)) {
-            *prot &= ~(PAGE_READ | PAGE_EXEC);
+            prot_mask &= ~(PAGE_READ | PAGE_EXEC);
         }
         if (!(iotlb.perm & IOMMU_WO)) {
-            *prot &= ~PAGE_WRITE;
+            prot_mask &= ~PAGE_WRITE;
         }
+        *prot &= prot_mask;
 
         if (!*prot) {
-            goto translate_fail;
+            /* translation failure */
+            *xlat = start;
+            return &d->map.sections[PHYS_SECTION_UNASSIGNED];
         }
 
         d = flatview_to_dispatch(address_space_to_flatview(iotlb.target_as));
     }
 
-    assert(!memory_region_is_iommu(section->mr));
-    *xlat = addr;
+    *xlat = region_ofs;
     return section;
-
-translate_fail:
-    /*
-     * We should be given a page-aligned address -- certainly
-     * tlb_set_page_with_attrs() does so.  The page offset of xlat
-     * is used to index sections[], and PHYS_SECTION_UNASSIGNED = 0.
-     * The page portion of xlat will be logged by memory_region_access_valid()
-     * when this memory access is rejected, so use the original untranslated
-     * physical address.
-     */
-    assert((orig_addr & ~TARGET_PAGE_MASK) == 0);
-    *xlat = orig_addr;
-    return &d->map.sections[PHYS_SECTION_UNASSIGNED];
 }
 
 #endif /* CONFIG_TCG */

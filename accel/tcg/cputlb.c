@@ -1009,27 +1009,29 @@ void tlb_set_page_full(CPUState *cpu, int mmu_idx,
     unsigned int index, read_flags, write_flags;
     uintptr_t addend;
     CPUTLBEntry *te, tn;
-    hwaddr iotlb, xlat, sz, paddr_page;
+    hwaddr iotlb, xlat, paddr_page;
     vaddr addr_page;
     int asidx, wp_flags, prot;
     bool is_ram, is_romd;
 
     assert_cpu_is_self_or_stopped(cpu);
 
-    if (full->lg_page_size <= TARGET_PAGE_BITS) {
-        sz = TARGET_PAGE_SIZE;
-    } else {
-        sz = (hwaddr)1 << full->lg_page_size;
-        tlb_add_large_page(cpu, mmu_idx, addr, sz);
+    if (full->lg_page_size > TARGET_PAGE_BITS) {
+        tlb_add_large_page(cpu, mmu_idx, addr, (hwaddr)1 << full->lg_page_size);
     }
     addr_page = addr & TARGET_PAGE_MASK;
     paddr_page = full->phys_addr & TARGET_PAGE_MASK;
 
     prot = full->prot;
     asidx = cpu_asidx_from_attrs(cpu, full->attrs);
-    section = address_space_translate_for_iotlb(cpu, asidx, paddr_page,
-                                                &xlat, &sz, full->attrs, &prot);
-    assert(sz >= TARGET_PAGE_SIZE);
+    section = address_space_translate_for_tcg(cpu,
+                                              cpu_get_address_space(cpu, asidx),
+                                              paddr_page,
+                                              paddr_page + TARGET_PAGE_SIZE - 1,
+                                              full->attrs, &xlat, &prot);
+
+    /* We're asking for one TARGET_PAGE, which should always be available. */
+    assert(section != NULL);
 
     read_flags = full->tlb_fill_flags;
     if (full->lg_page_size < TARGET_PAGE_BITS) {
