@@ -2587,45 +2587,47 @@ static bool get_phys_addr_pmsav5(CPUARMState *env,
                                  GetPhysAddrResult *result,
                                  ARMMMUFaultInfo *fi)
 {
-    int n;
-    uint32_t mask;
-    uint32_t base;
+    int n, lg_page_size, prot;
+    uint32_t page_mask, attr_mask;
     ARMMMUIdx mmu_idx = ptw->in_mmu_idx;
-    bool is_user = regime_is_user(mmu_idx);
+    bool is_user;
 
     if (regime_translation_disabled(env, mmu_idx, ptw->in_space)) {
         /* MPU disabled.  */
-        result->f.phys_addr = address;
+        result->f.ftree.start = result->f.itree.start = 0;
+        result->f.ftree.last = result->f.itree.last = UINT32_MAX;
+        result->f.phys_addr = 0;
         result->f.prot = PAGE_READ | PAGE_WRITE | PAGE_EXEC;
+        result->f.lg_page_size = 32;
         return true;
     }
 
-    result->f.phys_addr = address;
     for (n = 7; n >= 0; n--) {
-        base = env->cp15.c6_region[n];
+        uint32_t base = env->cp15.c6_region[n];
         if ((base & 1) == 0) {
-            continue;
+            continue; /* disabled */
         }
-        mask = 1 << ((base >> 1) & 0x1f);
-        /* Keep this shift separate from the above to avoid an
-           (undefined) << 32.  */
-        mask = (mask << 1) - 1;
-        if (((base ^ address) & ~mask) == 0) {
-            break;
+
+        lg_page_size = extract32(base, 1, 5) + 1;
+        page_mask = -1ull << lg_page_size;
+        if (((base ^ address) & page_mask) == 0) {
+            goto found;
         }
-    }
-    if (n < 0) {
-        fi->type = ARMFault_Background;
-        return false;
     }
 
+    /* Miss */
+    fi->type = ARMFault_Background;
+    return false;
+
+ found:
     if (access_type == MMU_INST_FETCH) {
-        mask = env->cp15.pmsav5_insn_ap;
+        attr_mask = env->cp15.pmsav5_insn_ap;
     } else {
-        mask = env->cp15.pmsav5_data_ap;
+        attr_mask = env->cp15.pmsav5_data_ap;
     }
-    mask = (mask >> (n * 4)) & 0xf;
-    switch (mask) {
+    attr_mask = (attr_mask >> (n * 4)) & 0xf;
+    is_user = result->f.attrs.user;
+    switch (attr_mask) {
     case 0:
         fi->type = ARMFault_Permission;
         fi->level = 1;
@@ -2636,16 +2638,16 @@ static bool get_phys_addr_pmsav5(CPUARMState *env,
             fi->level = 1;
             return false;
         }
-        result->f.prot = PAGE_READ | PAGE_WRITE;
+        prot = PAGE_READ | PAGE_WRITE;
         break;
     case 2:
-        result->f.prot = PAGE_READ;
+        prot = PAGE_READ;
         if (!is_user) {
-            result->f.prot |= PAGE_WRITE;
+            prot |= PAGE_WRITE;
         }
         break;
     case 3:
-        result->f.prot = PAGE_READ | PAGE_WRITE;
+        prot = PAGE_READ | PAGE_WRITE;
         break;
     case 5:
         if (is_user) {
@@ -2653,10 +2655,10 @@ static bool get_phys_addr_pmsav5(CPUARMState *env,
             fi->level = 1;
             return false;
         }
-        result->f.prot = PAGE_READ;
+        prot = PAGE_READ;
         break;
     case 6:
-        result->f.prot = PAGE_READ;
+        prot = PAGE_READ;
         break;
     default:
         /* Bad permission.  */
@@ -2664,7 +2666,12 @@ static bool get_phys_addr_pmsav5(CPUARMState *env,
         fi->level = 1;
         return false;
     }
-    result->f.prot |= PAGE_EXEC;
+
+    result->f.ftree.start = result->f.itree.start = address & page_mask;
+    result->f.ftree.last = result->f.itree.last = address | ~page_mask;
+    result->f.phys_addr = result->f.itree.start;
+    result->f.lg_page_size = lg_page_size;
+    result->f.prot = prot | PAGE_EXEC;
     return true;
 }
 
