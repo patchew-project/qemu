@@ -195,9 +195,8 @@ void alpha_cpu_record_sigsegv(CPUState *cs, vaddr address,
 }
 #else
 /* Returns the OSF/1 entMM failure indication, or -1 on success.  */
-static int get_physical_address(CPUAlphaState *env, vaddr addr,
-                                int prot_need, int mmu_idx,
-                                hwaddr *pphys, int *pprot)
+static int get_physical_address(CPUAlphaState *env, CPUTLBEntryFull *out,
+                                vaddr addr, int prot_need, int mmu_idx)
 {
     const MemTxAttrs attrs = MEMTXATTRS_UNSPECIFIED;
     CPUState *cs = env_cpu(env);
@@ -207,21 +206,28 @@ static int get_physical_address(CPUAlphaState *env, vaddr addr,
     uint64_t pt;
     uint16_t index;
     int prot = 0;
-    int ret = MM_K_ACV;
     MemTxResult txres;
+    vaddr start, last;
 
     /* Handle physical accesses.  */
     if (mmu_idx == MMU_PHYS_IDX) {
-        phys = addr;
-        prot = PAGE_READ | PAGE_WRITE | PAGE_EXEC;
-        ret = -1;
-        goto exit;
+        *out = (CPUTLBEntryFull){
+            .itree.start = 0,
+            .itree.last = -1,
+            .ftree.start = 0,
+            .ftree.last = -1,
+            .phys_addr = 0,
+            .prot = PAGE_READ | PAGE_WRITE | PAGE_EXEC,
+            .lg_page_size = 64,
+            .attrs = MEMTXATTRS_UNSPECIFIED,
+        };
+        return -1;
     }
 
     /* Ensure that the virtual address is properly sign-extended from
        the last implemented virtual address bit.  */
     if (saddr >> TARGET_VIRT_ADDR_SPACE_BITS != saddr >> 63) {
-        goto exit;
+        return MM_K_ACV;
     }
 
     /* Translate the superpage.  */
@@ -230,17 +236,26 @@ static int get_physical_address(CPUAlphaState *env, vaddr addr,
     if (saddr < 0 && ((saddr >> 41) & 3) == 2) {
         /* User-space cannot access KSEG addresses.  */
         if (mmu_idx != MMU_KERNEL_IDX) {
-            goto exit;
+            return MM_K_ACV;
         }
 
-        /* For the benefit of the Typhoon chipset, move bit 40 to bit 43.
-           We would not do this if the 48-bit KSEG is enabled.  */
-        phys = saddr & ((1ull << 40) - 1);
-        phys |= (saddr & (1ull << 40)) << 3;
-
-        prot = PAGE_READ | PAGE_WRITE | PAGE_EXEC;
-        ret = -1;
-        goto exit;
+        start = saddr & ~((1ull << 40) - 1);
+        last = saddr | ((1ull << 40) - 1);
+        *out = (CPUTLBEntryFull){
+            .itree.start = start,
+            .itree.last = last,
+            .ftree.start = start,
+            .ftree.last = last,
+            /*
+             * For the benefit of the Typhoon chipset, move bit 40 to bit 43.
+             * We would not do this if the 48-bit KSEG is enabled.
+             */
+            .phys_addr = (saddr & (1ull << 40)) << 3,
+            .prot = PAGE_READ | PAGE_WRITE | PAGE_EXEC,
+            .lg_page_size = 40,
+            .attrs = MEMTXATTRS_UNSPECIFIED,
+        };
+        return -1;
     }
 
     /* Interpret the page table exactly like PALcode does.  */
@@ -252,15 +267,14 @@ static int get_physical_address(CPUAlphaState *env, vaddr addr,
     L1pte = address_space_ldq_le(cs->as, pt + index * 8, attrs, &txres);
     if (txres != MEMTX_OK) {
         /* bus fault */
-        goto exit;
+        return MM_K_ACV;
     }
 
     if (unlikely((L1pte & PTE_VALID) == 0)) {
-        ret = MM_K_TNV;
-        goto exit;
+        return MM_K_TNV;
     }
     if (unlikely((L1pte & PTE_KRE) == 0)) {
-        goto exit;
+        return MM_K_ACV;
     }
     pt = L1pte >> 32 << TARGET_PAGE_BITS;
 
@@ -269,15 +283,14 @@ static int get_physical_address(CPUAlphaState *env, vaddr addr,
     L2pte = address_space_ldq_le(cs->as, pt + index * 8, attrs, &txres);
     if (txres != MEMTX_OK) {
         /* bus fault */
-        goto exit;
+        return MM_K_ACV;
     }
 
     if (unlikely((L2pte & PTE_VALID) == 0)) {
-        ret = MM_K_TNV;
-        goto exit;
+        return MM_K_TNV;
     }
     if (unlikely((L2pte & PTE_KRE) == 0)) {
-        goto exit;
+        return MM_K_ACV;
     }
     pt = L2pte >> 32 << TARGET_PAGE_BITS;
 
@@ -286,13 +299,12 @@ static int get_physical_address(CPUAlphaState *env, vaddr addr,
     L3pte = address_space_ldq_le(cs->as, pt + index * 8, attrs, &txres);
     if (txres != MEMTX_OK) {
         /* bus fault */
-        goto exit;
+        return MM_K_ACV;
     }
 
     phys = L3pte >> 32 << TARGET_PAGE_BITS;
     if (unlikely((L3pte & PTE_VALID) == 0)) {
-        ret = MM_K_TNV;
-        goto exit;
+        return MM_K_TNV;
     }
 
     /* A granularity hint of N maps a block of 8^N pages with one entry. */
@@ -314,71 +326,87 @@ static int get_physical_address(CPUAlphaState *env, vaddr addr,
         prot |= PAGE_WRITE;
     }
     if (unlikely((prot & prot_need) == 0 && prot_need)) {
-        goto exit;
+        return MM_K_ACV;
     }
 
     /* Check fault-on-operation violations.  */
     prot &= ~(L3pte >> 1);
-    ret = -1;
     if (unlikely((prot & prot_need) == 0)) {
-        ret = (prot_need & PAGE_EXEC ? MM_K_FOE :
-               prot_need & PAGE_WRITE ? MM_K_FOW :
-               prot_need & PAGE_READ ? MM_K_FOR : -1);
+        if (prot_need & PAGE_EXEC) {
+            return MM_K_FOE;
+        }
+        if (prot_need & PAGE_WRITE) {
+            return MM_K_FOW;
+        }
+        if (prot_need & PAGE_READ) {
+            return MM_K_FOR;
+        }
+        g_assert_not_reached();
     }
 
- exit:
-    *pphys = phys;
-    *pprot = prot;
-    return ret;
+    /* TODO: Honor the granularity hint */
+    start = saddr & TARGET_PAGE_MASK;
+    last = saddr | ~TARGET_PAGE_MASK;
+    *out = (CPUTLBEntryFull){
+        .itree.start = start,
+        .itree.last = last,
+        .ftree.start = start,
+        .ftree.last = last,
+        .phys_addr = phys,
+        .prot = prot,
+        .lg_page_size = TARGET_PAGE_BITS,
+        .attrs = MEMTXATTRS_UNSPECIFIED,
+    };
+    return -1;
 }
 
 bool alpha_cpu_translate_for_debug(CPUState *cs, vaddr addr,
                                    TranslateForDebugResult *result)
 {
-    hwaddr phys;
-    int prot, fail;
+    CPUTLBEntryFull full;
+    int fail = get_physical_address(cpu_env(cs), &full, addr, 0, 0);
 
-    fail = get_physical_address(cpu_env(cs), addr, 0, 0, &phys, &prot);
     if (fail >= 0) {
         return false;
     }
 
-    phys |= addr & ~TARGET_PAGE_MASK;
-
     *result = (TranslateForDebugResult) {
-        .physaddr = phys,
-        .lg_page_size = TARGET_PAGE_BITS,
+        .physaddr = phys_addr_from_full(&full, addr),
+        .lg_page_size = full.lg_page_size,
         .attrs.debug = 1,
     };
     return true;
 }
 
-bool alpha_cpu_tlb_fill(CPUState *cs, vaddr addr, int size,
-                        MMUAccessType access_type, int mmu_idx,
-                        bool probe, uintptr_t retaddr)
+bool alpha_cpu_tlb_fill_align(CPUState *cs, CPUTLBEntryFull *out, vaddr addr,
+                              MMUAccessType access_type, int mmu_idx,
+                              MemOp memop, int size, bool probe, uintptr_t ra)
 {
     CPUAlphaState *env = cpu_env(cs);
-    hwaddr phys;
-    int prot, fail;
+    int fail;
 
-    fail = get_physical_address(env, addr, 1 << access_type,
-                                mmu_idx, &phys, &prot);
-    if (unlikely(fail >= 0)) {
+    if (addr & ((1 << memop_alignment_bits(memop)) - 1)) {
         if (probe) {
             return false;
         }
-        cs->exception_index = EXCP_MMFAULT;
-        env->trap_arg0 = addr;
-        env->trap_arg1 = fail;
-        env->trap_arg2 = (access_type == MMU_DATA_LOAD ? 0ull :
-                          access_type == MMU_DATA_STORE ? 1ull :
-                          /* access_type == MMU_INST_FETCH */ -1ull);
-        cpu_loop_exit_restore(cs, retaddr);
+        alpha_cpu_do_unaligned_access(cs, addr, access_type, mmu_idx, ra);
     }
 
-    tlb_set_page(cs, addr & TARGET_PAGE_MASK, phys & TARGET_PAGE_MASK,
-                 prot, mmu_idx, TARGET_PAGE_SIZE);
-    return true;
+    fail = get_physical_address(env, out, addr, 1 << access_type, mmu_idx);
+    if (likely(fail < 0)) {
+        return true;
+    }
+    if (probe) {
+        return false;
+    }
+
+    cs->exception_index = EXCP_MMFAULT;
+    env->trap_arg0 = addr;
+    env->trap_arg1 = fail;
+    env->trap_arg2 = (access_type == MMU_DATA_LOAD ? 0ull :
+                      access_type == MMU_DATA_STORE ? 1ull :
+                      /* access_type == MMU_INST_FETCH */ -1ull);
+    cpu_loop_exit_restore(cs, ra);
 }
 
 void alpha_cpu_do_interrupt(CPUState *cs)
